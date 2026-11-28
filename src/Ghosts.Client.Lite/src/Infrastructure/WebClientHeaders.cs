@@ -13,7 +13,9 @@ namespace Ghosts.Client.Lite.Infrastructure
     {
         public static WebClient Build(ResultMachine machine, bool useId = true)
         {
+#pragma warning disable SYSLIB0014 // WebClient is obsolete
             var client = new WebClient();
+#pragma warning restore SYSLIB0014
             foreach (var header in GetHeaders(machine, useId))
             {
                 client.Headers.Add(header.Key, header.Value);

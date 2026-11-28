@@ -83,7 +83,7 @@ namespace Ghosts.Client.Lite.Infrastructure.Comms
                     {
                         var update = JsonConvert.DeserializeObject<UpdateClientConfig>(s);
 
-                        switch (update.Type)
+                        switch (update!.Type)
                         {
                             case UpdateClientConfig.UpdateType.RequestForTimeline:
                                 PostCurrentTimeline(update);
@@ -94,9 +94,9 @@ namespace Ghosts.Client.Lite.Infrastructure.Comms
                             case UpdateClientConfig.UpdateType.TimelinePartial:
                                 try
                                 {
-                                    var timeline = JsonConvert.DeserializeObject<Timeline>(update.Update.ToString());
+                                    var timeline = JsonConvert.DeserializeObject<Timeline>(update.Update.ToString()!);
 
-                                    foreach (var timelineHandler in timeline.TimeLineHandlers)
+                                    foreach (var timelineHandler in timeline!.TimeLineHandlers)
                                     {
                                         _log.Trace($"PartialTimeline found: {timelineHandler.HandlerType}");
 
@@ -108,7 +108,7 @@ namespace Ghosts.Client.Lite.Infrastructure.Comms
                                             }
                                         }
 
-                                        Orchestrator.RunCommand(timeline, timelineHandler);
+                                        _ = Orchestrator.RunCommand(timeline, timelineHandler);
                                     }
                                 }
                                 catch (Exception exc)
@@ -119,7 +119,7 @@ namespace Ghosts.Client.Lite.Infrastructure.Comms
                                 break;
                             case UpdateClientConfig.UpdateType.Health:
                             {
-                                var newTimeline = JsonConvert.DeserializeObject<ResultHealth>(update.Update.ToString());
+                                var newTimeline = JsonConvert.DeserializeObject<ResultHealth>(update.Update.ToString()!);
                                 //save to local disk
                                 using (var file = File.CreateText(ApplicationDetails.ConfigurationFiles.Health))
                                 {
@@ -312,7 +312,7 @@ namespace Ghosts.Client.Lite.Infrastructure.Comms
 
             Thread.Sleep(2000);
 
-            string rawLogContents = null;
+            string? rawLogContents = null;
 
             try
             {

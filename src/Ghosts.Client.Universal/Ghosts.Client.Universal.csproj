@@ -47,7 +47,7 @@
     <PackageReference Include="Quartz" Version="4.1.1"/>
     <PackageReference Include="SimpleTCP" Version="1.0.24"/>
     <PackageReference Include="SSH.NET" Version="2026.0.0"/>
-    <PackageReference Include="MailKit" Version="4.18.0"/>
+    <PackageReference Include="MailKit" Version="4.18.2"/>
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.0"/>
     <PackageReference Include="System.Management" Version="11.0.0"/>
     <PackageReference Include="Microsoft.Office.Interop.Outlook" Version="15.0.4797.1004">
@@ -55,7 +55,7 @@
     </PackageReference>
     <PackageReference Include="Microsoft.Management.Infrastructure" Version="3.0.0"/> 
     <PackageReference Include="AutoItX.Dotnet.Latest">
-      <Version>3.3.14.5</Version>
+      <Version>3.3.16.1</Version>
     </PackageReference>
   </ItemGroup>
   <ItemGroup>

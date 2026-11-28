@@ -57,7 +57,9 @@ public class Rdp(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
     : BaseHandler(entireTimeline, timelineHandler, cancellationToken)
 {
     private Credentials _currentCreds;
+#if WINDOWS_BUILD
     private string _currentTarget;
+#endif
     private int _jitterFactor;
     private int _executionTime = 20000;
     private int _mouseSleepTime = 10000;
