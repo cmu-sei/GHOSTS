@@ -122,7 +122,7 @@ public class GraySpaceSimulatorControllerTests
         await Task.WhenAny(following, Task.Delay(1000));
 
         Assert.Equal(200, Status(now));
-        Assert.True(!following.IsCompletedSuccessfully || Status(following.Result) != 200, "a followed log returned before the job ended");
+        Assert.True(!following.IsCompletedSuccessfully || Status(await following) != 200, "a followed log returned before the job ended");
     }
 
     private GraySpaceSimulatorController Controller(bool enabled = true, string configuredToken = "dev-token", string? authorization = "Bearer dev-token", string? body = null)

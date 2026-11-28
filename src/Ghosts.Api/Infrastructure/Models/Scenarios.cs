@@ -243,11 +243,11 @@ public class ScenarioTimelineEvent
     public string ObjectiveIds { get; set; } // JSON array of objective IDs, e.g. "[1,2,3]"
 
     public TriggerKind TriggerKind { get; set; } = TriggerKind.PointInTime;
-    public string? Schedule { get; set; } // Cron expression or interval (e.g. "*/5 * * * *", "PT5M")
-    public string? TriggerCondition { get; set; } // Event name or expression (e.g. "OnDetect", "NpcCount > 50")
+    public string Schedule { get; set; } // Cron expression or interval (e.g. "*/5 * * * *", "PT5M")
+    public string TriggerCondition { get; set; } // Event name or expression (e.g. "OnDetect", "NpcCount > 50")
 
     public ExecutionType ExecutionType { get; set; } = ExecutionType.Manual;
-    public string? WorkflowId { get; set; }
+    public string WorkflowId { get; set; }
 
     [Column(TypeName = "jsonb")]
     public string Extras { get; set; } // EventExtrasDto
@@ -335,7 +335,7 @@ public record UpdateScenarioDto(
     TechnicalEnvironmentDto TechnicalEnvironment,
     GameMechanicsDto GameMechanics,
     TimelineDto Timeline,
-    string? BuilderStatus = null,
+    string BuilderStatus = null,
     ScenarioExtrasDto Extras = null
 );
 
@@ -401,9 +401,9 @@ public record TimelineEventDto(
     string Status,
     List<int> ObjectiveIds = null,
     string TriggerKind = "PointInTime",
-    string? Schedule = null,
-    string? TriggerCondition = null,
+    string Schedule = null,
+    string TriggerCondition = null,
     string ExecutionType = "Manual",
-    string? WorkflowId = null,
+    string WorkflowId = null,
     EventExtrasDto Extras = null
 );

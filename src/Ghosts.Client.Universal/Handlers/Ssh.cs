@@ -32,7 +32,7 @@ namespace Ghosts.Client.Universal.Handlers;
         {
             try
             {
-                _currentSshSupport = new SshSupport(cancellationToken);
+                _currentSshSupport = new SshSupport(Token);
                 if (Handler.HandlerArgs != null)
                 {
                     if (Handler.HandlerArgs.TryGetValue("CredentialsFile", out var v1))

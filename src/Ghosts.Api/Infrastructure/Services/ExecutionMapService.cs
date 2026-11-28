@@ -26,7 +26,7 @@ public interface IExecutionMapService
     Task<List<MapFeatureDto>> BulkCreateAsync(List<CreateMapFeatureDto> dtos, CancellationToken ct);
 }
 
-public class ExecutionMapService(ApplicationDbContext context, ILogger<ExecutionMapService> logger) : IExecutionMapService
+public class ExecutionMapService(ApplicationDbContext context) : IExecutionMapService
 {
     private static readonly string[] PointTypes = ["Machine", "Npc", "ScenarioEntity", "Site", "Event", "Poi"];
     private static readonly string[] ConnectionTypes = ["Connection", "Network"];

@@ -155,7 +155,7 @@ public static class SurveyManager
                     };
                     serializer.Serialize(file, s.Survey);
                 }
-                Updates.PostSurvey();
+                _ = Updates.PostSurvey();
             }
             catch (Exception e)
             {

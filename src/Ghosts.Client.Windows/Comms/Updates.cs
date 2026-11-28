@@ -33,7 +33,7 @@ public static class Updates
         new Thread(() =>
         {
             Thread.CurrentThread.IsBackground = true;
-            GetServerUpdates();
+            _ = GetServerUpdates();
         }).Start();
 
         new Thread(() =>
@@ -93,7 +93,7 @@ public static class Updates
                     switch (update.Type)
                     {
                         case UpdateClientConfig.UpdateType.RequestForTimeline:
-                            PostCurrentTimeline(update);
+                            _ = PostCurrentTimeline(update);
                             break;
                         case UpdateClientConfig.UpdateType.Timeline:
                             TimelineBuilder.SetLocalTimeline(update.Update.ToString());
@@ -241,7 +241,7 @@ public static class Updates
             {
                 if (File.Exists(fileName))
                 {
-                    PostResults(fileName, machine, postUrl);
+                    _ = PostResults(fileName, machine, postUrl);
                     _log.Trace($"{fileName} posted successfully...");
                 }
                 else
@@ -267,7 +267,7 @@ public static class Updates
                 {
                     if (!file.EndsWith("app.log") && file != fileName)
                     {
-                        PostResults(file, machine, postUrl);
+                        _ = PostResults(file, machine, postUrl);
                         _log.Trace($"{fileName} posted successfully...");
                     }
                 }

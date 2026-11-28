@@ -37,7 +37,7 @@ namespace Ghosts.Client.Handlers
                     Ex(handler);
                 }
             }
-            catch (ThreadAbortException e)
+            catch (ThreadAbortException)
             {
                 _process?.SafeKill();
                 Log.Trace($"Execute closing...");

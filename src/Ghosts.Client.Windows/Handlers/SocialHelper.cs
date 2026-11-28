@@ -118,11 +118,11 @@ namespace Ghosts.Client.Handlers
                     }
                 }
             }
-            catch (ThreadAbortException ex)
+            catch (ThreadAbortException)
             {
                 throw;  //pass up
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 //ignore
             }
@@ -137,11 +137,11 @@ namespace Ghosts.Client.Handlers
                         theme = themeValue;
                     }
                 }
-                catch (ThreadAbortException ex)
+                catch (ThreadAbortException)
                 {
                     throw;  //pass up
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
                     //ignore
                 }
@@ -154,11 +154,11 @@ namespace Ghosts.Client.Handlers
                     var targetElement = Driver.FindElement(By.XPath("//img[@title='PANDORA']"));
                     theme = "default";
                 }
-                catch (ThreadAbortException ex)
+                catch (ThreadAbortException)
                 {
                     throw;  //pass up
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
                     //ignore
                 }
@@ -171,11 +171,11 @@ namespace Ghosts.Client.Handlers
                     var targetElement = Driver.FindElement(By.XPath("//img[@title='SOCIALIZER']"));
                     theme = "default";
                 }
-                catch (ThreadAbortException ex)
+                catch (ThreadAbortException)
                 {
                     throw;  //pass up
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
                     //ignore
                 }
@@ -195,7 +195,7 @@ namespace Ghosts.Client.Handlers
                     }
 
                 }
-                catch (ThreadAbortException ex)
+                catch (ThreadAbortException)
                 {
                     throw;  //pass up
                 }
@@ -319,11 +319,11 @@ namespace Ghosts.Client.Handlers
                     }
                     
                 }
-            catch (ThreadAbortException ex)
+            catch (ThreadAbortException)
                 {
                     throw;  //pass up
                 }
-            catch (Exception ex)
+            catch (Exception)
                 {
                     //ignore others as there may be no posts to like
                 }
