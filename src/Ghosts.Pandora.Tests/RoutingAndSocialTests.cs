@@ -62,6 +62,14 @@ public class RoutingAndSocialTests : IClassFixture<RoutingAndSocialTests.Factory
     }
 
     [Fact]
+    public async Task About_ReportsTheBuiltVersion()
+    {
+        using var about = JsonDocument.Parse(await _client.GetStringAsync("/pandora/about"));
+
+        Assert.Equal(typeof(Ghosts.Pandora.Infrastructure.ApplicationDetails).Assembly.GetName().Version?.ToString(), about.RootElement.GetProperty("version").GetString());
+    }
+
+    [Fact]
     public async Task Payload_IsServedAtItsConfiguredUrl()
     {
         var response = await _client.GetAsync("/downloads/quarterly-report");

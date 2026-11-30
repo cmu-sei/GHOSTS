@@ -4,8 +4,8 @@
         <RootNamespace>Ghosts.Animator</RootNamespace>
         <AssemblyName>ghosts.animator</AssemblyName>
 
-        <AssemblyVersion>9.4.0</AssemblyVersion>
-        <FileVersion>9.4.1</FileVersion>
+        <AssemblyVersion>9.8.1</AssemblyVersion>
+        <FileVersion>9.8.1</FileVersion>
 
         <Authors>GHOSTS Development Team @ Carnegie Mellon University</Authors>
         <Company>Carnegie Mellon University</Company>

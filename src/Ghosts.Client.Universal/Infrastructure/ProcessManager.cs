@@ -142,7 +142,11 @@ public static class ProcessManager
         {
             if (OperatingSystem.IsLinux()) //each thread lists the children it started
                 return Directory.GetDirectories($"/proc/{pid}/task")
-                    .SelectMany(task => File.ReadAllText(Path.Combine(task, "children")).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                    .SelectMany(task =>
+                    {
+                        try { return File.ReadAllText(Path.Combine(task, "children")).Split(' ', StringSplitOptions.RemoveEmptyEntries); }
+                        catch (IOException) { return []; } //the thread exited after the listing
+                    })
                     .Select(int.Parse)
                     .ToArray();
 

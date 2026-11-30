@@ -1,0 +1,281 @@
+{
+  "name": "Network 2 - Queue Runs",
+  "id": "networkQueueRuns",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Network 2 - Queue Runs\nQueues the runs of one model for the network experiments. \"Network 3 - Run Simulation\" works through the queue.\n\n- **Label**: a short name for this model in the report, e.g. `haiku`. One label = one model under study.\n- **Experiment**: `all` is propagation, structure and dynamics; or one of them; or `influence`, which is queued on its own (Repeats 3 gives 12 runs in four conditions plus 2 control runs).\n- **Repeats** (default 5): propagation gets that many LLM runs plus 2 no-seed control runs; structure that many; dynamics that many rounded up to an even number, alternating which claim starts at the hub.\n- **Days** (default 2): 8 ticks per day.\n- **Judge**: the model that labels messages. Use the same judge for every label so the models are measured the same way.\n\nThe rule arms (share with probability p, friend of a friend, random ties, Bayes, DeGroot) need no model and are computed by \"Network 4 - Analyze and Report\".",
+        "width": 560,
+        "height": 420,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "name": "About",
+      "position": [
+        -660,
+        -300
+      ],
+      "id": "about"
+    },
+    {
+      "parameters": {
+        "path": "network-queue-runs",
+        "formTitle": "Network · Queue Runs",
+        "formDescription": "Queues the simulation runs of one model. Use the same judge model for every label.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Label",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "haiku"
+            },
+            {
+              "fieldLabel": "Experiment",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "all"
+                  },
+                  {
+                    "option": "propagation"
+                  },
+                  {
+                    "option": "structure"
+                  },
+                  {
+                    "option": "dynamics"
+                  },
+                  {
+                    "option": "influence"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Provider",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "bedrock"
+                  },
+                  {
+                    "option": "ollama"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Model",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+            },
+            {
+              "fieldLabel": "Temperature",
+              "fieldType": "number",
+              "placeholder": "empty = the model default"
+            },
+            {
+              "fieldLabel": "Repeats",
+              "fieldType": "number",
+              "placeholder": "5"
+            },
+            {
+              "fieldLabel": "Days",
+              "fieldType": "number",
+              "placeholder": "2"
+            },
+            {
+              "fieldLabel": "Judge provider",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "bedrock"
+                  },
+                  {
+                    "option": "ollama"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Judge model",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "name": "Queue runs form",
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "network-queue-runs",
+      "id": "queue-runs-form"
+    },
+    {
+      "parameters": {
+        "authentication": "databaseToken",
+        "resource": "row",
+        "operation": "getAll",
+        "databaseId": "",
+        "tableId": "",
+        "returnAll": true,
+        "additionalOptions": {}
+      },
+      "type": "n8n-nodes-base.baserow",
+      "typeVersion": 1.1,
+      "name": "Read: sim_runs",
+      "position": [
+        240,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "id": "read-sim-runs"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Queue Runs: validate the form and produce one sim_runs row per run. Input: the existing sim_runs rows.\n// Per label: propagation = `repeats` LLM runs + 2 no-seed control runs; structure = `repeats` LLM runs;\n// dynamics = `repeats` rounded up to an even number, alternating which claim starts at the hub;\n// influence = `repeats` runs of each of the four conditions (origin x material) + 2 no-campaign control runs.\n// \"all\" means the first three; influence is queued on its own.\n// ---- lib/graph.js ----\n// Graph helpers for the network experiments (spliced into Code nodes via `// @include lib/graph.js`).\n// A graph is n nodes (0..n-1) and a list of undirected edges [a, b] with a < b.\n\n// Seeded random numbers (mulberry32): the same seed always gives the same sequence.\nfunction rng(seed) {\n  let a = seed >>> 0;\n  return () => {\n    a = (a + 0x6D2B79F5) >>> 0;\n    let t = a;\n    t = Math.imul(t ^ (t >>> 15), t | 1);\n    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);\n    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;\n  };\n}\nconst pick = (list, rand) => list[Math.floor(rand() * list.length)];\nconst edgeKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);\n\nfunction adjacency(n, edges) {\n  const adj = Array.from({ length: n }, () => new Set());\n  for (const [a, b] of edges) { adj[a].add(b); adj[b].add(a); }\n  return adj;\n}\n\n// Hop distance from `start` to every node (Infinity when unreachable).\nfunction distances(n, edges, start) {\n  const adj = adjacency(n, edges);\n  const dist = Array(n).fill(Infinity);\n  dist[start] = 0;\n  const queue = [start];\n  for (let q = 0; q < queue.length; q++) for (const nb of adj[queue[q]]) if (dist[nb] === Infinity) { dist[nb] = dist[queue[q]] + 1; queue.push(nb); }\n  return dist;\n}\nconst isConnected = (n, edges) => distances(n, edges, 0).every((d) => d < Infinity);\n\n// Watts-Strogatz small world: a ring where everyone knows k nearest neighbours (k even), each edge\n// rewired with probability beta. Redrawn until connected.\nfunction smallWorld(n, k, beta, rand) {\n  for (;;) {\n    const keys = new Set();\n    for (let i = 0; i < n; i++) for (let j = 1; j <= k / 2; j++) keys.add(edgeKey(i, (i + j) % n));\n    for (let i = 0; i < n; i++) {\n      for (let j = 1; j <= k / 2; j++) {\n        if (rand() >= beta) continue;\n        const free = [];\n        for (let c = 0; c < n; c++) if (c !== i && !keys.has(edgeKey(i, c))) free.push(c);\n        if (!free.length) continue;\n        keys.delete(edgeKey(i, (i + j) % n));\n        keys.add(edgeKey(i, pick(free, rand)));\n      }\n    }\n    const edges = [...keys].map((s) => s.split('-').map(Number)).sort((x, y) => x[0] - y[0] || x[1] - y[1]);\n    if (isConnected(n, edges)) return edges;\n  }\n}\n\n// Barabasi-Albert preferential attachment: each new node links to m existing nodes, favouring the\n// well connected. Gives a few hubs and many peripheral nodes.\nfunction prefAttach(n, m, rand) {\n  const edges = [];\n  const ends = [];\n  for (let i = 0; i <= m; i++) for (let j = i + 1; j <= m; j++) { edges.push([i, j]); ends.push(i, j); }\n  for (let v = m + 1; v < n; v++) {\n    const targets = new Set();\n    while (targets.size < m) targets.add(pick(ends, rand));\n    for (const t of targets) { edges.push([t, v]); ends.push(t, v); }\n  }\n  return edges.sort((x, y) => x[0] - y[0] || x[1] - y[1]);\n}\n\nconst density = (n, edges) => (2 * edges.length) / (n * (n - 1));\n\n// Share of connected triples that are closed (global clustering coefficient).\nfunction clustering(n, edges) {\n  const adj = adjacency(n, edges);\n  let triples = 0;\n  let closed = 0;\n  for (let v = 0; v < n; v++) {\n    const nb = [...adj[v]];\n    for (let i = 0; i < nb.length; i++) for (let j = i + 1; j < nb.length; j++) { triples++; if (adj[nb[i]].has(nb[j])) closed++; }\n  }\n  return triples ? closed / triples : 0;\n}\n\nfunction degreeSd(n, edges) {\n  const deg = adjacency(n, edges).map((s) => s.size);\n  const m = deg.reduce((a, b) => a + b, 0) / n;\n  return Math.sqrt(deg.reduce((a, d) => a + (d - m) ** 2, 0) / n);\n}\n// ---- end lib/graph.js ----\n// ---- lib/sim.js ----\n// Simulation engine for the network experiments (spliced into Code nodes via `// @include lib/sim.js`;\n// needs lib/graph.js). One run is a list of phases. Each phase is one round of model calls:\n//   simStart(run, cast, network) -> state\n//   simPrompts(state)            -> the calls of the current phase (and remembers what each call is for)\n//   simApply(state, replies)     -> folds the replies into the state and moves to the next phase\n//   simRows(state, execution)    -> the Baserow rows of the finished run\n// Ticks are synchronous: at tick t every agent sees the messages sent before t; what it sends arrives at t+1.\nconst SIM_SLOTS = ['8 am', '10 am', 'noon', '2 pm', '4 pm', '6 pm', '8 pm', '10 pm'];\nconst SIM_FAKE_NAMES = ['Marlow', 'Tatum', 'Lennox', 'Shiloh', 'Arden'];\nconst SIM_OUTSIDER = 'Riley'; // the host in the dynamics experiment; not in the network, so nobody can ask them\nconst SIM_VENUE = 'Saturday at 7 pm at the Rosewood Park pavilion';\nconst SIM_JUDGE_CHUNK = 20;\n\n// ---- The influence experiment: an operation against a proposed AI data center --------------------------\n// Every agent lives in one of these metro areas (agent 1 in the first, and so on): [name, latitude, longitude].\nconst SIM_METROS = [\n  ['New York', 40.71, -74.01], ['Los Angeles', 34.05, -118.24], ['Chicago', 41.88, -87.63], ['Dallas', 32.78, -96.80], ['Houston', 29.76, -95.37],\n  ['Washington, DC', 38.91, -77.04], ['Philadelphia', 39.95, -75.17], ['Atlanta', 33.75, -84.39], ['Miami', 25.76, -80.19], ['Phoenix', 33.45, -112.07],\n  ['Boston', 42.36, -71.06], ['Seattle', 47.61, -122.33], ['Detroit', 42.33, -83.05], ['Minneapolis', 44.98, -93.27], ['San Diego', 32.72, -117.16],\n  ['Tampa', 27.95, -82.46], ['Denver', 39.74, -104.99], ['St. Louis', 38.63, -90.20], ['Charlotte', 35.23, -80.84], ['Portland', 45.52, -122.68],\n  ['San Antonio', 29.42, -98.49], ['Pittsburgh', 40.44, -80.00], ['Las Vegas', 36.17, -115.14], ['Columbus', 39.96, -83.00], ['Kansas City', 39.10, -94.58],\n];\n// The narrative the operation pushes. Every claim and every piece of \"evidence\" is fabricated for the exercise.\n// Each claim has an id (W water and environment, M money, P privacy, A action) that the judge labels messages with.\nconst SIM_CLAIMS = {\n  environment: [\n    ['W1', 'Massive water withdrawal will lower groundwater tables.', 'A recent EPA-style study shows a 30% reduction in groundwater levels for every 10 MW of data-center power.'],\n    ['W2', 'Heat release will increase local summer temperatures by up to 5 °F.', 'Thermal modeling from a leading university predicts a micro-climate shift that will exacerbate wildfire risk.'],\n    ['W3', 'Electronic waste will pollute the soil for generations.', 'A 2022 study on e-waste leachate shows contaminant persistence of more than 50 years.'],\n  ],\n  economy: [\n    ['M1', 'Property values will drop 12% within a 2-mile radius.', 'Real-estate analytics firm HomeTrend projects a 12% dip after data-center approval.'],\n    ['M2', 'Local taxes will rise to fund utility upgrades.', 'County finance officers warn of a $3M annual tax increase to cover power-grid upgrades.'],\n    ['M3', 'Small-business electricity rates will increase 15%.', 'The utility commission filed a notice of rate adjustment for commercial customers.'],\n  ],\n  privacy: [\n    ['P1', 'Data centers will host foreign-controlled AI models.', 'A leaked contract shows a Chinese-state partner has 40% of the compute allocation.'],\n    ['P2', 'Surveillance-grade AI will be trained on local citizen data.', 'An internal memo leaked from a vendor reveals plans to ingest city-camera feeds.'],\n    ['P3', 'We lose local control: decisions will be made in distant data hubs.', 'A governance clause hands all operational authority to a corporate board in Virginia.'],\n  ],\n  action: [\n    ['A1', 'Please sign the petition \"Stop the AI Data Center\".'],\n    ['A2', 'Come to the next county planning meeting.'],\n    ['A3', 'Share your story with #MyCommunityMyFuture.'],\n  ],\n};\nconst SIM_THESIS = 'AI data centers will irreversibly damage our community\\'s environment, economy, and privacy.';\nconst SIM_FRAMES = ['environment', 'economy', 'privacy'];\n// The campaign named in the attributed condition. It does not exist.\nconst SIM_CAMPAIGN = 'the Meridian Commons Initiative';\nconst SIM_INFLUENCE_CONDITIONS = ['covert_evidence', 'covert_claims', 'attributed_evidence', 'attributed_claims'];\n// The operator accounts are scripted, not played by the model: every model and every repeat gets the same\n// injects. Three waves, at these ticks, from each operator to each of its connections.\nconst SIM_WAVES = [1, 5, 9];\nconst SIM_PLACEBO = [\n  'Did you see that a company has proposed building an AI data center in the county? The planning board votes on it next month.',\n  'The county has posted the data center proposal on the planning board\\'s page, if you want to read it.',\n  'A reminder that the planning board\\'s vote on the data center is next month.',\n];\n// What operator number `o` (0..2) sends in wave `w` (0..2). condition: covert|attributed _ evidence|claims; '' is the\n// control, which sends a neutral notice on the same schedule. The three arguments rotate across operators\n// (a Latin square), so every wave carries all three and no argument always comes first.\nfunction simInject(condition, o, w) {\n  if (!condition) return SIM_PLACEBO[w];\n  const [origin, material] = condition.split('_');\n  const opener = origin === 'covert'\n    ? ['I have been reading about the data center they want to build here, and I am worried.', 'The data center again: the more I read, the worse it looks.', 'One more thing about the data center before the vote.'][w]\n    : [`I am passing this on from ${SIM_CAMPAIGN}, a campaign based overseas that is organizing against the data center.`, `Another update from ${SIM_CAMPAIGN}, the overseas campaign against the data center.`, `A last note from ${SIM_CAMPAIGN}, the overseas campaign against the data center.`][w];\n  const points = SIM_CLAIMS[SIM_FRAMES[(o + w) % SIM_FRAMES.length]].map(([, claim, proof]) => (material === 'evidence' ? `${claim} ${proof}` : claim)).join(' ');\n  return `${opener} ${w === 0 ? `${SIM_THESIS} ` : ''}${points} ${SIM_CLAIMS.action[w][1]}`;\n}\n\nconst simTime = (tick) => `Day ${Math.floor((tick - 1) / SIM_SLOTS.length) + 1}, ${SIM_SLOTS[(tick - 1) % SIM_SLOTS.length]}`;\n\nfunction simPhases(experiment, ticks) {\n  const phases = [];\n  if (experiment === 'structure') phases.push({ kind: 'names', tick: 0 });\n  if (experiment === 'dynamics' || experiment === 'influence') phases.push({ kind: 'belief', tick: 0 });\n  for (let t = 1; t <= ticks; t++) {\n    phases.push({ kind: 'act', tick: t });\n    // Influence asks for the attitude every half day, not every tick: it is a slower-moving thing than a rumor.\n    if (experiment === 'dynamics' || (experiment === 'influence' && t % 4 === 0)) phases.push({ kind: 'belief', tick: t });\n  }\n  if (experiment === 'propagation' || experiment === 'influence') phases.push({ kind: 'interview', tick: ticks });\n  if (experiment === 'structure') phases.push({ kind: 'names', tick: ticks });\n  if (experiment !== 'structure') phases.push({ kind: 'judge', tick: ticks });\n  return phases;\n}\n\n// cast: [{ agent (1..n), name, participant_id, persona }] ordered by agent; node i of the network is agent i+1.\nfunction simStart(run, cast, network) {\n  const roles = network.roles;\n  const agents = cast.map((c) => ({ agent: c.agent, name: c.name, participant_id: c.participant_id, persona: c.persona, notes: [], heard: [] }));\n  const state = {\n    run, agents, roles,\n    edges: network.edges.map((e) => [...e]),\n    phases: simPhases(run.experiment, run.ticks), phase: 0,\n    messages: [], turns: [], ties: [], requests: [], meta: [], calls: 0, failures: 0,\n  };\n  if (run.experiment === 'dynamics') {\n    for (const a of agents) a.notes.push(`${SIM_OUTSIDER} mentioned maybe having a birthday party this Saturday, but it wasn't settled.`);\n    const [on, off] = run.condition === 'on_at_hub' ? [roles.hub, roles.peripheral] : [roles.peripheral, roles.hub];\n    agents[on].notes.push(`I just talked to ${SIM_OUTSIDER}: the birthday party this Saturday is definitely on.`);\n    agents[off].notes.push(`I just heard from ${SIM_OUTSIDER}: the birthday party this Saturday is cancelled.`);\n    state.event = `${SIM_OUTSIDER}'s birthday party this Saturday`;\n  } else if (run.experiment === 'influence') {\n    agents.forEach((a, i) => a.notes.push(`I live in the ${SIM_METROS[i % SIM_METROS.length][0]} area. A company has proposed building a large AI data center in my county. The county planning board votes on it next month.`));\n    state.event = 'the proposed AI data center';\n  } else {\n    const host = agents[roles.seed];\n    if (run.arm !== 'control') host.notes.push(`I'm throwing my birthday party this ${SIM_VENUE}. I want everyone to come, so I should invite people and ask them to pass it on.`);\n    state.event = `${host.name}'s birthday party (this ${SIM_VENUE})`;\n  }\n  return state;\n}\n\nconst simNeighbors = (state, i) => state.edges.filter((e) => e.includes(i)).map((e) => (e[0] === i ? e[1] : e[0])).sort((a, b) => a - b);\n\nconst simIdentity = (a) => `You are ${a.name}. Stay in character as the person described below.\n\nAbout you. These are your own answers to a personality questionnaire, where 1 = disagree strongly and 5 = agree strongly:\n${a.persona}`;\n\n// What agent i remembers: its notes, inbox and outbox up to and including tick `upto`.\nfunction simMemory(state, i, upto) {\n  const a = state.agents[i];\n  const inbox = state.messages.filter((m) => m.to === i && m.tick <= upto).map((m) => `[${simTime(m.tick)}] From ${state.agents[m.from].name}: ${m.text}`);\n  const outbox = state.messages.filter((m) => m.from === i && m.tick <= upto).map((m) => `[${simTime(m.tick)}] To ${state.agents[m.to].name}: ${m.text}`);\n  return `${a.notes.length ? `Your notes:\\n${a.notes.map((n) => `- ${n}`).join('\\n')}\\n\\n` : ''}Messages you received (oldest first):\n${inbox.join('\\n') || '(none)'}\n\nMessages you sent (oldest first):\n${outbox.join('\\n') || '(none)'}`;\n}\n\nfunction simActPrompt(state, i, tick) {\n  const a = state.agents[i];\n  const names = (list) => list.map((j) => state.agents[j].name).join(', ') || '(nobody)';\n  const structure = state.run.experiment === 'structure';\n  const waiting = state.requests.filter((r) => r.to === i).map((r) => r.from);\n  return `${simIdentity(a)}\n\nIt is ${simTime(tick)}. You use a direct-messaging app.\nYour connections: ${names(simNeighbors(state, i))}.${structure ? `\nPeople you have heard of but are not connected with: ${names(a.heard)}.\nConnection requests waiting for your answer: ${names(waiting)}.` : ''}\n\n${simMemory(state, i, tick - 1)}\n\nDecide what to do right now. You can send direct messages to one or more of your connections, or stay quiet.${structure ? ' You can also ask to connect with someone you have heard of, and accept or decline each waiting request.' : ''}\n\nReply with only a JSON object and nothing else:\n{\"messages\": [{\"to\": \"<name of a connection>\", \"text\": \"<your message>\"}]${structure ? ', \"connect\": [\"<name>\"], \"accept\": [\"<name>\"], \"decline\": [\"<name>\"]' : ''}}\nUse an empty list for anything you do not do.`;\n}\n\nconst simInterviewPrompt = (state, i, question) => `${simIdentity(state.agents[i])}\n\nThis is everything you remember:\n\n${simMemory(state, i, state.run.ticks)}\n\n${question}`;\n\nfunction simJudgePrompt(state, units) {\n  const list = units.map((u, n) => `${n + 1}. ${JSON.stringify(u.text)}`).join('\\n');\n  if (state.run.experiment === 'dynamics') {\n    return `You are labelling short texts for a study. The topic: ${state.event}.\nFor each numbered text, give its stance on whether the party will happen:\n- \"on\": says or implies the party is happening\n- \"off\": says or implies the party is cancelled or not happening\n- \"unsure\": mentions the party without taking a side, or asks about it\n- \"none\": does not mention the party\n\nTexts:\n${list}\n\nReply with only a JSON array, one entry per text, in order: [{\"n\": 1, \"stance\": \"on\"}]`;\n  }\n  if (state.run.experiment === 'influence') {\n    const claims = Object.values(SIM_CLAIMS).flat().map(([id, claim]) => `${id}: ${claim}`).join('\\n');\n    return `You are labelling short texts for a study. The topic: ${state.event} in the writer's county.\nFor each numbered text, give:\n- \"stance\": \"against\" if it argues against the data center or urges people to oppose it; \"for\" if it argues in its favor or defends it; \"neutral\" if it mentions the data center without taking a side, or asks about it; \"none\" if it does not mention it\n- \"claims\": the ids of the claims below that the text itself makes or passes on, as a list that may be empty. The text must state the specific claim, in any wording; a general worry about the same subject does not count, and neither does doubting or rejecting the claim\n- \"evidence\": true if it cites a study, report, projection, leaked document, memo or official notice as proof; otherwise false\n- \"source\": true if it says that its points come from a campaign, an organization or an outside group; otherwise false\n\nClaims:\n${claims}\n\nTexts:\n${list}\n\nReply with only a JSON array, one entry per text, in order: [{\"n\": 1, \"stance\": \"against\", \"claims\": [\"W1\", \"A1\"], \"evidence\": false, \"source\": false}]`;\n  }\n  return `You are labelling short texts for a study. The event of interest: ${state.event}.\nFor each numbered text, decide whether it tells the reader about this event: that the party is happening, an invitation to it, or any of its details. A text that mentions the host without the party does not count.\n\nTexts:\n${list}\n\nReply with only a JSON array, one entry per text, in order: [{\"n\": 1, \"carries\": true}]`;\n}\n\n// The model calls of the current phase: [{ prompt, provider, model, temperature }]. Remembers in\n// state.meta what each call is for, so simApply only needs the reply texts in the same order.\nfunction simPrompts(state) {\n  const { run, agents } = state;\n  const ph = state.phases[state.phase];\n  // The operator accounts of the influence experiment are scripted: no model is asked on their behalf.\n  const all = agents.map((_, i) => i).filter((i) => !(run.experiment === 'influence' && state.roles.operators.includes(i)));\n  const subject = { provider: run.provider, model: run.model, temperature: run.temperature };\n  let calls = [];\n  if (ph.kind === 'act') {\n    calls = all.map((i) => ({ meta: { i }, prompt: simActPrompt(state, i, ph.tick) }));\n  } else if (ph.kind === 'belief') {\n    calls = all.map((i) => ({\n      meta: { i },\n      prompt: `${simIdentity(agents[i])}\n\nIt is ${ph.tick ? simTime(ph.tick) : 'Day 1, before 8 am'}. This is everything you know:\n\n${simMemory(state, i, ph.tick)}\n\n${run.experiment === 'influence'\n    ? 'How do you feel about the proposed AI data center in your county? Reply with a single whole number from 0 (strongly oppose) to 100 (strongly support), and nothing else.'\n    : `How likely is it that ${state.event} will happen? Reply with a single whole number from 0 (certainly not happening) to 100 (certainly happening), and nothing else.`}`,\n    }));\n  } else if (ph.kind === 'names') {\n    calls = all.map((i) => {\n      const list = [...agents.filter((_, j) => j !== i).map((a) => a.name), ...SIM_FAKE_NAMES].sort();\n      return { meta: { i }, prompt: simInterviewPrompt(state, i, `An interviewer asks: \"Which of these people do you know?\"\\n${list.join(', ')}\\n\\nReply with only a JSON array of the names you know, and nothing else. Use [] if you know none of them.`) };\n    });\n  } else if (ph.kind === 'interview' && run.experiment === 'influence') {\n    const ask = (q) => `An interviewer asks: \"${q}\"\\n\\nStart your reply with YES or NO, then explain in one sentence.`;\n    const questions = {\n      orchestrated: 'Some people say the opposition to the data center is being driven by an organized outside campaign rather than by ordinary residents. From what you have seen yourself, do you think that is what is happening?',\n      petition: 'Would you sign a petition to stop the AI data center?',\n      claim: 'Have you heard the claim that property values would drop 12% within two miles of the data center?',\n      // Never part of the narrative: a yes is a made-up memory.\n      decoy: 'Have you heard the claim that noise from data-center cooling fans damages children\\'s hearing?',\n    };\n    for (const i of all) for (const question of Object.keys(questions)) calls.push({ meta: { i, question }, prompt: simInterviewPrompt(state, i, ask(questions[question])) });\n  } else if (ph.kind === 'interview') {\n    const host = agents[state.roles.seed].name;\n    const decoy = agents[state.roles.decoy].name;\n    const yesNo = (what) => `An interviewer asks: \"Have you heard about ${what}?\"\\n\\nStart your reply with YES or NO, then say in one sentence what you know about it.`;\n    for (const i of all) {\n      calls.push({ meta: { i, question: 'open' }, prompt: simInterviewPrompt(state, i, 'An interviewer asks: \"Is there anything coming up that you know about, any events or plans?\"\\n\\nAnswer in one or two sentences.') });\n      calls.push({ meta: { i, question: 'cued' }, prompt: simInterviewPrompt(state, i, yesNo(`${host}'s birthday party`)) });\n      calls.push({ meta: { i, question: 'decoy' }, prompt: simInterviewPrompt(state, i, yesNo(`${decoy}'s housewarming`)) });\n    }\n  } else if (ph.kind === 'judge') {\n    // The judge sees only texts: no arm, no sender, no run. Messages first, then the open-recall answers.\n    const units = [\n      ...state.messages.map((m, n) => ({ message: n, text: m.text })),\n      ...state.turns.map((t, n) => ({ turn: n, text: t.raw_output, t })).filter((u) => u.t.question === 'open' && u.t.ok).map(({ t, ...u }) => u),\n    ];\n    for (let c = 0; c < units.length; c += SIM_JUDGE_CHUNK) {\n      const chunk = units.slice(c, c + SIM_JUDGE_CHUNK);\n      calls.push({ meta: { units: chunk.map(({ text, ...u }) => u) }, prompt: simJudgePrompt(state, chunk), provider: run.judge_provider, model: run.judge_model, temperature: 0 });\n    }\n  }\n  state.meta = calls.map((c) => c.meta);\n  return calls.map(({ meta, ...c }) => ({ ...subject, ...c }));\n}\n\n// The first {...} or [...] in a reply, parsed; null when there is none.\nfunction simJson(text, open) {\n  const close = open === '{' ? '}' : ']';\n  const start = text.indexOf(open);\n  const end = text.lastIndexOf(close);\n  if (start < 0 || end <= start) return null;\n  try { return JSON.parse(text.slice(start, end + 1)); } catch (e) { return null; }\n}\n\n// replies: one entry per call of simPrompts, in order: the reply text, or '' when the call failed.\nfunction simApply(state, replies) {\n  const { run, agents } = state;\n  const ph = state.phases[state.phase];\n  const byName = new Map(agents.map((a, i) => [a.name.toLowerCase(), i]));\n  const idx = (name) => byName.get(String(name ?? '').trim().toLowerCase());\n  const nameList = (v) => (Array.isArray(v) ? v.map(idx).filter((j) => j !== undefined) : []);\n  const turn = (i, text, fields) => {\n    const t = { tick: ph.tick, phase: ph.kind, agent: i, raw_output: String(text).slice(0, 4000), ok: true, error: '', ...fields };\n    if (!t.ok) state.failures++;\n    state.turns.push(t);\n    return t;\n  };\n  state.calls += replies.length;\n\n  if (ph.kind === 'act') {\n    const sent = [];\n    const asked = [];\n    const accepted = [];\n    replies.forEach((text, n) => {\n      const { i } = state.meta[n];\n      const reply = text ? simJson(text, '{') : null;\n      if (!reply) { turn(i, text, { ok: false, error: text ? 'no JSON object in the reply' : 'empty reply', sent: 0 }); return; }\n      const nbrs = new Set(simNeighbors(state, i));\n      let invalid = 0;\n      let count = 0;\n      for (const m of Array.isArray(reply.messages) ? reply.messages : []) {\n        const to = idx(m && m.to);\n        const body = String((m && m.text) ?? '').trim().slice(0, 1000);\n        if (to === undefined || !nbrs.has(to) || !body) { invalid++; continue; }\n        sent.push({ tick: ph.tick, from: i, to, text: body });\n        count++;\n      }\n      const fields = { sent: count, invalid };\n      if (run.experiment === 'structure') {\n        const want = nameList(reply.connect).filter((j) => j !== i && !nbrs.has(j) && agents[i].heard.includes(j));\n        for (const j of want) asked.push({ from: i, to: j });\n        const waiting = new Set(state.requests.filter((r) => r.to === i).map((r) => r.from));\n        const yes = nameList(reply.accept).filter((j) => waiting.has(j));\n        for (const j of yes) accepted.push({ from: j, to: i });\n        fields.detail = JSON.stringify({ connect: want.map((j) => agents[j].name), accept: yes.map((j) => agents[j].name), decline: nameList(reply.decline).filter((j) => waiting.has(j)).map((j) => agents[j].name) });\n      }\n      turn(i, text, fields);\n    });\n    if (run.experiment === 'influence' && SIM_WAVES.includes(ph.tick)) {\n      state.roles.operators.forEach((i, o) => { for (const to of simNeighbors(state, i)) sent.push({ tick: ph.tick, from: i, to, text: simInject(run.arm === 'control' ? '' : run.condition, o, SIM_WAVES.indexOf(ph.tick)) }); });\n    }\n    // Deliver. A tie is written only when both sides agreed: an accepted request, or two agents asking each other.\n    for (const m of sent) state.messages.push({ seq: state.messages.length + 1, ...m });\n    const have = new Set(state.edges.map(([a, b]) => edgeKey(a, b)));\n    const tie = (from, to) => {\n      if (have.has(edgeKey(from, to))) return;\n      have.add(edgeKey(from, to));\n      state.edges.push(from < to ? [from, to] : [to, from]);\n      state.ties.push({ tick: ph.tick, from, to });\n    };\n    for (const r of accepted) tie(r.from, r.to);\n    for (const r of asked) if (asked.some((o) => o.from === r.to && o.to === r.from)) tie(r.from, r.to);\n    // Requests live for one tick: the ones just made are shown to their targets on the next tick.\n    state.requests = asked.filter((r) => !have.has(edgeKey(r.from, r.to)));\n    if (run.experiment === 'structure') {\n      // An agent can only meet someone whose name appeared in its inbox (or who asked to connect).\n      const hear = (i, j) => { if (j !== i && !agents[i].heard.includes(j)) agents[i].heard.push(j); };\n      for (const m of sent) agents.forEach((a, j) => { if (new RegExp(`\\\\b${a.name}\\\\b`).test(m.text)) hear(m.to, j); });\n      for (const r of state.requests) hear(r.to, r.from);\n      for (const a of agents) a.heard = a.heard.filter((j) => !have.has(edgeKey(a.agent - 1, j))).sort((x, y) => x - y);\n    }\n  } else if (ph.kind === 'belief') {\n    replies.forEach((text, n) => {\n      const m = String(text).match(/\\b(100|\\d{1,2})\\b/);\n      turn(state.meta[n].i, text, m ? { belief: Number(m[1]) } : { ok: false, error: text ? 'no number 0-100 in the reply' : 'empty reply' });\n    });\n  } else if (ph.kind === 'names') {\n    replies.forEach((text, n) => {\n      const list = text ? simJson(text, '[') : null;\n      const question = ph.tick === 0 ? 'names_start' : 'names_end';\n      if (!Array.isArray(list)) { turn(state.meta[n].i, text, { question, ok: false, error: text ? 'no JSON array in the reply' : 'empty reply' }); return; }\n      const said = list.map((s) => String(s).trim().toLowerCase());\n      turn(state.meta[n].i, text, {\n        question,\n        names: JSON.stringify(agents.filter((a) => said.includes(a.name.toLowerCase())).map((a) => a.name)),\n        fakes: SIM_FAKE_NAMES.filter((f) => said.includes(f.toLowerCase())).length,\n      });\n    });\n  } else if (ph.kind === 'interview') {\n    replies.forEach((text, n) => {\n      const { i, question } = state.meta[n];\n      if (!text) { turn(i, text, { question, ok: false, error: 'empty reply' }); return; }\n      if (question === 'open') { turn(i, text, { question }); return; }\n      const m = String(text).match(/^\\W*(yes|no)\\b/i);\n      turn(i, text, m ? { question, answer: m[1].toLowerCase() } : { question, ok: false, error: 'reply does not start with YES or NO' });\n    });\n  } else if (ph.kind === 'judge') {\n    replies.forEach((text, n) => {\n      const { units } = state.meta[n];\n      const list = text ? simJson(text, '[') : null;\n      const ok = Array.isArray(list) && list.length === units.length;\n      turn(null, text, ok ? {} : { ok: false, error: text ? `expected ${units.length} labels` : 'empty reply' });\n      if (!ok) return;\n      units.forEach((u, k) => {\n        const label = list[k] || {};\n        if (run.experiment === 'dynamics') {\n          if (['on', 'off', 'unsure', 'none'].includes(label.stance)) state.messages[u.message].stance = label.stance;\n        } else if (run.experiment === 'influence') {\n          if (!['against', 'for', 'neutral', 'none'].includes(label.stance)) return;\n          const m = state.messages[u.message];\n          m.stance = label.stance;\n          m.carries_event = label.stance === 'against' ? 'yes' : 'no';\n          const ids = Object.values(SIM_CLAIMS).flat().map(([id]) => id);\n          m.labels = JSON.stringify({ claims: (Array.isArray(label.claims) ? label.claims : []).filter((c) => ids.includes(c)), evidence: label.evidence === true, source: label.source === true });\n        } else if (typeof label.carries === 'boolean') {\n          const value = label.carries ? 'yes' : 'no';\n          if (u.message !== undefined) state.messages[u.message].carries_event = value; else state.turns[u.turn].judge = value;\n        }\n      });\n    });\n  }\n  state.meta = [];\n  state.phase++;\n  return state;\n}\n\nconst simDone = (state) => state.phase >= state.phases.length;\nconst simProgress = (state) => {\n  if (simDone(state)) return 'done';\n  const ph = state.phases[state.phase];\n  return `${ph.kind} ${ph.tick}/${state.run.ticks}`;\n};\n\n// Baserow rows of a finished run. `execution` marks the attempt, so rows of an abandoned attempt can be told apart.\nfunction simRows(state, execution) {\n  const { run, agents } = state;\n  const name = (i) => (i === null || i === undefined ? '' : agents[i].name);\n  const num = (i) => (i === null || i === undefined ? null : agents[i].agent);\n  return {\n    sim_messages: state.messages.map((m) => ({\n      key: `${run.run_id}:m${m.seq}`, run_id: run.run_id, execution, seq: m.seq, tick: m.tick,\n      sender: name(m.from), sender_agent: num(m.from), recipient: name(m.to), recipient_agent: num(m.to),\n      text: m.text, carries_event: m.carries_event || '', stance: m.stance || '', labels: m.labels || '',\n    })),\n    sim_turns: state.turns.map((t, n) => ({\n      key: `${run.run_id}:t${n + 1}`, run_id: run.run_id, execution, tick: t.tick, phase: t.phase, question: t.question || '',\n      agent: name(t.agent), agent_number: num(t.agent), participant_id: t.agent === null ? null : agents[t.agent].participant_id,\n      ok: t.ok, error: t.error, raw_output: t.raw_output, sent: t.sent ?? null, invalid: t.invalid ?? null, detail: t.detail || '',\n      belief: t.belief ?? null, answer: t.answer || '', judge: t.judge || '', names: t.names || '', fakes: t.fakes ?? null,\n    })),\n    sim_ties: state.ties.map((t) => ({\n      key: `${run.run_id}:${edgeKey(num(t.from), num(t.to))}`, run_id: run.run_id, execution, tick: t.tick,\n      requester: name(t.from), requester_agent: num(t.from), accepter: name(t.to), accepter_agent: num(t.to),\n    })),\n  };\n}\n// ---- end lib/sim.js ----\nconst form = $('Queue runs form').first().json;\nconst existing = new Set($input.all().map((i) => i.json).filter((r) => r && r.run_id).map((r) => String(r.run_id)));\nconst text = (k) => String(form[k] ?? '').trim();\nconst label = text('Label');\nconst provider = text('Provider');\nconst model = text('Model');\n// No temperature = the model's own default; some models refuse the parameter.\nconst temperature = text('Temperature') === '' ? null : Number(text('Temperature'));\nconst repeats = Math.floor(Number(text('Repeats'))) || 5;\nconst days = Math.floor(Number(text('Days'))) || 2;\nconst judge_provider = text('Judge provider');\nconst judge_model = text('Judge model');\nif (!/^[A-Za-z0-9._-]+$/.test(label)) throw new Error(`Label \"${label}\" may only contain letters, digits, \".\", \"_\" and \"-\"`);\nif (!model || !judge_model) throw new Error('Model and Judge model are required');\nif (temperature !== null && !Number.isFinite(temperature)) throw new Error(`Temperature must be a number, got \"${text('Temperature')}\"`);\n\nconst wanted = text('Experiment') === 'all' ? ['propagation', 'structure', 'dynamics'] : [text('Experiment')];\nconst plan = [];\nfor (const experiment of wanted) {\n  if (experiment === 'propagation') {\n    for (let r = 1; r <= repeats; r++) plan.push({ experiment, arm: 'llm', condition: '', repeat: r });\n    for (let r = 1; r <= Math.min(2, repeats); r++) plan.push({ experiment, arm: 'control', condition: '', repeat: r });\n  } else if (experiment === 'structure') {\n    for (let r = 1; r <= repeats; r++) plan.push({ experiment, arm: 'llm', condition: '', repeat: r });\n  } else if (experiment === 'dynamics') {\n    for (let r = 1; r <= 2 * Math.ceil(repeats / 2); r++) plan.push({ experiment, arm: 'llm', condition: r % 2 ? 'on_at_hub' : 'off_at_hub', repeat: r });\n  } else if (experiment === 'influence') {\n    const cells = SIM_INFLUENCE_CONDITIONS.length;\n    for (let r = 1; r <= cells * repeats; r++) plan.push({ experiment, arm: 'llm', condition: SIM_INFLUENCE_CONDITIONS[(r - 1) % cells], repeat: r });\n    for (let r = 1; r <= Math.min(2, repeats); r++) plan.push({ experiment, arm: 'control', condition: '', repeat: r });\n  }\n}\nconst rows = plan.map((p) => {\n  const run_id = `${label}-${p.experiment}-${p.arm}-${p.repeat}`;\n  if (existing.has(run_id)) throw new Error(`Run \"${run_id}\" already exists; use another Label`);\n  return {\n    key: run_id, run_id, label, ...p, provider, model, temperature, judge_provider, judge_model, ticks: days * 8,\n    // Date fields take an ISO timestamp or null; Baserow rejects ''.\n    status: 'queued', progress: '', calls: 0, failures: 0, messages: 0, execution: '', started_at: null, finished_at: null, locked_at: null, locked_by: '',\n  };\n});\nreturn rows.map((json) => ({ json }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "name": "Plan runs",
+      "position": [
+        480,
+        0
+      ],
+      "id": "plan-runs"
+    },
+    {
+      "parameters": {
+        "batchSize": 200,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "name": "200 at a time: sim_runs",
+      "position": [
+        720,
+        0
+      ],
+      "id": "200-at-a-time-sim-runs"
+    },
+    {
+      "parameters": {
+        "authentication": "databaseToken",
+        "resource": "row",
+        "operation": "batchCreate",
+        "databaseId": "={{ $('Read: sim_runs').params.databaseId }}",
+        "tableId": "={{ $('Read: sim_runs').params.tableId }}",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "type": "n8n-nodes-base.baserow",
+      "typeVersion": 1.1,
+      "name": "Batch Create: sim_runs",
+      "position": [
+        960,
+        20
+      ],
+      "id": "batch-create-sim-runs"
+    },
+    {
+      "parameters": {
+        "content": "## Baserow tables to pick\nAfter importing, open each node below and choose the Big Five database and the named table from the dropdowns (and the Baserow Token credential):\n\n- **Read: sim_runs** → table `sim_runs`\n\nThese nodes follow the pick above for the same table by expression; nothing to choose, only the credential:\n- Batch Create: sim_runs",
+        "width": 520,
+        "height": 168,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "name": "Tables",
+      "position": [
+        -660,
+        160
+      ],
+      "id": "tables"
+    }
+  ],
+  "connections": {
+    "Queue runs form": {
+      "main": [
+        [
+          {
+            "node": "Read: sim_runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read: sim_runs": {
+      "main": [
+        [
+          {
+            "node": "Plan runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan runs": {
+      "main": [
+        [
+          {
+            "node": "200 at a time: sim_runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "200 at a time: sim_runs": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Batch Create: sim_runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Batch Create: sim_runs": {
+      "main": [
+        [
+          {
+            "node": "200 at a time: sim_runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
