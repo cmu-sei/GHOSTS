@@ -118,6 +118,23 @@ public static class ProcessManager
         }
     }
 
+    /// <summary>
+    /// The processes pid started, such as the browser a driver launched, less the conhost Windows gives a console program
+    /// </summary>
+    public static IEnumerable<int> GetChildPids(int pid)
+    {
+        try
+        {
+            var searcher = new ManagementObjectSearcher($"Select ProcessId From Win32_Process Where ParentProcessId={pid} And Name <> 'conhost.exe'");
+            return searcher.Get().Cast<ManagementObject>().Select(mo => Convert.ToInt32(mo["ProcessId"])).ToArray();
+        }
+        catch (Exception e)
+        {
+            _log.Trace(e);
+            return [];
+        }
+    }
+
     private static HashSet<int> GetAncestorPids(int pid)
     {
         var ancestors = new HashSet<int>();

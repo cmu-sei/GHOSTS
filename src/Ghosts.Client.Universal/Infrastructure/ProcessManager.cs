@@ -133,6 +133,35 @@ public static class ProcessManager
         return null;
     }
 
+    /// <summary>
+    /// The processes pid started, such as the browser a driver launched, less the conhost Windows gives a console program
+    /// </summary>
+    public static IEnumerable<int> GetChildPids(int pid)
+    {
+        try
+        {
+            if (OperatingSystem.IsLinux()) //each thread lists the children it started
+                return Directory.GetDirectories($"/proc/{pid}/task")
+                    .SelectMany(task => File.ReadAllText(Path.Combine(task, "children")).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                    .Select(int.Parse)
+                    .ToArray();
+
+            if (OperatingSystem.IsWindows())
+            {
+                using var searcher = new ManagementObjectSearcher($"Select ProcessId From Win32_Process Where ParentProcessId={pid} And Name <> 'conhost.exe'");
+                var pids = new List<int>();
+                foreach (var mo in searcher.Get())
+                    pids.Add(Convert.ToInt32(mo["ProcessId"]));
+                return pids;
+            }
+        }
+        catch (Exception e)
+        {
+            _log.Trace(e);
+        }
+        return [];
+    }
+
     public static void KillProcessAndChildrenByHandler(TimelineHandler handler)
     {
         _log.Trace($"Killing: {handler.HandlerType}...");

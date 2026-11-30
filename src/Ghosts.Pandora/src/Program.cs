@@ -98,6 +98,7 @@ builder.Services.AddDbContext<DataContext>(options =>
     }
 });
 
+#pragma warning disable ASPDEPR003 // Razor runtime compilation is obsolete
 builder.Services
     .AddControllersWithViews()
     .AddRazorRuntimeCompilation()
@@ -105,6 +106,7 @@ builder.Services
     {
         opts.ViewLocationExpanders.Add(new ThemeViewLocationExpander());
     });
+#pragma warning restore ASPDEPR003
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwagger();

@@ -19,7 +19,7 @@ public class PandoraFactory : WebApplicationFactory<Program>
 
     private readonly Dictionary<string, string> _settings;
 
-    public PandoraFactory() : this(null)
+    public PandoraFactory() : this(null!)
     {
     }
 

@@ -82,7 +82,6 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
 
     // Timing
     private int _initialDelay = 180000;
-    private bool _firstRun = true;
 
     private readonly string[] _actionList = { "read", "reply", "create", "delete" };
 
@@ -125,7 +124,7 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
         {
             InitialDisplay();
 
-            if (handler.Loop)
+            if (Handler.Loop)
             {
                 while (true)
                 {
@@ -192,6 +191,7 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
             }
 
             _log.Trace($"Outlookv2:: Performing action {action}.");
+            var started = DateTime.UtcNow;
             var success = false;
             EmailConfiguration emailConfig;
 
@@ -275,7 +275,8 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
                 Handler = Handler.HandlerType.ToString(),
                 Command = action,
                 Arg = string.Empty,
-                Trackable = timelineEvent.TrackableId
+                Trackable = timelineEvent.TrackableId,
+                StartedUtc = started
             });
 
             if (timelineEvent.DelayAfterActual > 0)
@@ -677,6 +678,11 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
         var args = Handler.HandlerArgs;
         if (args == null) return;
 
+        if (args.ContainsKey("smtp-host")) _smtpHost = args["smtp-host"].ToString();
+        _imapHost = args.ContainsKey("imap-host") ? args["imap-host"].ToString() : _smtpHost;
+        if (args.ContainsKey("username")) _username = args["username"].ToString();
+        if (args.ContainsKey("password")) _password = args["password"].ToString();
+
         if (args.ContainsKey("initial-outlook-delay"))
         {
             int.TryParse(args["initial-outlook-delay"].ToString(), out _initialDelay);
@@ -741,19 +747,19 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
             if (_jitterFactor < 0) _jitterFactor = 0;
         }
 
-        if (handler.HandlerArgs.ContainsKey("download-probability"))
+        if (args.ContainsKey("download-probability"))
         {
-            int.TryParse(handler.HandlerArgs["download-probability"].ToString(), out _downloadProbability);
-            if (!CheckProbabilityVar(handler.HandlerArgs["download-probability"].ToString(), _downloadProbability))
+            int.TryParse(args["download-probability"].ToString(), out _downloadProbability);
+            if (!CheckProbabilityVar(args["download-probability"].ToString(), _downloadProbability))
             {
                 _downloadProbability = 0;
             }
         }
 
-        if (handler.HandlerArgs.ContainsKey("click-probability"))
+        if (args.ContainsKey("click-probability"))
         {
-            int.TryParse(handler.HandlerArgs["click-probability"].ToString(), out _clickProbability);
-            if (!CheckProbabilityVar(handler.HandlerArgs["click-probability"].ToString(), _clickProbability))
+            int.TryParse(args["click-probability"].ToString(), out _clickProbability);
+            if (!CheckProbabilityVar(args["click-probability"].ToString(), _clickProbability))
             {
                 _clickProbability = 0;
             }
@@ -1261,8 +1267,9 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
                     try
                     {
                         _log.Trace($"Outlookv2:: Executing attachment {filePath}");
-                        System.Diagnostics.Process.Start(filePath);
-                        Report(new ReportItem { Handler = "Outlookv2", Command = "execute-attachment", Arg = filePath, Trackable = timelineEvent.TrackableId });
+                        var started = DateTime.UtcNow;
+                        var process = System.Diagnostics.Process.Start(filePath);
+                        Report(new ReportItem { Handler = "Outlookv2", Command = "execute-attachment", Arg = filePath, Trackable = timelineEvent.TrackableId, StartedUtc = started, ProcessId = process?.Id });
                     }
                     catch (System.Exception e)
                     {
@@ -1291,8 +1298,9 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
                     {
                         var url = list.PickRandom();
                         _log.Trace($"Outlookv2:: Clicking link {url}");
+                        var started = DateTime.UtcNow;
                         url.OpenUrl();
-                        Report(new ReportItem { Handler = "Outlookv2", Command = "click-link", Arg = url, Trackable = timelineEvent.TrackableId });
+                        Report(new ReportItem { Handler = "Outlookv2", Command = "click-link", Arg = url, Trackable = timelineEvent.TrackableId, StartedUtc = started });
                     }
                 }
             }

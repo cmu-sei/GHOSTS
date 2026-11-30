@@ -451,7 +451,7 @@ namespace Ghosts.Api.Infrastructure.Services
         }
 
         /// <summary>Parses "T+15m" → 900000 ms, and the schema's "T+2d9h40m" form the way the validator does. Returns 0 for any unparseable input.</summary>
-        public static int ParseTimeOffsetMs(string? time)
+        public static int ParseTimeOffsetMs(string time)
         {
             if (string.IsNullOrWhiteSpace(time)) return 0;
             if (ScenarioDocumentMapper.TryOffsetMinutes(time.Trim(), out var minutes)) return minutes * 60_000;

@@ -86,7 +86,8 @@ public class LightHandlers
             {
                 foreach (var timelineEvent in this.Handler.TimeLineEvents)
                 {
-                    var path = GetSavePath(typeof(LightExcelHandler), this.Handler, timelineEvent, "docx", cancellationToken);
+                    var path = GetSavePath(typeof(LightExcelHandler), this.Handler, timelineEvent, "docx", Token);
+                    var started = DateTime.UtcNow;
 
                     var list = RandomText.GetDictionary.GetDictionaryList();
                     using (var rt = new RandomText(list))
@@ -105,7 +106,8 @@ public class LightHandlers
                         Handler = this.Handler.HandlerType.ToString(),
                         Command = timelineEvent.Command,
                         Arg = timelineEvent.CommandArgs[0].ToString(),
-                        Trackable = timelineEvent.TrackableId
+                        Trackable = timelineEvent.TrackableId,
+                        StartedUtc = started
                     });
                 }
             }
@@ -134,7 +136,8 @@ public class LightHandlers
             {
                 foreach (var timelineEvent in this.Handler.TimeLineEvents)
                 {
-                    var path = GetSavePath(typeof(LightPowerPointHandler), this.Handler, timelineEvent, "pptx", cancellationToken);
+                    var path = GetSavePath(typeof(LightPowerPointHandler), this.Handler, timelineEvent, "pptx", Token);
+                    var started = DateTime.UtcNow;
 
                     var list = RandomText.GetDictionary.GetDictionaryList();
                     using (var rt = new RandomText(list))
@@ -152,7 +155,8 @@ public class LightHandlers
                         Handler = this.Handler.HandlerType.ToString(),
                         Command = timelineEvent.Command,
                         Arg = timelineEvent.CommandArgs[0].ToString(),
-                        Trackable = timelineEvent.TrackableId
+                        Trackable = timelineEvent.TrackableId,
+                        StartedUtc = started
                     });
                 }
             }
@@ -299,7 +303,8 @@ public class LightHandlers
             {
                 foreach (var timelineEvent in this.Handler.TimeLineEvents)
                 {
-                    var path = GetSavePath(typeof(LightExcelHandler), this.Handler, timelineEvent, "xlsx", cancellationToken);
+                    var path = GetSavePath(typeof(LightExcelHandler), this.Handler, timelineEvent, "xlsx", Token);
+                    var started = DateTime.UtcNow;
 
                     var list = RandomText.GetDictionary.GetDictionaryList();
                     using (var rt = new RandomText(list))
@@ -314,7 +319,8 @@ public class LightHandlers
                         Handler = this.Handler.HandlerType.ToString(),
                         Command = timelineEvent.Command,
                         Arg = timelineEvent.CommandArgs[0].ToString(),
-                        Trackable = timelineEvent.TrackableId
+                        Trackable = timelineEvent.TrackableId,
+                        StartedUtc = started
                     });
                 }
             }

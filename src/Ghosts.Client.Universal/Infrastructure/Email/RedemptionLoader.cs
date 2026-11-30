@@ -123,12 +123,7 @@ namespace Ghosts.Client.Universal.Infrastructure.Email
         {
             //default locations of the dlls
 
-            //use CodeBase instead of Location because of Shadow Copy.
-            string codebase = Assembly.GetExecutingAssembly().CodeBase;
-            var vUri = new UriBuilder(codebase);
-            string vPath = Uri.UnescapeDataString(vUri.Path + vUri.Fragment);
-            string directory = Path.GetDirectoryName(vPath);
-            if (!string.IsNullOrEmpty(vUri.Host)) directory = @"\\" + vUri.Host + directory;
+            string directory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             DllLocation64Bit = Path.Combine(directory, "redemption64.dll");
             DllLocation32Bit = Path.Combine(directory, "redemption.dll");
         }
@@ -231,8 +226,11 @@ namespace Ghosts.Client.Universal.Infrastructure.Email
                 //referenced by .Net, the call will be marshalled to the original thread
                 //where that class factory was retrieved first.
                 //Make .Net forget these objects
-                Marshal.ReleaseComObject(unk);
-                Marshal.ReleaseComObject(ClassFactory);
+                if (OperatingSystem.IsWindows())
+                {
+                    Marshal.ReleaseComObject(unk);
+                    Marshal.ReleaseComObject(ClassFactory);
+                }
             } //lock
 
             return (res as IUnknown);

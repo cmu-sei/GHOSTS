@@ -27,19 +27,19 @@ namespace Ghosts.Client.Lite.Infrastructure
         /// <summary>
         ///     Returns current GHOSTS exe name
         /// </summary>
-        public static string Name => Assembly.GetEntryAssembly()?.GetName().Name;
+        public static string Name => Assembly.GetEntryAssembly()?.GetName().Name!;
 
         /// <summary>
         ///     Returns current GHOSTS exe version
         /// </summary>
-        public static string Version => Assembly.GetEntryAssembly()?.GetName().Version.ToString().ToUpper();
+        public static string Version => Assembly.GetEntryAssembly()?.GetName().Version!.ToString().ToUpper()!;
 
         public static string VersionFile
         {
             get
             {
                 var fileName = Assembly.GetEntryAssembly()?.Location;
-                return fileName != null ? FileVersionInfo.GetVersionInfo(fileName).FileVersion : "";
+                return fileName != null ? FileVersionInfo.GetVersionInfo(fileName).FileVersion! : "";
             }
         }
 
@@ -52,11 +52,13 @@ namespace Ghosts.Client.Lite.Infrastructure
             {
                 try
                 {
-                    return Clean(Path.GetDirectoryName(Assembly.GetEntryAssembly()?.CodeBase));
+#pragma warning disable SYSLIB0012 // CodeBase is obsolete
+                    return Clean(Path.GetDirectoryName(Assembly.GetEntryAssembly()?.CodeBase)!);
+#pragma warning restore SYSLIB0012
                 }
                 catch
                 {
-                    return Assembly.GetEntryAssembly()?.Location;
+                    return Assembly.GetEntryAssembly()?.Location!;
                 }
             }
         }

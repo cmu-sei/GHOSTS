@@ -9,7 +9,7 @@ namespace Ghosts.Client.Lite.Infrastructure.Comms.ClientSocket;
 public class Connection(ClientConfiguration.SocketsSettings options)
 {
     private int _attempts = 0;
-    private HubConnection _connection;
+    private HubConnection _connection = null!;
     private readonly CancellationToken _ct = new();
     public readonly BackgroundTaskQueue Queue = new();
     private readonly ClientConfiguration.SocketsSettings _options = options;
@@ -56,10 +56,10 @@ public class Connection(ClientConfiguration.SocketsSettings options)
                         await ClientHeartbeat();
 
                     if (item.Type == QueueEntry.Types.Message)
-                        await ClientMessage(item.Payload.ToString());
+                        await ClientMessage(item.Payload.ToString()!);
 
                     if (item.Type == QueueEntry.Types.MessageSpecific)
-                        await ClientMessageSpecific(item.Payload.ToString());
+                        await ClientMessageSpecific(item.Payload.ToString()!);
                 }
                 else
                 {
