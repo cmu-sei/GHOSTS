@@ -13,6 +13,6 @@ public class QueueEntry
         Timeline
     }
 
-    public object Payload { get; set; }
+    public object Payload { get; set; } = null!;
     public Types Type { get; set; }
 }

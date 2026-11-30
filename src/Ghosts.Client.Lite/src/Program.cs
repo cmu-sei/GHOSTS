@@ -18,10 +18,10 @@ namespace Ghosts.Client.Lite;
 internal static class Program
 {
     private static readonly Logger _log = LogManager.GetCurrentClassLogger();
-    internal static ClientConfiguration Configuration { get; private set; }
-    internal static ApplicationDetails.ConfigurationUrls ConfigurationUrls { get; set; }
-    internal static BackgroundTaskQueue Queue;
-    public static CheckId CheckId { get; set; }
+    internal static ClientConfiguration Configuration { get; private set; } = null!;
+    internal static ApplicationDetails.ConfigurationUrls ConfigurationUrls { get; set; } = null!;
+    internal static BackgroundTaskQueue Queue = null!;
+    public static CheckId CheckId { get; set; } = null!;
 
     public static async Task Main(string[] args)
     {

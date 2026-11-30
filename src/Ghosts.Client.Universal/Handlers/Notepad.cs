@@ -10,7 +10,6 @@ using Ghosts.Client.Universal.Infrastructure;
 using Ghosts.Domain;
 using Ghosts.Domain.Code;
 using System.Diagnostics;
-using Ghosts.Client.Universal.Infrastructure;
 
 namespace Ghosts.Client.Universal.Handlers;
 
@@ -76,6 +75,7 @@ public class Notepad(Timeline entireTimeline, TimelineHandler timelineHandler, C
                 if (action == "delete" && GetRandomFile(_outputDirectory) == null)
                     action = "create";
 
+                var started = DateTime.UtcNow;
                 String filepath;
                 switch (action)
                 {
@@ -101,7 +101,9 @@ public class Notepad(Timeline entireTimeline, TimelineHandler timelineHandler, C
                     Handler = Handler.HandlerType.ToString(),
                     Command = action,
                     Arg = _outputDirectory,
-                    Trackable = timelineEvent.TrackableId
+                    Trackable = timelineEvent.TrackableId,
+                    StartedUtc = started,
+                    ProcessId = action == "delete" ? null : this.NotepadProcess?.Id //delete opens no Notepad
                 });
 
                 if (timelineEvent.DelayAfterActual > 0) {

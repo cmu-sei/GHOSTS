@@ -26,6 +26,6 @@ public class BackgroundTaskQueue
     {
         await _signal.WaitAsync(ct);
         _workItems.TryDequeue(out var item);
-        return item;
+        return item!;
     }
 }

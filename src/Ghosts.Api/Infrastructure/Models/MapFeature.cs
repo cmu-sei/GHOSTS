@@ -99,10 +99,7 @@ public record GeoJsonFeature(
     string Type,
     GeoJsonGeometry Geometry,
     GeoJsonProperties Properties
-)
-{
-    public string Type { get; init; } = "Feature";
-}
+);
 
 public record GeoJsonGeometry(
     string Type,
@@ -129,10 +126,7 @@ public record GeoJsonProperties(
 public record GeoJsonFeatureCollection(
     string Type,
     List<GeoJsonFeature> Features
-)
-{
-    public string Type { get; init; } = "FeatureCollection";
-}
+);
 
 // ── Map-specific DTOs ──
 

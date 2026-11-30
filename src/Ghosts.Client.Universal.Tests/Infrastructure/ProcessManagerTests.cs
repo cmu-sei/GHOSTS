@@ -154,4 +154,21 @@ public class ProcessManagerTests
             Directory.Delete(dir, true);
         }
     }
+
+    // How a browser handler finds the browser its driver launched
+    [Fact]
+    public void GetChildPids_FindsAProcessThisProcessStarted()
+    {
+        if (!OperatingSystem.IsLinux()) return; //starts sleep
+
+        using var child = Process.Start("sleep", "60"); //from a test worker thread, as drivers start browsers off their main thread
+        try
+        {
+            Assert.Contains(child.Id, ProcessManager.GetChildPids(ProcessManager.GetThisProcessPid()));
+        }
+        finally
+        {
+            child.Kill();
+        }
+    }
 }

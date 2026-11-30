@@ -109,13 +109,13 @@ public class ScenarioReadinessTests
         Assert.Equal(2, sorted.Info);
         Assert.Equal("TIME_OUTSIDE_DURATION", sorted.Items[0].Code);
         Assert.Equal(("judgment", "E1 or B3"), (sorted.Items[0].Kind, sorted.Items[0].Asks));
-        Assert.Equal(("mechanical", (string)null), Pile(sorted, "FLAG_NEVER_READ"));
+        Assert.Equal(("mechanical", (string?)null), Pile(sorted, "FLAG_NEVER_READ"));
         Assert.Equal(("judgment", "A3"), Pile(sorted, "DRYRUN_NPCS", ScenarioFinding.Warning));
-        Assert.Equal(("accepted", (string)null), Pile(sorted, "DRYRUN_NPCS", ScenarioFinding.Info));
+        Assert.Equal(("accepted", (string?)null), Pile(sorted, "DRYRUN_NPCS", ScenarioFinding.Info));
         Assert.Equal(("judgment", "E2"), Pile(sorted, "TERRAIN_UNSTRUCTURED"));
     }
 
-    private static (string, string) Pile(ReadinessFindings findings, string code, string severity = null)
+    private static (string, string?) Pile(ReadinessFindings findings, string code, string? severity = null)
     {
         var f = findings.Items.Single(i => i.Code == code && (severity == null || i.Severity == severity));
         return (f.Kind, f.Asks);

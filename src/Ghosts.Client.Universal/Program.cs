@@ -54,7 +54,7 @@ internal static class Program
                         return Assembly.LoadFrom(file);
                     }   
                 }
-                catch (System.Exception e)
+                catch (System.Exception)
                 {
                     //ignore
                 }

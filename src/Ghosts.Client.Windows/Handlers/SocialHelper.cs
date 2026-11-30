@@ -118,11 +118,11 @@ namespace Ghosts.Client.Handlers
                     }
                 }
             }
-            catch (ThreadAbortException ex)
+            catch (ThreadAbortException)
             {
                 throw;  //pass up
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 //ignore
             }
@@ -137,11 +137,11 @@ namespace Ghosts.Client.Handlers
                         theme = themeValue;
                     }
                 }
-                catch (ThreadAbortException ex)
+                catch (ThreadAbortException)
                 {
                     throw;  //pass up
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
                     //ignore
                 }
@@ -154,11 +154,11 @@ namespace Ghosts.Client.Handlers
                     var targetElement = Driver.FindElement(By.XPath("//img[@title='PANDORA']"));
                     theme = "default";
                 }
-                catch (ThreadAbortException ex)
+                catch (ThreadAbortException)
                 {
                     throw;  //pass up
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
                     //ignore
                 }
@@ -171,11 +171,11 @@ namespace Ghosts.Client.Handlers
                     var targetElement = Driver.FindElement(By.XPath("//img[@title='SOCIALIZER']"));
                     theme = "default";
                 }
-                catch (ThreadAbortException ex)
+                catch (ThreadAbortException)
                 {
                     throw;  //pass up
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
                     //ignore
                 }
@@ -195,7 +195,7 @@ namespace Ghosts.Client.Handlers
                     }
 
                 }
-                catch (ThreadAbortException ex)
+                catch (ThreadAbortException)
                 {
                     throw;  //pass up
                 }
@@ -319,11 +319,11 @@ namespace Ghosts.Client.Handlers
                     }
                     
                 }
-            catch (ThreadAbortException ex)
+            catch (ThreadAbortException)
                 {
                     throw;  //pass up
                 }
-            catch (Exception ex)
+            catch (Exception)
                 {
                     //ignore others as there may be no posts to like
                 }
@@ -1051,6 +1051,7 @@ namespace Ghosts.Client.Handlers
                         LoginAsUser(handler);
 
                         string socialAction = GetNextAction();
+                        var started = DateTime.UtcNow;
 
                         if (socialAction == "post" || socialAction == "postWimage"){
                             if (!DoPost(handler,socialAction))
@@ -1075,7 +1076,7 @@ namespace Ghosts.Client.Handlers
                         }
 
 
-                        this.baseHandler.Report(new ReportItem {Handler = $"Social{version}: {handler.HandlerType.ToString()}", Command = socialAction, Arg = "", Trackable = timelineEvent.TrackableId});
+                        this.baseHandler.Report(new ReportItem {Handler = $"Social{version}: {handler.HandlerType.ToString()}", Command = socialAction, Arg = "", Trackable = timelineEvent.TrackableId, StartedUtc = started, ProcessId = this.baseHandler.ProcessId });
                         //throw new Exception($"Social:: Simulated error to test restart logic, site {site}, action {socialAction}.");
                         break;
 
