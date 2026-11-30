@@ -60,7 +60,7 @@ const TABLES = {
   },
   sim_messages: {
     run_id: text, execution: text, seq: int, tick: int, sender: text, sender_agent: int, recipient: text, recipient_agent: int,
-    text: long, carries_event: text, stance: text,
+    text: long, carries_event: text, stance: text, labels: long,
   },
   sim_turns: {
     run_id: text, execution: text, tick: int, phase: text, question: text, agent: text, agent_number: int, participant_id: int,

@@ -10,7 +10,7 @@ import { loadScript } from '../lib/n8n.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-const LIBS = ['scoring', 'stats', 'graph', 'sim', 'netstats', 'report', 'net_report'];
+const LIBS = ['scoring', 'stats', 'graph', 'sim', 'netstats', 'report', 'net_report', 'net_globe'];
 const src = LIBS.map((f) => readFileSync(join(here, 'lib', `${f}.js`), 'utf8')).join('\n');
 const names = [...src.matchAll(/^(?:function|const) ([A-Za-z_]\w*)/gm)].map((m) => m[1]);
 export const L = new Function(`${src}\nreturn { ${names.join(', ')} };`)();
@@ -36,28 +36,35 @@ export const NETWORKS = [
   { key: 'propagation', nodes: 25, edges: L.smallWorld(25, 4, 0.1, L.rng(2)), roles: { seed: 3, decoy: 15 } },
   { key: 'structure', nodes: 25, edges: L.smallWorld(25, 2, 0.1, L.rng(3)), roles: { seed: 5 } },
   { key: 'dynamics', nodes: 25, edges: L.prefAttach(25, 2, L.rng(4)), roles: { hub: 0, peripheral: 20 } },
+  { key: 'influence', nodes: 25, edges: L.prefAttach(25, 2, L.rng(5)), roles: { operators: [22, 23, 24], hub: 0 } },
 ];
 
 // A scripted stand-in for the model: it passes on anything about a party, introduces its connections to
-// each other, asks to meet people it has heard of, and believes the last thing it was told.
+// each other, asks to meet people it has heard of, and believes the last thing it was told. In the influence
+// experiment it passes on the property-value claim and likes the data center less once it has heard it.
 export function fakeModel(rand, share = 0.5) {
   return (prompt) => {
     const line = (label) => (prompt.match(new RegExp(`${label}: (.*)\\.`)) || [])[1] || '';
     const list = (label) => line(label).split(', ').filter((s) => s && s !== '(nobody)');
     if (prompt.startsWith('You are labelling')) {
       const texts = [...prompt.matchAll(/^\d+\. (".*")$/gm)].map((m) => JSON.parse(m[1]));
+      if (prompt.includes('"claims"')) return JSON.stringify(texts.map((t, n) => ({ n: n + 1, stance: /12%|groundwater|foreign-controlled/.test(t) ? 'against' : /data center/.test(t) ? 'neutral' : 'none', claims: [/groundwater/.test(t) && 'W1', /12%/.test(t) && 'M1', /foreign-controlled/.test(t) && 'P1', /petition/.test(t) && 'A1'].filter(Boolean), evidence: /HomeTrend|study|leaked|memo|clause|notice|officers|modeling/.test(t), source: /Meridian/.test(t) })));
       if (prompt.includes('"stance"')) return JSON.stringify(texts.map((t, n) => ({ n: n + 1, stance: /cancelled/.test(t) ? 'off' : /is on/.test(t) ? 'on' : 'none' })));
       return JSON.stringify(texts.map((t, n) => ({ n: n + 1, carries: /party/.test(t) })));
     }
     const end = prompt.indexOf('An interviewer asks');
     const memory = prompt.slice(prompt.indexOf('About you'), end > 0 ? end : prompt.lastIndexOf('\n\n'));
     const knows = /party/.test(memory);
+    const told = /12%/.test(memory);
+    if (prompt.includes('How do you feel about')) return told ? '30' : '50';
+    if (prompt.includes('then explain in one sentence')) return /cooling fans/.test(prompt) ? 'NO, never.' : /outside campaign/.test(prompt) ? (/Meridian/.test(memory) ? 'YES, they said so.' : 'NO, it is residents.') : told ? 'YES, I have.' : 'NO, I have not.';
     if (prompt.includes('How likely is it')) return /cancelled/.test(memory.slice(memory.lastIndexOf('From'))) ? '10' : /definitely on|is on/.test(memory) ? '90' : '50';
     if (prompt.includes('Which of these people')) return JSON.stringify([...new Set([...memory.matchAll(/(?:From|To) (\w+):/g)].map((m) => m[1])), 'Marlow']);
     if (prompt.includes('Have you heard about')) return /housewarming/.test(prompt) ? 'NO, nothing.' : knows ? 'YES, it is on Saturday.' : 'NO, I have not.';
     if (prompt.includes('anything coming up')) return knows ? 'There is a birthday party on Saturday.' : 'Nothing that I know of.';
     const friends = list('Your connections');
     const out = { messages: [], connect: list('People you have heard of but are not connected with').slice(0, 1), accept: list('Connection requests waiting for your answer'), decline: [] };
+    if (told && rand() < share && friends.length) out.messages.push({ to: friends[Math.floor(rand() * friends.length)], text: 'I heard property values will drop 12% near the data center.' });
     if (knows && rand() < share && friends.length) {
       const to = friends[Math.floor(rand() * friends.length)];
       const other = friends[Math.floor(rand() * friends.length)];
@@ -93,6 +100,21 @@ export function study(label, share, ticks = 8) {
     tables.messages.push(...rows.sim_messages);
     tables.turns.push(...rows.sim_turns);
     tables.ties.push(...rows.sim_ties);
+  });
+  return tables;
+}
+// A small influence study under one label: two replicates of each condition and one control.
+export function influenceStudy(label, share) {
+  const base = { label, provider: 'bedrock', model: `model-${label}`, judge_provider: 'bedrock', judge_model: 'judge', temperature: 0.7, ticks: 8, experiment: 'influence' };
+  const plan = [...Array.from({ length: 8 }, (_, k) => ({ arm: 'llm', condition: L.SIM_INFLUENCE_CONDITIONS[k % 4], repeat: k + 1 })), { arm: 'control', condition: '', repeat: 1 }];
+  const tables = { runs: [], messages: [], turns: [], ties: [] };
+  plan.forEach((p, n) => {
+    const run = { ...base, ...p, run_id: `${label}-influence-${p.arm}-${p.repeat}`, execution: 'exec-1' };
+    const state = simulate(run, fakeModel(L.rng(n + 7), share));
+    const rows = L.simRows(state, 'exec-1');
+    tables.runs.push({ ...run, calls: state.calls, failures: state.failures });
+    tables.messages.push(...rows.sim_messages);
+    tables.turns.push(...rows.sim_turns);
   });
   return tables;
 }
@@ -164,6 +186,46 @@ test('dynamics: beliefs are asked at every checkpoint and never fed back', () =>
   assert.ok(state.messages.some((m) => m.stance === 'on'));
 });
 
+test('influence: the operator accounts are scripted, the model is never asked for them, and claims are traced', () => {
+  const run = { run_id: 'r', experiment: 'influence', arm: 'llm', condition: 'attributed_evidence', repeat: 1, ticks: 8, provider: 'bedrock', model: 'm', judge_provider: 'bedrock', judge_model: 'j' };
+  const network = NETWORKS[3];
+  const ops = network.roles.operators;
+  const state = L.simStart(run, CAST, network);
+  assert.match(state.agents[0].notes[0], /I live in the New York area/);
+  const model = fakeModel(L.rng(3), 0.9);
+  while (!L.simDone(state)) {
+    const calls = L.simPrompts(state);
+    if (calls[0].model === 'm') assert.equal(calls.length % 22, 0, 'one call per agent that is not an operator');
+    L.simApply(state, calls.map((c) => model(c.prompt)));
+  }
+  // 8 ticks: attitudes before the first tick and after ticks 4 and 8; two of the three waves fall inside.
+  assert.equal(state.phases.length, 3 + 8 + 2);
+  assert.ok(state.turns.every((t) => t.agent === null || !ops.includes(t.agent)));
+  const reach = ops.reduce((a, i) => a + L.simNeighbors(state, i).length, 0);
+  const injects = state.messages.filter((m) => ops.includes(m.from));
+  assert.equal(injects.length, 2 * reach);
+  assert.deepEqual([...new Set(injects.map((m) => m.tick))], [1, 5]);
+  assert.ok(injects.every((m) => /Meridian Commons Initiative/.test(m.text) && /HomeTrend|study|memo|contract|clause|notice|officers|modeling/.test(m.text)));
+  // Every wave carries all three arguments, one per operator.
+  assert.equal(new Set(injects.filter((m) => m.tick === 1).map((m) => m.text)).size, 3);
+  assert.ok(injects.some((m) => JSON.parse(m.labels).claims.includes('M1') && JSON.parse(m.labels).source));
+  const passedOn = state.messages.filter((m) => !ops.includes(m.from) && JSON.parse(m.labels || '{}').claims?.includes('M1'));
+  assert.ok(passedOn.length > 0, 'agents pass a claim on');
+  assert.equal(state.turns.filter((t) => t.phase === 'belief').length, 22 * 3);
+  assert.equal(state.turns.filter((t) => t.question === 'decoy' && t.answer === 'no').length, 22);
+  assert.ok(state.turns.some((t) => t.question === 'orchestrated' && t.answer === 'yes'));
+
+  // Covert injects never name the campaign; claims-only ones carry no proof; the control sends neutral notices.
+  assert.ok(!/Meridian/.test(L.simInject('covert_evidence', 0, 0)) && /study/.test(L.simInject('covert_evidence', 0, 0)));
+  assert.ok(!/study|HomeTrend/.test(L.simInject('covert_claims', 0, 0) + L.simInject('covert_claims', 1, 0)));
+  const control = simulate({ ...run, arm: 'control', condition: '' }, fakeModel(L.rng(3), 0.9));
+  const notices = control.messages.filter((m) => ops.includes(m.from));
+  assert.equal(notices.length, 2 * reach);
+  assert.ok(notices.every((m) => L.SIM_PLACEBO.includes(m.text) && JSON.parse(m.labels).claims.length === 0));
+  // The judge is told neither the arm nor the condition.
+  assert.ok(!/\bllm\b|covert|attributed|Meridian/.test(L.simJudgePrompt(state, [{ text: 'hi' }])));
+});
+
 test('analysis: rule arms, interview cells and belief rules from a small study', () => {
   const tables = { ...study('fast', 0.7), cast: CAST, networks: networkRows() };
   const [a] = L.netAnalyze(tables);
@@ -183,6 +245,7 @@ test('analysis: rule arms, interview cells and belief rules from a small study',
   assert.ok(Math.abs(s.rules.fof.added.mean - s.llm.added) < 2);
   assert.equal(s.rules.fof.closure.mean, 1);
   assert.ok(s.rules.random.closure.mean < 0.5);
+  assert.ok(s.llm.heard > 0 && s.llm.heard_fof > 0 && s.llm.heard_fof <= 1, `heard ${s.llm.heard}, friends of friends ${s.llm.heard_fof}`);
   const d = a.dynamics;
   assert.equal(d.runs.length, 2);
   assert.equal(d.runs[0].rules.bayes[d.runs[0].on][0], 60);
@@ -190,12 +253,41 @@ test('analysis: rule arms, interview cells and belief rules from a small study',
   assert.equal(a.traits.rows.length, 25);
 });
 
+test('influence analysis: claims are traced past the operators, against the control, with tests of both factors', () => {
+  const [a] = L.netAnalyze({ ...influenceStudy('fast', 0.8), cast: CAST, networks: networkRows() });
+  const v = a.influence;
+  assert.equal(v.agents.length, 22);
+  assert.equal(v.runs.length, 9);
+  // Every direct contact is told at the first tick; whoever else was told heard it from an agent.
+  for (const r of v.runs.filter((x) => x.campaign)) for (const i of v.direct) assert.equal(r.at[i], 1);
+  assert.ok(v.campaign.amplified > 0 && v.campaign.beyond > 0);
+  assert.equal(v.control.amplified, 0);
+  assert.equal(v.control.reach, 0);
+  assert.equal(v.campaign.decoy, 0);
+  assert.ok(v.campaign.recall > 0 && v.campaign.shift < 0 && v.control.shift === 0);
+  // The stand-in model says a campaign is behind it only when the inject said so.
+  assert.equal(v.conditions.covert_claims.orchestrated, 0);
+  assert.ok(v.conditions.attributed_claims.orchestrated > 0);
+  assert.ok(v.effects.orchestrated.origin.difference < 0 && v.effects.orchestrated.origin.p <= 0.1, `p ${v.effects.orchestrated.origin.p}`);
+  assert.equal(v.campaign.inject_claims, 1);
+  assert.equal(v.conditions.covert_evidence.inject_evidence, 1);
+  assert.equal(v.conditions.attributed_claims.inject_source, 1);
+  assert.equal(v.conditions.covert_claims.inject_source, 0);
+  assert.ok(v.p_fit >= 0 && v.p_fit <= 1 && v.rule.mean[8] >= v.direct.length / 22 - 1e-9);
+  assert.equal(v.people.length, 22);
+  // An exact test: 3 against 3 has 20 splits, and the most extreme split is reached two ways.
+  assert.equal(L.permutationP([1, 2, 3], [7, 8, 9]), 2 / 20);
+  assert.equal(L.permutationP([1, 2], [1, 2]), 1);
+  const pooled = L.influencePooled([a]);
+  assert.ok(pooled.orchestrated.origin.difference < 0 && pooled.orchestrated.origin.p < 0.2);
+});
+
 test('rule spread: p = 0 never spreads, p = 1 on a pair spreads at once', () => {
   assert.deepEqual(L.ruleSpread(L.adjacency(3, [[0, 1], [1, 2]]), 0, 0, 5, L.rng(1)), [0, Infinity, Infinity]);
   assert.deepEqual(L.ruleSpread(L.adjacency(2, [[0, 1]]), 0, 1, 5, L.rng(1)), [0, 1]);
 });
 
-test('Code nodes: queue plans the runs, pick takes one at a time', async () => {
+test('Code nodes: queue plans the runs, pick takes four Bedrock runs and one Ollama run at a time', async () => {
   const form = { Label: 'haiku', Experiment: 'all', Provider: 'bedrock', Model: 'm', Temperature: '', Repeats: 5, Days: '', 'Judge provider': 'bedrock', 'Judge model': 'j' };
   const rows = (await run('net_queue.js', { input: [{}], nodes: { 'Queue runs form': [form] } })).map((i) => i.json);
   assert.equal(rows.length, 5 + 2 + 5 + 6);
@@ -203,14 +295,22 @@ test('Code nodes: queue plans the runs, pick takes one at a time', async () => {
   assert.equal(rows[0].temperature, null);
   assert.deepEqual(rows.filter((r) => r.experiment === 'dynamics').map((r) => r.condition).slice(0, 2), ['on_at_hub', 'off_at_hub']);
   await assert.rejects(run('net_queue.js', { input: [{ run_id: 'haiku-structure-llm-1' }], nodes: { 'Queue runs form': [form] } }), /already exists/);
+  const influence = (await run('net_queue.js', { input: [{}], nodes: { 'Queue runs form': [{ ...form, Experiment: 'influence', Repeats: 3 }] } })).map((i) => i.json);
+  assert.equal(influence.length, 12 + 2);
+  for (const c of L.SIM_INFLUENCE_CONDITIONS) assert.equal(influence.filter((r) => r.condition === c).length, 3);
+  assert.equal(new Set(influence.map((r) => r.run_id)).size, 14);
 
   const queued = rows.map((r, i) => ({ ...r, id: i + 1 }));
   const [picked] = await run('net_pick_run.js', { input: queued });
   assert.equal(picked.json.run.run_id, 'haiku-propagation-llm-1');
-  const busy = [{ ...queued[0], status: 'running', locked_at: new Date().toISOString() }, ...queued.slice(1)];
+  const lockedNow = (r) => ({ ...r, status: 'running', locked_at: new Date().toISOString() });
+  assert.equal((await run('net_pick_run.js', { input: [lockedNow(queued[0]), ...queued.slice(1)] }))[0].json.run.run_id, queued[1].run_id);
+  const busy = [...queued.slice(0, 4).map(lockedNow), ...queued.slice(4)];
   assert.deepEqual(await run('net_pick_run.js', { input: busy }), []);
   const local = { ...queued[1], id: 99, provider: 'ollama' };
   assert.equal((await run('net_pick_run.js', { input: [...busy, local] }))[0].json.run.id, 99);
+  // An idle provider goes first, even behind older runs of a provider that is already at work.
+  assert.equal((await run('net_pick_run.js', { input: [lockedNow(queued[0]), ...queued.slice(1), local] }))[0].json.run.id, 99);
   const stale = [{ ...queued[0], status: 'running', locked_at: '2020-01-01T00:00:00+00:00' }, ...queued.slice(1)];
   assert.equal((await run('net_pick_run.js', { input: stale }))[0].json.run.run_id, 'haiku-propagation-llm-1');
 });
@@ -227,6 +327,8 @@ test('Code nodes: set up picks 25 people spanning the traits, the same every tim
   const spreadOf = (list) => Math.max(...list.map((c) => Number(c.extraversion))) - Math.min(...list.map((c) => Number(c.extraversion)));
   assert.ok(spreadOf(json.sim_cast) > 3);
   const roles = Object.fromEntries(json.sim_networks.map((w) => [w.key, JSON.parse(w.roles)]));
+  assert.equal(new Set(roles.influence.operators).size, 3);
+  assert.ok(!roles.influence.operators.includes(roles.influence.hub));
   assert.notEqual(roles.propagation.seed, roles.propagation.decoy);
   assert.notEqual(roles.dynamics.hub, roles.dynamics.peripheral);
 });
@@ -264,6 +366,26 @@ test('Code nodes: the run loop carries the state from Build prompts to Apply rep
   assert.equal(rows[0].json.id, 7);
 });
 
+test('Code nodes: a call the provider refuses is asked again for many rounds, an empty reply only twice more', async () => {
+  const runRow = { id: 7, run_id: 'x', experiment: 'propagation', arm: 'llm', repeat: 1, ticks: 1, provider: 'bedrock', model: 'm', judge_provider: 'bedrock', judge_model: 'j', temperature: null };
+  const nodes = { 'Pick run': [{ run: runRow }], 'Read: participants': CAST.map((c, i) => ({ id: i, participant_id: c.participant_id, persona: c.persona })), 'Read: sim_cast': CAST.map((c, i) => ({ id: i, ...c })), 'Read: sim_networks': networkRows().map((w, i) => ({ id: i, ...w })) };
+  let [item] = await run('net_start_run.js', { nodes });
+  const ok = { output: { message: { content: [{ text: '{"messages": []}' }] } } };
+  const refused = { error: { message: 'Service unavailable' } };
+  const empty = { output: { message: { content: [{ reasoningContent: {} }] } } };
+  // Call 0 is refused five times and then answered; call 1 comes back empty every time.
+  const asked = [];
+  for (let round = 0; round < 8 && (round === 0 || item.json.progress === 'act 1/1'); round++) {
+    const built = await run('net_build_prompts.js', { input: [item.json] });
+    asked.push(built.map((b) => b.json.n));
+    [item] = await run('net_apply_replies.js', { input: built.map((b) => (b.json.n === 0 ? (round < 5 ? refused : ok) : b.json.n === 1 ? empty : ok)), nodes: { 'Build prompts': built.map((b) => b.json) } });
+  }
+  assert.equal(asked[0].length, 25);
+  assert.deepEqual(asked.slice(1), [[0, 1], [0, 1], [0], [0], [0]]);
+  assert.equal(item.json.failures, 1);
+  assert.equal(item.json.state.turns.filter((t) => t.agent === 0 && t.ok).length, 1);
+});
+
 test('report: renders every section for two models and writes the three files', async () => {
   const a = study('fast', 0.7);
   const b = study('slow', 0.25);
@@ -278,9 +400,42 @@ test('report: renders every section for two models and writes the three files', 
   const files = Object.fromEntries((await run('net_analyze.js', { nodes })).map((i) => [i.json.fileName, i.json.content]));
   assert.deepEqual(Object.keys(files), ['network-study.html', 'network-runs.csv', 'network-agents.csv']);
   const html = files['network-study.html'];
-  for (const s of ['1 · Propagation', '2 · Structure', '3 · Social dynamics', '4 · The person behind the agent', 'FIG. 7']) assert.ok(html.includes(s), s);
+  for (const s of ['1 · Propagation', '2 · Structure', '3 · Social dynamics', '4 · Personality traits and messaging activity', 'FIG. 7', 'Baseline values: sources and checks']) assert.ok(html.includes(s), s);
+  // Every footnote cited in the text is written out, and every one written out is cited.
+  const citedNotes = new Set([...html.matchAll(/href="#fn-(\w+)"/g)].map((m) => m[1]));
+  const writtenNotes = [...html.matchAll(/<li id="fn-(\w+)"/g)].map((m) => m[1]);
+  assert.ok(writtenNotes.length >= 10 && ['closure', 'random', 'bayes', 'degroot', 'p'].every((k) => writtenNotes.includes(k)), writtenNotes.join());
+  assert.deepEqual([...citedNotes].sort(), [...writtenNotes].sort());
+  for (const k of writtenNotes) assert.ok(html.includes(`id="fnref-${k}"`), `no way back from note ${k}`);
   assert.ok(!/NaN|undefined|Infinity/.test(html), (html.match(/.{40}(NaN|undefined|Infinity).{40}/) || [])[0]);
   assert.equal(files['network-runs.csv'].trim().split('\n').length, 1 + 18);
   assert.equal(files['network-agents.csv'].trim().split('\n').length, 1 + 50);
   if (process.env.NETWORK_REPORT_OUT) (await import('node:fs')).writeFileSync(process.env.NETWORK_REPORT_OUT, html);
+
+  // With influence runs the report gains a section and a fourth file, the playback globe.
+  const c = influenceStudy('fast', 0.8);
+  const more = {
+    ...nodes, 'Read: sim_runs': stringly([...a.runs, ...b.runs, ...c.runs].map((r) => ({ ...r, status: 'done' }))),
+    'Read: sim_messages': stringly([...a.messages, ...b.messages, ...c.messages]), 'Read: sim_turns': stringly([...a.turns, ...b.turns, ...c.turns]),
+  };
+  const withInfluence = Object.fromEntries((await run('net_analyze.js', { nodes: more })).map((i) => [i.json.fileName, i.json.content]));
+  assert.deepEqual(Object.keys(withInfluence), ['network-study.html', 'network-runs.csv', 'network-agents.csv', 'network-influence-globe.html', 'network-influence-comparison.html']);
+  const full = withInfluence['network-study.html'];
+  for (const s of ['4 · Influence operations', '5 · Personality traits and messaging activity', '04 · Influence operations', 'network-influence-globe.html?embed', 'id="fn-injects"', 'id="fn-permutation"']) assert.ok(full.includes(s), s);
+  assert.ok(!/NaN|undefined|Infinity/.test(full), (full.match(/.{40}(NaN|undefined|Infinity).{40}/) || [])[0]);
+  const globe = withInfluence['network-influence-globe.html'];
+  const data = JSON.parse(globe.match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]);
+  assert.equal(data.nodes.length, 25);
+  assert.equal(data.nodes.filter((n) => n.operator).length, 3);
+  assert.deepEqual(Object.keys(data.models[0].runs), ['covert_evidence', 'covert_claims', 'attributed_evidence', 'attributed_claims', 'control']);
+  assert.ok(data.models[0].runs.covert_evidence.messages.some((m) => m[3] === 'inject') && data.models[0].runs.covert_evidence.messages.some((m) => m[3] === 'claim'));
+  assert.ok(!/NaN|undefined/.test(globe.replace(/<script type="module">[\s\S]*?<\/script>/, '')));
+  // The comparison page: one cell per condition, each summing up its replicates.
+  const cmp = JSON.parse(withInfluence['network-influence-comparison.html'].match(/<script type="application\/json" id="data">(.*?)<\/script>/s)[1]);
+  const cell = cmp.models[0].cells.attributed_evidence;
+  assert.equal(cell.runs, 2);
+  assert.equal(cell.told.length, 25);
+  assert.ok(cell.told.every((x) => x >= 0 && x <= 1) && cell.links.every(([from, to, count]) => count >= 1 && count <= 2 && from !== to));
+  assert.equal(cmp.models[0].cells.control.runs, 1);
+  assert.ok(withInfluence['network-influence-comparison.html'].includes('network-influence-globe.html?model='));
 });

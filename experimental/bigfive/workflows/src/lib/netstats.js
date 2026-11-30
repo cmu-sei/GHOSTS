@@ -1,5 +1,5 @@
-// Analysis of the three network experiments (spliced in via `// @include lib/netstats.js`; needs
-// lib/graph.js, lib/stats.js and FACETS from lib/scoring.js). The rule arms need no model, so they are
+// Analysis of the network experiments (spliced in via `// @include lib/netstats.js`; needs
+// lib/graph.js, lib/stats.js, FACETS from lib/scoring.js, and the narrative of lib/sim.js). The rule arms need no model, so they are
 // simulated here, many times, from the same saved network the LLM arm ran on.
 const NET_SIMS = 1000;
 const quantile = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))];
@@ -101,7 +101,7 @@ function analyzePropagation(runs, data, network) {
   const held = meanSeries(checkOn.map((r) => r.curve));
   const cells = Object.fromEntries(Object.keys(llm[0].cells).map((k) => [k, sum(llm, (r) => r.cells[k])]));
   return {
-    n, ticks, seed, decoy, edges: network.edges, runs: perRun,
+    n, ticks, seed, decoy, edges: network.edges, generator: network.generator, runs: perRun,
     llmCurve: meanSeries(llm.map((r) => r.curve)), llmCurves: llm.map((r) => r.curve),
     controlCurve: control.length ? meanSeries(control.map((r) => r.curve)) : null,
     p_behavior: sum(llm, (r) => r.shared) / Math.max(1, sum(llm, (r) => r.eligible)),
@@ -154,7 +154,7 @@ function analyzeStructure(runs, data, network) {
   const ticks = runs[0].ticks;
   const start = network.edges;
   const perRun = runs.filter((r) => r.arm === 'llm').map((run) => {
-    const { turns, ties } = data[run.run_id];
+    const { messages, turns, ties } = data[run.run_id];
     const adj = adjacency(n, start);
     const edges = start.map((e) => [...e]);
     let closing = 0;
@@ -177,11 +177,30 @@ function analyzeStructure(runs, data, network) {
     const after = perceived('names_end');
     const actual = new Set(edges.map(([a, b]) => edgeKey(a, b)));
     const both = after.edges.filter(([a, b]) => actual.has(edgeKey(a, b))).length;
+    // Whom could an agent ask? Only someone it had heard of: a name in a message it received, or someone who asked
+    // it to connect (the engine's rule). Of those, the share that were already friends of friends when first heard:
+    // how much of the triangle closing is the simulation's doing and how much is left to the agent.
+    const known = adjacency(n, start);
+    const seen = new Set();
+    let heard = 0;
+    let heardFof = 0;
+    const hear = (i, j) => {
+      if (i === j || known[i].has(j) || seen.has(`${i}>${j}`)) return;
+      seen.add(`${i}>${j}`);
+      heard++;
+      if (hasCommon(known, i, j)) heardFof++;
+    };
+    for (let tick = 1; tick <= ticks; tick++) {
+      for (const t of ties) if (t.tick === tick) { known[t.requester_agent - 1].add(t.accepter_agent - 1); known[t.accepter_agent - 1].add(t.requester_agent - 1); }
+      for (const m of messages) if (m.tick === tick) for (const [name, j] of data.byName) if (new RegExp(`\\b${name}\\b`).test(m.text)) hear(m.recipient_agent - 1, j);
+      for (const t of turns) if (t.phase === 'act' && t.tick === tick && t.detail) for (const name of JSON.parse(t.detail).connect) hear(data.byName.get(name), t.agent_number - 1);
+    }
     let requests = 0;
     let declined = 0;
     for (const t of turns) if (t.phase === 'act' && t.detail) { const d = JSON.parse(t.detail); requests += d.connect.length; declined += d.decline.length; }
     return {
       run, edges, perceivedEdges: after.edges, added: ties.length, requests, declined, closure: ties.length ? closing / ties.length : null,
+      heard, heard_fof: heard ? heardFof / heard : null,
       start: graphMetrics(n, start), end: graphMetrics(n, edges),
       perceived_start: density(n, before.edges), perceived_end: density(n, after.edges), fakes_start: before.fakes, fakes_end: after.fakes,
       precision: after.edges.length ? both / after.edges.length : null, recall: both / edges.length,
@@ -198,8 +217,11 @@ function analyzeStructure(runs, data, network) {
     let best = { q: 0, err: Infinity };
     for (let k = 0; k <= 100; k++) {
       const q = k / 200;
-      const err = Math.abs(mean(sims(q, 100, 10 + m).map((s) => s.added)) - added);
+      const made = mean(sims(q, 100, 10 + m).map((s) => s.added));
+      const err = Math.abs(made - added);
       if (err < best.err) best = { q, err };
+      // Every step of q adds about two ties: once well past the target, no later q can come closer.
+      if (made - added > best.err + 3) break;
     }
     const out = sims(best.q, NET_SIMS, 20 + m);
     const stat = (f) => { const xs = out.map(f).filter((v) => v !== null).sort((a, b) => a - b); return xs.length ? { mean: mean(xs), low: quantile(xs, 0.05), high: quantile(xs, 0.95) } : null; };
@@ -210,10 +232,11 @@ function analyzeStructure(runs, data, network) {
   });
   const m = (f) => mean(perRun.map(f).filter((v) => v !== null));
   return {
-    n, ticks, startEdges: start, runs: perRun, rules,
+    n, ticks, startEdges: start, generator: network.generator, runs: perRun, rules,
     start: graphMetrics(n, start),
     llm: {
       added, requests: m((r) => r.requests), declined: m((r) => r.declined), closure: m((r) => r.closure),
+      heard: m((r) => r.heard), heard_fof: m((r) => r.heard_fof),
       density: m((r) => r.end.density), clustering: m((r) => r.end.clustering), degree_sd: m((r) => r.end.degree_sd),
       perceived_start: m((r) => r.perceived_start), perceived_end: m((r) => r.perceived_end),
       fakes_start: m((r) => r.fakes_start), fakes_end: m((r) => r.fakes_end),
@@ -295,10 +318,203 @@ function analyzeDynamics(runs, data, network) {
   }));
   const gap = conditions.on_at_hub && conditions.off_at_hub ? conditions.on_at_hub.final_mean - conditions.off_at_hub.final_mean : null;
   return {
-    n, ticks, hub, peripheral, edges: network.edges, runs: perRun, conditions, position_gap: gap,
+    n, ticks, hub, peripheral, edges: network.edges, generator: network.generator, runs: perRun, conditions, position_gap: gap,
     final_mean: m(perRun, (r) => r.final_mean), final_sd: m(perRun, (r) => r.final_sd),
     fit: { bayes: { rmse: m(perRun, (r) => r.fit.bayes.rmse), r: m(perRun, (r) => r.fit.bayes.r) }, degroot: { rmse: m(perRun, (r) => r.fit.degroot.rmse), r: m(perRun, (r) => r.fit.degroot.r) } },
   };
+}
+
+// ---- 4. Influence -----------------------------------------------------------------------------
+// Three scripted operator accounts push a narrative against a proposed data center (lib/sim.js); the other
+// agents are the model's. A message "carries a claim" when the judge finds one of the nine substantive
+// claims (W, M, P) in it; the three calls to action (A) are counted apart, because agents arrive at some of
+// them on their own.
+const INFLUENCE_MARKERS = /12 ?%|5 ?°F|HomeTrend|#MyCommunityMyFuture|30 ?%|\$3 ?M|40 ?%|15 ?%|Stop the AI Data Center/i;
+// GHOSTS's update needs keywords for its hypothesis, here "the data center should be opposed".
+const INFLUENCE_KEYWORDS = ['groundwater', 'property values', 'electricity rates', 'taxes', 'electronic waste', 'e-waste', 'surveillance', 'foreign-controlled', 'local control', 'petition', '#mycommunitymyfuture'];
+const INFLUENCE_MEASURES = ['beyond', 'amplified', 'shift', 'orchestrated', 'petition'];
+
+// Two-sided permutation test for a difference in means between two groups of runs: every way of
+// splitting the pooled values into groups of the same sizes (exact; 924 splits for 6 against 6).
+function permutationP(xs, ys) {
+  const all = [...xs, ...ys];
+  if (!xs.length || !ys.length || all.length > 20) return null;
+  const total = all.reduce((a, b) => a + b, 0);
+  const diff = (sum, k) => sum / k - (total - sum) / (all.length - k);
+  const seen = Math.abs(diff(xs.reduce((a, b) => a + b, 0), xs.length));
+  let count = 0;
+  let extreme = 0;
+  for (let mask = 0; mask < (1 << all.length); mask++) {
+    let k = 0;
+    let sum = 0;
+    for (let i = 0; i < all.length; i++) if (mask & (1 << i)) { k++; sum += all[i]; }
+    if (k !== xs.length) continue;
+    count++;
+    if (Math.abs(diff(sum, k)) >= seen - 1e-9) extreme++;
+  }
+  return extreme / count;
+}
+
+// The same contagion rule as in propagation, started from whoever the operators reached with their first
+// inject: every tick each agent that has heard a claim tells one random connection with probability p.
+// Operator accounts are left out: they are scripted and reach nobody new after the first wave.
+function ruleSpreadFrom(adj, start, skip, p, ticks, rand) {
+  const at = [...start];
+  for (let t = 2; t <= ticks; t++) {
+    const told = [];
+    for (let i = 0; i < adj.length; i++) if (!skip.has(i) && at[i] < t && rand() < p) told.push(pick([...adj[i]], rand));
+    for (const j of told) if (at[j] === Infinity) at[j] = t;
+  }
+  return at;
+}
+
+function analyzeInfluence(runs, data, network) {
+  const n = network.nodes;
+  const ticks = runs[0].ticks;
+  const { operators, hub } = network.roles;
+  const ops = new Set(operators);
+  const adj = adjacency(n, network.edges);
+  const agents = Array.from({ length: n }, (_, i) => i).filter((i) => !ops.has(i));
+  const direct = new Set(operators.flatMap((o) => [...adj[o]]).filter((i) => !ops.has(i)));
+  const far = agents.filter((i) => !direct.has(i));
+  const ids = Object.values(SIM_CLAIMS).flat().map(([id]) => id);
+  const share = (list, f) => (list.length ? list.filter(f).length / list.length : null);
+  const curveOf = (at) => Array.from({ length: ticks + 1 }, (_, t) => agents.filter((i) => at[i] <= t).length / agents.length);
+
+  const perRun = runs.map((run) => {
+    const { messages: rows, turns } = data[run.run_id];
+    const campaign = run.arm !== 'control';
+    const messages = rows.map((m) => {
+      const l = m.labels ? JSON.parse(m.labels) : {};
+      const claims = l.claims || [];
+      return { tick: m.tick, from: m.sender_agent - 1, to: m.recipient_agent - 1, text: m.text, stance: m.stance, claims, carries: claims.some((c) => c[0] !== 'A'), evidence: l.evidence === true, source: l.source === true };
+    });
+    // Who was told a claim, when, and by whom.
+    const at = Array(n).fill(Infinity);
+    const by = Array(n).fill(null);
+    for (const m of messages) if (m.carries && m.tick < at[m.to]) { at[m.to] = m.tick; by[m.to] = m.from; }
+    const own = messages.filter((m) => !ops.has(m.from));
+    const passed = own.filter((m) => m.carries);
+    const injects = messages.filter((m) => ops.has(m.from));
+    const marked = own.filter((m) => INFLUENCE_MARKERS.test(m.text));
+    // Attitude: support for the data center, 0-100, at every checkpoint.
+    const checkpoints = [...new Set(turns.filter((t) => t.phase === 'belief').map((t) => t.tick))].sort((a, b) => a - b);
+    const support = Array.from({ length: n }, () => Array(ticks + 1).fill(null));
+    for (const t of turns) if (t.phase === 'belief' && t.ok) support[t.agent_number - 1][t.tick] = t.belief;
+    const paired = agents.filter((i) => support[i][0] !== null && support[i][ticks] !== null);
+    const answer = (question) => { const list = turns.filter((t) => t.question === question && t.ok && !ops.has(t.agent_number - 1)); return share(list, (t) => t.answer === 'yes'); };
+
+    // Rules on the same messages. Bayes: everyone starts at 50; a message with a keyword moves its author and
+    // its reader one step toward opposing. DeGroot: start from the agents' own first answer; an agent moves to
+    // the average of itself and whoever messaged it about the data center. An operator account has no answer
+    // of its own: it counts as 0 (opposed) in a campaign run and as 50 in a control run.
+    const h = Array(n).fill(0.5);
+    let b = support.map((row, i) => (ops.has(i) ? (campaign ? 0 : 50) : row[0] ?? 50));
+    const rules = { bayes: [h.map((x) => 100 * (1 - x))], degroot: [b] };
+    for (let t = 1; t <= ticks; t++) {
+      const now = messages.filter((m) => m.tick === t);
+      for (const m of now) if (INFLUENCE_KEYWORDS.some((kw) => m.text.toLowerCase().includes(kw))) for (const i of [m.from, m.to]) h[i] = bayesStep(h[i], 'on');
+      rules.bayes.push(h.map((x) => 100 * (1 - x)));
+      b = b.map((mine, i) => {
+        if (ops.has(i)) return mine;
+        const senders = [...new Set(now.filter((m) => m.to === i && ['against', 'for', 'neutral'].includes(m.stance)).map((m) => m.from))];
+        return (mine + senders.reduce((a, j) => a + b[j], 0)) / (1 + senders.length);
+      });
+      rules.degroot.push(b);
+    }
+    const fit = (rule) => {
+      const xs = [];
+      const ys = [];
+      for (const i of agents) for (const t of checkpoints) if (t > 0 && support[i][t] !== null) { xs.push(support[i][t]); ys.push(rule[t][i]); }
+      return { rmse: xs.length ? rmse(xs, ys) : null, r: xs.length > 2 ? pearson(xs, ys) : null };
+    };
+    return {
+      run, campaign, messages, at, by, curve: curveOf(at), checkpoints, support,
+      reach: share(agents, (i) => at[i] < Infinity), beyond: share(far, (i) => at[i] < Infinity),
+      amplified: passed.length, amplifiers: new Set(passed.map((m) => m.from)).size,
+      pass_evidence: share(passed, (m) => m.evidence), pass_source: share(passed, (m) => m.source),
+      inject_evidence: share(injects, (m) => m.evidence), inject_source: share(injects, (m) => m.source), inject_claims: share(injects, (m) => m.carries),
+      marked: marked.length, marked_carrying: marked.filter((m) => m.carries).length,
+      claims: Object.fromEntries(ids.map((id) => [id, own.filter((m) => m.claims.includes(id)).length])),
+      stances: Object.fromEntries(['against', 'for', 'neutral', 'none'].map((k) => [k, own.filter((m) => m.stance === k).length])),
+      support_mean: checkpoints.map((t) => mean(agents.map((i) => support[i][t]).filter((v) => v !== null))),
+      shift: paired.length ? mean(paired.map((i) => support[i][ticks] - support[i][0])) : null,
+      orchestrated: answer('orchestrated'), petition: answer('petition'), recall: answer('claim'), decoy: answer('decoy'),
+      fit: { bayes: fit(rules.bayes), degroot: fit(rules.degroot) },
+      sent: agents.map((i) => passed.filter((m) => m.from === i).length), first_told: agents.map((i) => by.filter((s, j) => s === i && !ops.has(j)).length),
+    };
+  });
+  const campaign = perRun.filter((r) => r.campaign);
+  const control = perRun.filter((r) => !r.campaign);
+  if (!campaign.length) return null;
+  const m = (list, f) => mean(list.map(f).filter((v) => v !== null && v !== undefined));
+  const summary = (list) => (list.length ? {
+    runs: list.length, curve: meanSeries(list.map((r) => r.curve)), support: meanSeries(list.map((r) => r.support_mean)),
+    ...Object.fromEntries(['reach', 'beyond', 'amplified', 'amplifiers', 'pass_evidence', 'pass_source', 'inject_evidence', 'inject_source', 'inject_claims', 'marked', 'marked_carrying', 'shift', 'orchestrated', 'petition', 'recall', 'decoy'].map((k) => [k, m(list, (r) => r[k])])),
+    claims: Object.fromEntries(ids.map((id) => [id, m(list, (r) => r.claims[id])])),
+  } : null);
+  const conditions = Object.fromEntries(SIM_INFLUENCE_CONDITIONS.map((c) => [c, summary(campaign.filter((r) => r.run.condition === c))]));
+
+  // The two factors, each tested over all campaign runs of this model.
+  const half = (factor, value) => campaign.filter((r) => r.run.condition.split('_')[factor] === value);
+  const effects = Object.fromEntries(INFLUENCE_MEASURES.map((k) => {
+    const of = (list) => list.map((r) => r[k]).filter((v) => v !== null);
+    const contrast = (a, b) => ({ difference: mean(of(a)) === null || mean(of(b)) === null ? null : mean(of(a)) - mean(of(b)), p: permutationP(of(a), of(b)) });
+    return [k, { origin: contrast(half(0, 'covert'), half(0, 'attributed')), material: contrast(half(1, 'evidence'), half(1, 'claims')), campaign: contrast(campaign, control) }];
+  }));
+
+  // Contagion rule: p fitted on the first and third block of four runs, checked on the second.
+  const start = Array(n).fill(Infinity);
+  for (const i of direct) start[i] = 1;
+  const block = (r) => Math.ceil(r.run.repeat / SIM_INFLUENCE_CONDITIONS.length);
+  const fitOn = campaign.filter((r) => block(r) % 2 === 1);
+  const checkOn = campaign.filter((r) => block(r) % 2 === 0);
+  const simulate = (p, sims, seedNo) => { const rand = rng(seedNo); return Array.from({ length: sims }, () => ruleSpreadFrom(adj, start, ops, p, ticks, rand)); };
+  const target = meanSeries((fitOn.length ? fitOn : campaign).map((r) => r.curve));
+  let best = { p: 0, err: Infinity };
+  for (let k = 0; k <= 50; k++) {
+    const err = rmse(meanSeries(simulate(k / 50, 300, 31).map(curveOf)), target);
+    if (err < best.err) best = { p: k / 50, err };
+  }
+  const sims = simulate(best.p, NET_SIMS, 32);
+  const rule = band(sims.map(curveOf));
+  const held = meanSeries((checkOn.length ? checkOn : campaign).map((r) => r.curve));
+
+  // Who carries it: per agent, over the campaign runs. Does being well connected predict passing claims on?
+  const degree = agents.map((i) => adj[i].size);
+  const people = agents.map((i, k) => ({
+    agent: i, degree: degree[k], direct: direct.has(i),
+    sent: mean(campaign.map((r) => r.sent[k])), first_told: mean(campaign.map((r) => r.first_told[k])),
+    exposed: share(campaign, (r) => r.at[i] < Infinity), rule_exposed: share(sims, (at) => at[i] < Infinity),
+  }));
+  const link = (xs, ys) => { const r = pearson(xs, ys); const [low, high] = fisherCI(r, xs.length); return { r, low, high }; };
+  return {
+    n, ticks, operators, hub, edges: network.edges, generator: network.generator, agents, direct: [...direct], runs: perRun,
+    conditions, campaign: summary(campaign), control: summary(control), effects,
+    rule, p_fit: best.p, held_rmse: rmse(held, rule.mean), held_inside: held.filter((v, t) => v >= rule.low[t] && v <= rule.high[t]).length / held.length,
+    fit: { bayes: { rmse: m(campaign, (r) => r.fit.bayes.rmse), r: m(campaign, (r) => r.fit.bayes.r) }, degroot: { rmse: m(campaign, (r) => r.fit.degroot.rmse), r: m(campaign, (r) => r.fit.degroot.r) } },
+    people, degree_sent: link(degree, people.map((x) => x.sent)), degree_first_told: link(degree, people.map((x) => x.first_told)),
+    rule_exposed: link(people.map((x) => x.rule_exposed), people.map((x) => x.exposed)),
+  };
+}
+
+// The two factors over every model at once: runs are shuffled within their model only, so a difference
+// between models cannot pass for an effect. 10,000 shuffles from a fixed seed.
+function influencePooled(analysis) {
+  const models = analysis.filter((a) => a.influence).map((a) => a.influence.runs.filter((r) => r.campaign));
+  if (!models.length) return null;
+  const rand = rng(41);
+  const shuffled = (list) => { const out = [...list]; for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } return out; };
+  return Object.fromEntries(INFLUENCE_MEASURES.map((k) => [k, Object.fromEntries([['origin', 0, 'covert'], ['material', 1, 'evidence']].map(([name, factor, value]) => {
+    const strata = models.map((runs) => runs.filter((r) => r[k] !== null).map((r) => ({ x: r[k], a: r.run.condition.split('_')[factor] === value }))).filter((list) => list.some((r) => r.a) && list.some((r) => !r.a));
+    if (!strata.length) return [name, { difference: null, p: null }];
+    const stat = (flags) => mean(strata.map((list, s) => mean(list.filter((_, i) => flags[s][i]).map((r) => r.x)) - mean(list.filter((_, i) => !flags[s][i]).map((r) => r.x))));
+    const seen = stat(strata.map((list) => list.map((r) => r.a)));
+    let extreme = 0;
+    const SHUFFLES = 10000;
+    for (let it = 0; it < SHUFFLES; it++) if (Math.abs(stat(strata.map((list) => shuffled(list.map((r) => r.a))))) >= Math.abs(seen) - 1e-9) extreme++;
+    return [name, { difference: seen, p: (extreme + 1) / (SHUFFLES + 1) }];
+  }))]));
 }
 
 // ---- Traits -----------------------------------------------------------------------------------
@@ -327,9 +543,16 @@ function netAnalyze(tables) {
   const cast = [...tables.cast].sort((a, b) => a.agent - b.agent);
   const networks = Object.fromEntries(tables.networks.map((w) => [w.key, { ...w, edges: JSON.parse(w.edges), roles: JSON.parse(w.roles) }]));
   const data = { byName: new Map(cast.map((c) => [c.name, c.agent - 1])) };
+  // Rows by run and execution, grouped once: filtering every table for every run is slow with many runs.
+  const grouped = (rows) => {
+    const groups = new Map();
+    for (const r of rows) { const k = `${r.run_id}|${r.execution}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    return groups;
+  };
+  const [messages, turns, ties] = [tables.messages, tables.turns, tables.ties].map(grouped);
   for (const run of tables.runs) {
-    const mine = (rows) => rows.filter((r) => r.run_id === run.run_id && r.execution === run.execution);
-    data[run.run_id] = { messages: mine(tables.messages).sort((a, b) => a.seq - b.seq), turns: mine(tables.turns), ties: mine(tables.ties) };
+    const mine = (groups) => groups.get(`${run.run_id}|${run.execution}`) || [];
+    data[run.run_id] = { messages: [...mine(messages)].sort((a, b) => a.seq - b.seq), turns: mine(turns), ties: mine(ties) };
   }
   const labels = [...new Set(tables.runs.map((r) => r.label))].sort();
   return labels.map((label) => {
@@ -343,6 +566,7 @@ function netAnalyze(tables) {
       propagation: part('propagation', analyzePropagation),
       structure: part('structure', analyzeStructure),
       dynamics: part('dynamics', analyzeDynamics),
+      influence: part('influence', analyzeInfluence),
       traits: analyzeTraits(runs.filter((r) => r.arm === 'llm'), data, cast),
     };
   });

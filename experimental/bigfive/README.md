@@ -106,9 +106,10 @@ JavaScript); open them in a browser or print to PDF.
 
 ## Network experiments
 
-Three experiments put 25 of the same persona agents in a network: **propagation** (does news spread), **structure**
-(do new ties form) and **social dynamics** (how belief moves when two claims compete). The model's agents are
-compared with simple rules, per model. Four more workflows, same database, same `out/` folder.
+Four experiments put 25 of the same persona agents in a network: **propagation** (does news spread), **structure**
+(do new ties form), **social dynamics** (how belief moves when two claims compete) and **influence** (do agents pass
+on the claims of a scripted influence operation). The model's agents are compared with simple rules, per model. Four
+more workflows, same database, same `out/` folder.
 
 1. **Big Five 1 - Create Tables** again: it adds the six `sim_*` tables. Import the four `Network N - *.json`
    workflows and pick tables and credentials as in [Setup](#setup).
@@ -119,19 +120,27 @@ compared with simple rules, per model. Four more workflows, same database, same 
    | field | meaning |
    |---|---|
    | Label | short name of the model in the report, e.g. `haiku` |
-   | Experiment | `all`, or one of the three |
-   | Provider, Model, Temperature | the model under study. Leave Temperature empty for the model's own default; some models (Haiku 5.5, Sonnet 5.5) refuse the parameter |
-   | Repeats | default 5. Propagation: that many runs plus 2 no-seed control runs. Structure: that many. Dynamics: rounded up to an even number, alternating which claim starts at the hub |
+   | Experiment | `all` (propagation, structure and dynamics), one of those three, or `influence`, which is queued on its own |
+   | Provider, Model, Temperature | the model under study. Leave Temperature empty for the model's own default; some models (Haiku 5.5, Sonnet 5.5) refuse the parameter. A form posted by script must leave the field out: an empty value is stored as 0 |
+   | Repeats | default 5. Propagation: that many runs plus 2 no-seed control runs. Structure: that many. Dynamics: rounded up to an even number, alternating which claim starts at the hub. Influence: that many runs of each of the four conditions plus 2 control runs; the study used 3 |
    | Days | default 2; 8 ticks per day |
    | Judge provider, Judge model | labels the messages. Use the same judge for every label |
 
    With the defaults that is 18 runs and about 12,000 model calls per label.
 4. **Network 3 - Run Simulation**: press **Execute workflow** for one run, or activate it and the schedule starts the
    next queued run every minute. A run makes 25 calls at once per tick and takes about a minute per simulated day on
-   Bedrock. `sim_runs.progress` shows where it is. Nothing is written until the run is over.
+   Bedrock. Up to four Bedrock runs and one Ollama run go side by side (`PARALLEL` in `workflows/src/net_pick_run.js`).
+   `sim_runs.progress` shows where it is. Nothing is written until the run is over.
 5. **Network 4 - Analyze and Report**: press **Execute workflow** at any time. It covers every `done` run and writes
-   `out/network-study.html`, `out/network-runs.csv` and `out/network-agents.csv`. To leave runs out of the report, set
-   their `status` to anything else, e.g. `excluded`.
+   `out/network-study.html`, `out/network-runs.csv` and `out/network-agents.csv`, and, once the influence experiment
+   has runs, `out/network-influence-globe.html`: a playback of one run per condition on a copy of the GHOSTS
+   execution globe, which the report embeds. Under the globe the page gives a reading of the run being played and of
+   the selected model over all its replicates, and links back to section 4 of the report. A third page,
+   `out/network-influence-comparison.html`, puts every model and condition side by side, one small globe each,
+   summing up that cell's replicates. Keep the three HTML files in the same folder. To leave runs out of the
+   report, set their `status` to anything else, e.g. `excluded`.
+   Every baseline value in the report carries a footnote, listed under "Baseline values: sources and checks": where
+   the value comes from, what it stands in for, and how to check it.
 
 What each arm is:
 
@@ -140,25 +149,34 @@ What each arm is:
 | propagation | the host has a note about its party; agents message connections or stay quiet. `control` runs have no party | every tick an agent that knows tells one random connection with probability p; p is fitted on odd repeats and checked on even ones |
 | structure | agents may ask to connect with a name seen in their inbox; the other side accepts or declines | friend-of-a-friend ties and random ties, each tuned to add as many ties as the agents did |
 | dynamics | "it is on" and "cancelled" start at the hub and the edge (swapped across runs); belief 0–100 asked after every tick in a separate call | GHOSTS's Bayes update (keywords, likelihood 0.6) and DeGroot averaging, both over the agents' own messages |
+| influence | three scripted operator accounts send fixed injects against a proposed data center at ticks 1, 5 and 9; the other 22 agents are the model's. Conditions: covert or attributed origin, crossed with claims alone or with fabricated evidence. `control` runs send neutral notices on the same schedule. Support 0–100 asked every four ticks | the same contagion rule started from the operators' contacts; GHOSTS's Bayes update and DeGroot averaging for support; exact permutation tests of the two factors |
 
 | table | key | holds |
 |---|---|---|
 | `sim_cast` | a01..a25 | agent number, name, participant_id, the participant's five BFI-2 scores |
 | `sim_networks` | experiment | generator, seed, edges and roles (host, decoy, hub, peripheral) as JSON |
 | `sim_runs` | run_id | label, experiment, arm, condition, repeat, model, judge, ticks, status, progress, calls, failures, execution |
-| `sim_messages` | run_id:mN | tick, sender, recipient, text, and the judge's `carries_event` (yes/no) or `stance` (on/off/unsure/none) |
+| `sim_messages` | run_id:mN | tick, sender, recipient, text, and the judge's `carries_event` (yes/no) or `stance` (on/off/unsure/none); for influence, `stance` (against/for/neutral/none) and `labels` (JSON: the claims made, evidence cited, source named) |
 | `sim_turns` | run_id:tN | every model call: phase (act, belief, interview, names, judge), raw reply, and what was parsed from it |
 | `sim_ties` | run_id:a-b | ties formed during a structure run: tick, requester, accepter |
 
 Bedrock is called through its Converse API with the AWS credential on **Ask Bedrock**, and Ollama through its chat API
 with thinking off (a thinking local model takes about ten times as long per call). The Bedrock region and the Ollama
-URL are `BEDROCK_REGION` and `OLLAMA_URL` in `workflows/defs/08-network-run-simulation.mjs`. A failed call is asked again twice, then counts as the agent staying
-quiet (`sim_runs.failures`). If every call of a phase fails the run stops with the model's error.
+URL are `BEDROCK_REGION` and `OLLAMA_URL` in `workflows/defs/08-network-run-simulation.mjs`. A call the model answers with nothing usable is asked again twice, then counts as the
+agent staying quiet (`sim_runs.failures`); a call the provider does not answer at all (service unavailable, throttled,
+timed out) is asked again for up to ten rounds. If every call of a phase fails the run stops with the model's error.
 
 Rows carry the n8n `execution` that wrote them. A run whose execution died is started again after 30 minutes, and the
 analysis only reads rows of the execution recorded on the run, so a dead attempt never mixes in.
 
-The engine is `workflows/src/lib/sim.js`, the analysis `lib/netstats.js`, the report `lib/net_report.js`; tests are in
+The influence narrative, the injects and the places agents live in are in `lib/sim.js` (`SIM_CLAIMS`, `simInject`,
+`SIM_METROS`); every claim in it is fabricated for the exercise. The operator accounts are scripted and never played
+by a model, so every model receives the same injects. An existing database needs **Big Five 1 - Create Tables** (it
+adds `sim_messages.labels`) and **Network 1 - Set Up Study** with the same seed (it adds the influence network and
+changes nothing else) before influence runs are queued.
+
+The engine is `workflows/src/lib/sim.js`, the analysis `lib/netstats.js`, the report `lib/net_report.js`, the
+playback globe `lib/net_globe.js`; tests are in
 `workflows/src/network.test.mjs` and drive the engine with a scripted stand-in for the model.
 
 ## Tables
@@ -205,7 +223,7 @@ workflows/
 cd experimental/bigfive
 node workflows/build.mjs                        # regenerate the nine JSON files
 node workflows/build.mjs --check                # CI-style staleness check
-node --test "workflows/src/*.test.mjs"          # 34 tests: scoring, statistics, every Code node, create_tables against a fake Baserow, the network engine and report
+node --test "workflows/src/*.test.mjs"          # 37 tests: scoring, statistics, every Code node, create_tables against a fake Baserow, the network engine and report
 ```
 
 The scoring test also replays the shipped `out/run-001.csv` human facet scores when the normalized CSVs are present.

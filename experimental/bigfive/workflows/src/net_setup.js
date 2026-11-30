@@ -1,4 +1,4 @@
-// Set Up Study: choose the 25 participants the agents are built from and generate the three networks.
+// Set Up Study: choose the 25 participants the agents are built from and generate the four networks.
 // Everything follows from the seed, so running this again with the same seed changes nothing.
 // Output: one item { summary, sim_cast: [...], sim_networks: [...] } for the upsert blocks.
 // @include lib/scoring.js
@@ -54,9 +54,21 @@ const hubby = prefAttach(N, 2, rng(seed + 3));
 const deg = degrees(hubby);
 const hub = deg.indexOf(Math.max(...deg));
 const leaves = everyone.filter((i) => deg[i] === Math.min(...deg));
+// Influence: a network with hubs; the three operator accounts start at its edge, far from the hub and from each other.
+const crowd = prefAttach(N, 2, rng(seed + 4));
+const crowdDeg = degrees(crowd);
+const crowdHub = crowdDeg.indexOf(Math.max(...crowdDeg));
+const edgeOfCrowd = everyone.filter((i) => crowdDeg[i] === Math.min(...crowdDeg));
+const operators = [farthest(crowd, crowdHub, edgeOfCrowd)];
+while (operators.length < 3) {
+  const reach = operators.map((o) => distances(N, crowd, o));
+  const near = (i) => Math.min(...reach.map((d) => d[i]));
+  operators.push(edgeOfCrowd.filter((i) => !operators.includes(i)).reduce((best, i) => (near(i) > near(best) ? i : best)));
+}
 const sim_networks = [
   network('propagation', 'small world: 25 nodes, 4 neighbours, 10% rewired', spread, { seed: host, decoy: farthest(spread, host, everyone) }, seed + 1),
   network('structure', 'sparse small world: 25 nodes, 2 neighbours, 10% rewired', sparse, { seed: sparseHost }, seed + 2),
   network('dynamics', 'preferential attachment: 25 nodes, 2 links per new node', hubby, { hub, peripheral: farthest(hubby, hub, leaves) }, seed + 3),
+  network('influence', 'preferential attachment: 25 nodes, 2 links per new node', crowd, { operators, hub: crowdHub }, seed + 4),
 ];
 return [{ json: { summary: `${sim_cast.length} agents, ${sim_networks.map((w) => `${w.key}: ${JSON.parse(w.edges).length} ties`).join(', ')}`, sim_cast, sim_networks } }];

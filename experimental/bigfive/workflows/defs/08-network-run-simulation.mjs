@@ -8,7 +8,7 @@ export default function build() {
   wf.add(sticky('About', `## Network 3 - Run Simulation
 Simulates one queued run from start to finish: every tick, every agent reads its inbox and decides whom to message (25 model calls at once; failed calls are asked again twice), then the interviews, then the blind judge.
 
-- Picks the oldest \`queued\` run in sim_runs and locks it. Runs go one at a time per provider; a run whose execution died is started again after 30 minutes.
+- Picks the oldest \`queued\` run in sim_runs and locks it. Up to four Bedrock runs and one Ollama run go side by side; a run whose execution died is started again after 30 minutes.
 - The loop **Build prompts → Ask → Apply replies** runs once per phase (a tick, a belief checkpoint, an interview round, the judge). The sim_runs row shows the phase it is in.
 - Nothing is written until the run is over: then its messages, turns and ties go to sim_messages, sim_turns and sim_ties, and the run is set to \`done\`.
 
@@ -34,7 +34,8 @@ Credentials: Baserow Token on every Baserow node; AWS on Ask Bedrock. The Bedroc
     url: `=https://bedrock-runtime.${BEDROCK_REGION}.amazonaws.com/model/{{ encodeURIComponent($json.model) }}/converse`,
     authentication: 'predefinedCredentialType', nodeCredentialType: 'aws',
     sendBody: true, specifyBody: 'json', jsonBody: '={{ JSON.stringify($json.body) }}',
-    options: { batching: { batch: { batchSize: 25, batchInterval: 1000 } }, timeout: 180000 },
+    // Ten minutes: a reasoning model under load can take several, and a timeout would be recorded as the agent staying quiet.
+    options: { batching: { batch: { batchSize: 25, batchInterval: 1000 } }, timeout: 600000 },
   }, [2400, -100], { onError: 'continueRegularOutput' }));
   // Ollama is called directly too, with thinking off: a local model that thinks before every reply takes
   // about ten times as long, and a run is thousands of calls. Requests queue up inside Ollama, hence the long timeout.

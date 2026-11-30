@@ -11,7 +11,9 @@ Per label (model): exposure curves against the share-with-probability-p rule, in
 Files, written to \`${OUT_DIR}\` inside the n8n container (\`experimental/bigfive/out\`):
 - \`network-study.html\`: the report
 - \`network-runs.csv\`: one row per run
-- \`network-agents.csv\`: one row per label and agent, with the person's trait scores and the agent's activity`, [-660, -300], 560, 400));
+- \`network-agents.csv\`: one row per label and agent, with the person's trait scores and the agent's activity
+- \`network-influence-globe.html\`: the playback globe of the influence experiment, once it has runs; the report embeds it
+- \`network-influence-comparison.html\`: every model and condition of the influence experiment side by side`, [-660, -300], 560, 400));
   const manual = wf.add(manualTrigger('Manual Trigger', [0, 0]));
   const reads = ['sim_runs', 'sim_cast', 'sim_networks', 'sim_messages', 'sim_turns', 'sim_ties'].map((t, i) => readTable(wf, t, [240 + i * 240, 0]));
   const analyze = wf.add(code('Analyze and render', 'net_analyze.js', [1680, 0]));

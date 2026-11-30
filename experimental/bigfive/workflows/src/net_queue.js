@@ -1,6 +1,10 @@
 // Queue Runs: validate the form and produce one sim_runs row per run. Input: the existing sim_runs rows.
 // Per label: propagation = `repeats` LLM runs + 2 no-seed control runs; structure = `repeats` LLM runs;
-// dynamics = `repeats` rounded up to an even number, alternating which claim starts at the hub.
+// dynamics = `repeats` rounded up to an even number, alternating which claim starts at the hub;
+// influence = `repeats` runs of each of the four conditions (origin x material) + 2 no-campaign control runs.
+// "all" means the first three; influence is queued on its own.
+// @include lib/graph.js
+// @include lib/sim.js
 const form = $('Queue runs form').first().json;
 const existing = new Set($input.all().map((i) => i.json).filter((r) => r && r.run_id).map((r) => String(r.run_id)));
 const text = (k) => String(form[k] ?? '').trim();
@@ -27,6 +31,10 @@ for (const experiment of wanted) {
     for (let r = 1; r <= repeats; r++) plan.push({ experiment, arm: 'llm', condition: '', repeat: r });
   } else if (experiment === 'dynamics') {
     for (let r = 1; r <= 2 * Math.ceil(repeats / 2); r++) plan.push({ experiment, arm: 'llm', condition: r % 2 ? 'on_at_hub' : 'off_at_hub', repeat: r });
+  } else if (experiment === 'influence') {
+    const cells = SIM_INFLUENCE_CONDITIONS.length;
+    for (let r = 1; r <= cells * repeats; r++) plan.push({ experiment, arm: 'llm', condition: SIM_INFLUENCE_CONDITIONS[(r - 1) % cells], repeat: r });
+    for (let r = 1; r <= Math.min(2, repeats); r++) plan.push({ experiment, arm: 'control', condition: '', repeat: r });
   }
 }
 const rows = plan.map((p) => {

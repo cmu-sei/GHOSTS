@@ -6,7 +6,7 @@ export default function build() {
 Queues the runs of one model for the network experiments. "Network 3 - Run Simulation" works through the queue.
 
 - **Label**: a short name for this model in the report, e.g. \`haiku\`. One label = one model under study.
-- **Experiment**: all three, or one of them.
+- **Experiment**: \`all\` is propagation, structure and dynamics; or one of them; or \`influence\`, which is queued on its own (Repeats 3 gives 12 runs in four conditions plus 2 control runs).
 - **Repeats** (default 5): propagation gets that many LLM runs plus 2 no-seed control runs; structure that many; dynamics that many rounded up to an even number, alternating which claim starts at the hub.
 - **Days** (default 2): 8 ticks per day.
 - **Judge**: the model that labels messages. Use the same judge for every label so the models are measured the same way.
@@ -15,7 +15,7 @@ The rule arms (share with probability p, friend of a friend, random ties, Bayes,
   const form = wf.add(formTrigger('Queue runs form', 'network-queue-runs', 'Network · Queue Runs',
     'Queues the simulation runs of one model. Use the same judge model for every label.', [
       { label: 'Label', type: 'text', required: true, placeholder: 'haiku' },
-      { label: 'Experiment', type: 'dropdown', required: true, options: ['all', 'propagation', 'structure', 'dynamics'] },
+      { label: 'Experiment', type: 'dropdown', required: true, options: ['all', 'propagation', 'structure', 'dynamics', 'influence'] },
       { label: 'Provider', type: 'dropdown', required: true, options: ['bedrock', 'ollama'] },
       { label: 'Model', type: 'text', required: true, placeholder: 'us.anthropic.claude-haiku-4-5-20251001-v1:0' },
       { label: 'Temperature', type: 'number', placeholder: 'empty = the model default' },
