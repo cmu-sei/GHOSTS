@@ -466,7 +466,7 @@ public class PandoraController : BaseController
     {
         return Ok(new
         {
-            version = "1.0.0",
+            version = ApplicationDetails.Version,
             enabled = _configuration.Pandora.Enabled,
             message = "GHOSTS PANDORA CONTENT SERVER",
             copyright = "Carnegie Mellon University. All Rights Reserved.",
