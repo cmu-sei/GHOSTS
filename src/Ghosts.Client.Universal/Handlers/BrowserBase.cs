@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Ghosts.Client.Universal.Infrastructure;
 using Ghosts.Client.Universal.Infrastructure.Browser;
 using Ghosts.Domain;
 using Ghosts.Domain.Code;
@@ -929,20 +930,18 @@ public abstract class BaseBrowserHandler(Timeline timeline, TimelineHandler hand
     }
 
     /// <summary>
-    /// The browser's own process id where the driver will give it (Chromium over DevTools, Firefox in its capabilities),
+    /// The browser's own process id where it can be found (Chromium as the driver's child process, Firefox in its capabilities),
     /// otherwise the id of the driver process that launched the browser
     /// </summary>
     internal static int? GetBrowserProcessId(IWebDriver driver, int driverProcessId)
     {
         try
         {
-            if (driver is ChromiumDriver chromium)
+            //not over DevTools: ChromeDriver sends CDP to the page, and Chromium answers SystemInfo.getProcessInfo only on the browser target
+            if (driver is ChromiumDriver)
             {
-                var result = (Dictionary<string, object>)chromium.ExecuteCdpCommand("SystemInfo.getProcessInfo", new Dictionary<string, object>());
-                foreach (Dictionary<string, object> process in (IEnumerable<object>)result["processInfo"])
-                {
-                    if ((string)process["type"] == "browser") return Convert.ToInt32(process["id"]);
-                }
+                var browserProcessId = ProcessManager.GetChildPids(driverProcessId).FirstOrDefault();
+                if (browserProcessId != 0) return browserProcessId;
             }
 
             var firefoxProcessId = ((IHasCapabilities)driver).Capabilities.GetCapability("moz:processID");

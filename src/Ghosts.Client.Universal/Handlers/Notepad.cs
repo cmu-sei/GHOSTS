@@ -103,7 +103,7 @@ public class Notepad(Timeline entireTimeline, TimelineHandler timelineHandler, C
                     Arg = _outputDirectory,
                     Trackable = timelineEvent.TrackableId,
                     StartedUtc = started,
-                    ProcessId = this.NotepadProcess?.Id
+                    ProcessId = action == "delete" ? null : this.NotepadProcess?.Id //delete opens no Notepad
                 });
 
                 if (timelineEvent.DelayAfterActual > 0) {

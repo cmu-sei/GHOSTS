@@ -97,8 +97,8 @@ public class LightHandlers : BaseHandler
             {
                 foreach (var timelineEvent in handler.TimeLineEvents)
                 {
-                    var started = DateTime.UtcNow;
                     var path = GetSavePath(typeof(LightExcelHandler), handler, timelineEvent, "docx");
+                    var started = DateTime.UtcNow;
 
                     var list = RandomText.GetDictionary.GetDictionaryList();
                     using (var rt = new RandomText(list))
@@ -161,8 +161,8 @@ public class LightHandlers : BaseHandler
             {
                 foreach (var timelineEvent in handler.TimeLineEvents)
                 {
-                    var started = DateTime.UtcNow;
                     var path = GetSavePath(typeof(LightExcelHandler), handler, timelineEvent, "xlsx");
+                    var started = DateTime.UtcNow;
 
                     var list = RandomText.GetDictionary.GetDictionaryList();
                     using (var rt = new RandomText(list))
