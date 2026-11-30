@@ -116,4 +116,22 @@ public class OutlookHandlerTests
         // Should get OperationCanceledException (wrapped or direct)
         Assert.True(ex == null || ex is OperationCanceledException);
     }
+
+    [Theory]
+    [InlineData("alice@example.com", "alice@example.com")]
+    [InlineData("CurrentUser", "alice")]
+    [InlineData("", "alice")]
+    public void ReplySender_UsesTheEmailAddressArgument_OrFallsBackToTheUsername(string firstArg, string expected)
+    {
+        var sender = Outlook.ReplySender(new List<object> { firstArg, "All" }, "alice");
+
+        Assert.Equal(expected, sender);
+    }
+
+    [Fact]
+    public void ReplySender_FallsBackToTheUsername_WhenThereAreNoArguments()
+    {
+        Assert.Equal("alice", Outlook.ReplySender(new List<object>(), "alice"));
+        Assert.Equal("alice", Outlook.ReplySender(null, "alice"));
+    }
 }

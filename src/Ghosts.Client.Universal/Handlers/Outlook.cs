@@ -170,8 +170,9 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
             }
         }
 
+        var sender = ReplySender(timelineEvent.CommandArgs, username);
         var reply = new MimeMessage();
-        reply.From.Add(new MailboxAddress(username, username));
+        reply.From.Add(new MailboxAddress(sender, sender));
         if (original.ReplyTo.Count > 0)
             reply.To.AddRange(original.ReplyTo);
         else
@@ -240,7 +241,15 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
         });
     }
 
-    private static MimeMessage BuildMimeMessage(EmailConfiguration emailConfig)
+    internal static string ReplySender(System.Collections.Generic.List<object> commandArgs, string username)
+    {
+        var sender = commandArgs?.FirstOrDefault()?.ToString();
+        return MailboxAddress.TryParse(sender, out var address) && address.Address.Contains('@')
+            ? address.Address
+            : username;
+    }
+
+        private static MimeMessage BuildMimeMessage(EmailConfiguration emailConfig)
     {
         var message = new MimeMessage();
 
