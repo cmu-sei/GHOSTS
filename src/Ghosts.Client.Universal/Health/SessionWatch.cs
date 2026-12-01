@@ -11,7 +11,7 @@ using NLog;
 namespace Ghosts.Client.Universal.Health;
 
 /// <summary>
-/// Windows only. Reports SessionTakenOver when the agent's own logon session is disconnected (another user signed in)
+/// Windows only. Reports SessionTakenOver when another user is active while the agent's own logon session is disconnected
 /// or moves to another session (someone RDPed in as the agent user).
 /// Reads `quser`, whose output is English on the exercise images.
 /// </summary>
@@ -73,8 +73,10 @@ public static class SessionWatch
 
         if (own.State != "Active")
         {
+            // ISA's usersim-agent starts the client over RDP and then closes the connection, so a disconnected
+            // session with nobody else signed in is the normal state; it is taken over only when another user is active.
             var others = rows.Where(r => !r.Own && r.State == "Active").Select(r => r.User).ToList();
-            return $"Agent session is {own.State}" + (others.Count > 0 ? $", active user: {string.Join(", ", others)}" : "");
+            return others.Count > 0 ? $"Agent session is {own.State}, active user: {string.Join(", ", others)}" : null;
         }
 
         startSession ??= own.Session;

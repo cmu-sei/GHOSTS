@@ -80,6 +80,13 @@ public class AgentErrorTests
     }
 
     [Fact]
+    public void SessionWatch_DisconnectedSession_AloneAfterRdpStart_IsFine()
+    {
+        string start = "rdp-tcp#2";
+        Assert.Null(SessionWatch.Check(Header + ">administrator                             2  Disc       19   12/1/2026 11:02 AM\r\n", ref start));
+    }
+
+    [Fact]
     public void SessionWatch_SessionMovedToRdp_IsTakenOver()
     {
         string start = "console";
