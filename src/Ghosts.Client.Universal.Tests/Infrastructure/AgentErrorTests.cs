@@ -64,33 +64,28 @@ public class AgentErrorTests
     [Fact]
     public void SessionWatch_ActiveConsoleSession_IsFine()
     {
-        string start = null;
-        Assert.Null(SessionWatch.Check(Header + ">ghosts                console             1  Active      none   11/25/2026 9:00 AM\r\n", ref start));
-        Assert.Equal("console", start);
+        Assert.Null(SessionWatch.Check(Header + ">ghosts                console             1  Active      none   11/25/2026 9:00 AM\r\n"));
     }
 
     [Fact]
     public void SessionWatch_DisconnectedSession_WithOtherUser_IsTakenOver()
     {
-        string start = "console";
         var problem = SessionWatch.Check(Header +
             ">ghosts                                    1  Disc        5   11/25/2026 9:00 AM\r\n" +
-            " blueteam              rdp-tcp#3           2  Active      .   11/25/2026 9:30 AM\r\n", ref start);
+            " blueteam              rdp-tcp#3           2  Active      .   11/25/2026 9:30 AM\r\n");
         Assert.Equal("Agent session is Disc, active user: blueteam", problem);
     }
 
     [Fact]
     public void SessionWatch_DisconnectedSession_AloneAfterRdpStart_IsFine()
     {
-        string start = "rdp-tcp#2";
-        Assert.Null(SessionWatch.Check(Header + ">administrator                             2  Disc       19   12/1/2026 11:02 AM\r\n", ref start));
+        Assert.Null(SessionWatch.Check(Header + ">administrator                             2  Disc       19   12/1/2026 11:02 AM\r\n"));
     }
 
     [Fact]
-    public void SessionWatch_SessionMovedToRdp_IsTakenOver()
+    public void SessionWatch_ReconnectedOverRdp_IsFine()
     {
-        string start = "console";
-        var problem = SessionWatch.Check(Header + ">ghosts                rdp-tcp#5           1  Active      .   11/25/2026 9:00 AM\r\n", ref start);
-        Assert.Equal("Agent session moved from console to rdp-tcp#5", problem);
+        // usersim-agent reconnects to the agent's own session on every start, under a new rdp-tcp#N name
+        Assert.Null(SessionWatch.Check(Header + ">administrator         rdp-tcp#2           2  Active      .   12/1/2026 11:02 AM\r\n"));
     }
 }

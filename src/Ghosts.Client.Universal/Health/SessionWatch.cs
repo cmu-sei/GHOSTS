@@ -11,8 +11,8 @@ using NLog;
 namespace Ghosts.Client.Universal.Health;
 
 /// <summary>
-/// Windows only. Reports SessionTakenOver when another user is active while the agent's own logon session is disconnected
-/// or moves to another session (someone RDPed in as the agent user).
+/// Windows only. Reports SessionTakenOver when another user is active while the agent's own logon session is disconnected.
+/// A reconnect to the agent's own session (new rdp-tcp#N name) is not reported: ISA's usersim-agent does that on every start.
 /// Reads `quser`, whose output is English on the exercise images.
 /// </summary>
 public static class SessionWatch
@@ -27,12 +27,11 @@ public static class SessionWatch
 
     private static void Run()
     {
-        string startSession = null;
         while (true)
         {
             try
             {
-                var problem = Check(Quser(), ref startSession);
+                var problem = Check(Quser());
                 if (problem != null)
                     BaseHandler.ReportError("Session", ErrorCode.SessionTakenOver, problem, Environment.UserName);
             }
@@ -55,9 +54,8 @@ public static class SessionWatch
 
     /// <summary>
     /// Returns what is wrong with the agent's session (the row quser marks with '>'), or null when it is fine.
-    /// The first session name seen is the baseline.
     /// </summary>
-    internal static string Check(string quserOutput, ref string startSession)
+    internal static string Check(string quserOutput)
     {
         var rows = quserOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1)
             .Select(l => (Own: l.StartsWith('>'), Fields: l.TrimStart('>').Split(' ', StringSplitOptions.RemoveEmptyEntries)))
@@ -71,17 +69,11 @@ public static class SessionWatch
         var own = rows.FirstOrDefault(r => r.Own);
         if (own.User == null) return null;
 
-        if (own.State != "Active")
-        {
-            // ISA's usersim-agent starts the client over RDP and then closes the connection, so a disconnected
-            // session with nobody else signed in is the normal state; it is taken over only when another user is active.
-            var others = rows.Where(r => !r.Own && r.State == "Active").Select(r => r.User).ToList();
-            return others.Count > 0 ? $"Agent session is {own.State}, active user: {string.Join(", ", others)}" : null;
-        }
+        if (own.State == "Active") return null;
 
-        startSession ??= own.Session;
-        if (own.Session != startSession)
-            return $"Agent session moved from {startSession} to {own.Session}";
-        return null;
+        // ISA's usersim-agent starts the client over RDP and then closes the connection, so a disconnected
+        // session with nobody else signed in is the normal state; it is taken over only when another user is active.
+        var others = rows.Where(r => !r.Own && r.State == "Active").Select(r => r.User).ToList();
+        return others.Count > 0 ? $"Agent session is {own.State}, active user: {string.Join(", ", others)}" : null;
     }
 }
