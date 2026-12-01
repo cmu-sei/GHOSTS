@@ -31,6 +31,25 @@ internal static class Program
     public static CheckId CheckId { get; set; }
     internal static BackgroundTaskQueue Queue;
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern IntPtr GetStdHandle(int nStdHandle);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool GetConsoleMode(IntPtr hConsoleHandle, out uint lpMode);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool SetConsoleMode(IntPtr hConsoleHandle, uint dwMode);
+
+    internal static void DisableQuickEdit()
+    {
+        // QuickEdit selections block console logging threads until the selection is cleared.
+        if (OperatingSystem.IsWindows() && GetConsoleMode(GetStdHandle(-10), out var mode))
+        {
+            const uint quickEdit = 0x0040, extendedFlags = 0x0080;
+            SetConsoleMode(GetStdHandle(-10), (mode & ~quickEdit) | extendedFlags);
+        }
+    }
+
     private static Assembly ResolveAssembly(object sender, ResolveEventArgs args)
     {
         if (args.Name.StartsWith("office", StringComparison.OrdinalIgnoreCase))
@@ -92,6 +111,8 @@ internal static class Program
         }
 
         AppDomain.CurrentDomain.ProcessExit += CurrentDomain_ProcessExit;
+
+        DisableQuickEdit();
 
         _log.Trace(
             $"Initiating {ApplicationDetails.Name} startup - Local: {DateTime.Now.TimeOfDay} UTC: {DateTime.UtcNow.TimeOfDay}");
