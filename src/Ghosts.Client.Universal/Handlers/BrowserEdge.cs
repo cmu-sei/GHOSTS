@@ -187,13 +187,13 @@ namespace Ghosts.Client.Universal.Handlers;
                     switch (handler.HandlerArgs["ua-string"].ToString()?.ToLower())
                     {
                         case "random":
-                            options.AddUserProfilePreference("general.useragent.override", UserAgentManager.Get());
+                            options.AddArgument($"--user-agent={UserAgentManager.Get()}");
                             break;
                         case "strict":
-                            options.AddUserProfilePreference("general.useragent.override", UserAgentManager.GetBrowserSpecific("edge"));
+                            options.AddArgument($"--user-agent={UserAgentManager.GetBrowserSpecific("edge")}");
                             break;
                         default:
-                            options.AddUserProfilePreference("general.useragent.override", handler.HandlerArgs["ua-string"].ToString() ?? string.Empty);
+                            options.AddArgument($"--user-agent={handler.HandlerArgs["ua-string"].ToString() ?? string.Empty}");
                             break;
                     }
                 }
