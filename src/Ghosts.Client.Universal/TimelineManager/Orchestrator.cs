@@ -180,7 +180,14 @@ public class Orchestrator
     public static Task RunHandler(HandlerType type, Timeline timeline, TimelineHandler handler, CancellationToken token)
     {
         // The HandlerType enum name does not always match the handler class name (e.g. Command -> Cmd).
-        var className = type == HandlerType.Command ? "Cmd" : type.ToString();
+        var className = type switch
+        {
+            HandlerType.Command => "Cmd",
+            HandlerType.LightWord => "LightHandlers+LightWordHandler",
+            HandlerType.LightExcel => "LightHandlers+LightExcelHandler",
+            HandlerType.LightPowerPoint => "LightHandlers+LightPowerPointHandler",
+            _ => type.ToString()
+        };
         var typeName = $"Ghosts.Client.Universal.Handlers.{className}";
         var handlerType = Type.GetType(typeName);
 
