@@ -181,6 +181,16 @@ Create these in your realm (Crucible's development realm already has them).
 reverse proxy. Why: the sign-in is a cookie, and browsers only send it back to the site that set it. In development,
 the UI's dev server forwards `/api` to the API, which does the same job.
 
+**In containers** (the `dustinupdyke/ghosts` API image), two more things are taken care of, as long as you mount a
+volume:
+
+- **The proxy's headers are trusted.** The image sets `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, so behind an
+  `https://` ingress the Keycloak sign-in builds its return address with `https://`. Without that, Keycloak refuses
+  the sign-in with "Invalid parameter: redirect_uri".
+- **Session keys are kept on the volume.** The image keeps the keys that sign session cookies in `/data/keys`
+  (`DataProtection__KeysPath`). **Mount a volume at `/data`.** Without one, every restart signs everyone out. If you
+  run more than one copy of the API, give them the same `/data`.
+
 ---
 
 ## Roles in plain words

@@ -29,8 +29,14 @@ LABEL "product"="GHOSTS API"
 LABEL "maintainer"="Dustin Updyke <ddupdyke[-@-]sei.cmu.edu>"
 LABEL "version"="Browse to /swagger"
 
+# Session keys on a volume, so sign-ins (Local and Keycloak modes) survive a restart
+RUN mkdir -p /data/keys
+VOLUME /data
+
 EXPOSE 5000
 ENV ASPNETCORE_URLS=http://*:5000 \
-    ASPNETCORE_ENVIRONMENT=DEVELOPMENT
+    ASPNETCORE_ENVIRONMENT=DEVELOPMENT \
+    ASPNETCORE_FORWARDEDHEADERS_ENABLED=true \
+    DataProtection__KeysPath=/data/keys
 
 CMD ["dotnet", "ghosts.api.dll"]

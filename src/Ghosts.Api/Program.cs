@@ -20,6 +20,7 @@ using Ghosts.Api.Infrastructure.Services.ClientServices;
 using Ghosts.Domain.Code;
 using Ghosts.Domain.Code.Helpers;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -93,6 +94,11 @@ public class Program
         builder.Services.AddCors(options => options.UseConfiguredCors(builder.Configuration.GetSection("CorsPolicy")));
 
         // Authorization:Mode (None, Local or Keycloak), API keys, and every endpoint needing a caller unless it says otherwise
+        // DataProtection:KeysPath keeps the keys that sign session cookies on disk (the container image sets it to a
+        // volume), so sign-ins survive a restart and are shared by every replica that mounts it.
+        if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+            builder.Services.AddDataProtection().PersistKeysToFileSystem(new System.IO.DirectoryInfo(keysPath));
+
         var login = builder.AddLogin();
 
         // Configure Swagger
