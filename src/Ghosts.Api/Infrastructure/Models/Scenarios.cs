@@ -12,14 +12,11 @@ public class Scenario
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
-    /// <summary>Who created it, from the auth proxy's header; "anonymous" without one.</summary>
+    /// <summary>Who created it, for display. Who may do what is in its memberships; the author became its first Owner.</summary>
     public string Author { get; set; }
 
-    /// <summary>Null while the scenario is its author's draft: hidden from others' lists, and not deployable.</summary>
+    /// <summary>Null while the scenario is a draft: shown only to its members (and Range Operators), and not deployable.</summary>
     public DateTime? PublishedAt { get; set; }
-
-    /// <summary>A draft is shown only to its author; a published scenario to everyone.</summary>
-    public bool IsVisibleTo(string user) => PublishedAt != null || Author == user;
 
     /// <summary>What its document says that no column holds (<see cref="ScenarioExtrasDto"/>).</summary>
     [Column(TypeName = "jsonb")]
@@ -269,7 +266,10 @@ public record ScenarioDto(
     string BuilderStatus,
     string Author = null,
     DateTime? PublishedAt = null,
-    ScenarioExtrasDto Extras = null
+    ScenarioExtrasDto Extras = null,
+    // The caller's membership role (Owner, Editor, Deployer, Participant or null) and rights, so the UI can decide what to show
+    string Membership = null,
+    string[] Rights = null
 );
 
 public record CreateScenarioDto(

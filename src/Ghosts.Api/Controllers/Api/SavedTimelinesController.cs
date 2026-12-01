@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api;
 
@@ -21,6 +22,7 @@ namespace Ghosts.Api.Controllers.Api;
 [Route("api/[controller]")]
 public class SavedTimelinesController(ApplicationDbContext context) : ControllerBase
 {
+    [Permission(Permission.ViewSavedTimelines)]
     [HttpGet]
     public async Task<IActionResult> GetAll(CancellationToken ct)
     {
@@ -28,6 +30,7 @@ public class SavedTimelinesController(ApplicationDbContext context) : Controller
         return Ok(timelines.Select(ToViewModel).ToList());
     }
 
+    [Permission(Permission.ViewSavedTimelines)]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)
     {
@@ -35,6 +38,7 @@ public class SavedTimelinesController(ApplicationDbContext context) : Controller
         return timeline == null ? NotFound() : Ok(ToViewModel(timeline));
     }
 
+    [Permission(Permission.EditSavedTimelines)]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] SavedTimelineRequest request, CancellationToken ct)
     {
@@ -55,6 +59,7 @@ public class SavedTimelinesController(ApplicationDbContext context) : Controller
         return CreatedAtAction(nameof(Get), new { id = timeline.Id }, ToViewModel(timeline));
     }
 
+    [Permission(Permission.EditSavedTimelines)]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] SavedTimelineRequest request, CancellationToken ct)
     {
@@ -71,6 +76,7 @@ public class SavedTimelinesController(ApplicationDbContext context) : Controller
         return Ok(ToViewModel(timeline));
     }
 
+    [Permission(Permission.EditSavedTimelines)]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {

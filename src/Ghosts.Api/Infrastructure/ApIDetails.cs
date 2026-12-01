@@ -1,6 +1,5 @@
 ﻿// Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-using System.IO;
 using Ghosts.Api.Infrastructure.Models;
 using Microsoft.Extensions.Configuration;
 using Newtonsoft.Json;
@@ -16,19 +15,11 @@ namespace Ghosts.Api.Infrastructure
             Admin = 0
         }
 
-        public static void LoadConfiguration()
+        /// <summary>ApplicationSettings, from the host's configuration (appsettings.json and the environment).</summary>
+        public static void LoadConfiguration(IConfiguration config)
         {
-            var builder = new ConfigurationBuilder()
-                .SetBasePath(Directory.GetCurrentDirectory())
-                .AddJsonFile("appsettings.json")
-                .AddEnvironmentVariables();
-
-            var config = builder.Build();
             var appConfig = new ApplicationSettings();
             config.GetSection("ApplicationSettings").Bind(appConfig);
-
-            var initConfig = new InitOptions();
-            config.GetSection("InitSettings").Bind(initConfig);
 
             Program.ApplicationSettings = appConfig;
         }

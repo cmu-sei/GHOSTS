@@ -44,6 +44,8 @@ import { ScenarioEntity, UpdateEntity, ENTITY_TYPES, ENTITY_COLORS } from '../..
 })
 export class BuilderEntitiesComponent implements OnInit {
   @Input({ required: true }) scenarioId!: number;
+  /** For a caller who may see the scenario but not change it: no add, edit, merge, review or delete controls. */
+  @Input() readOnly = false;
 
   private readonly builderService = inject(ScenarioBuilderService);
   private readonly fb = inject(FormBuilder);

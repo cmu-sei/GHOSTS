@@ -115,7 +115,7 @@ public class TerrainAuthoringToolsTests
 
     private static async Task<AuthoringSession> Session(ApplicationDbContext context, string document)
     {
-        var session = new AuthoringSession { Id = Guid.NewGuid(), Model = "test" };
+        var session = new AuthoringSession { Id = Guid.NewGuid(), Model = "test", CreatedBy = "admin", CreatedByRoles = "Administrator" };
         context.AuthoringSessions.Add(session);
         context.AuthoringDocuments.Add(new AuthoringDocument { SessionId = session.Id, Hash = "abc123", Document = document });
         await context.SaveChangesAsync();

@@ -3,6 +3,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Ghosts.Api.Infrastructure.Auth;
 using Ghosts.Api.Infrastructure.Models;
 using Ghosts.Api.Infrastructure.Services;
 using Microsoft.AspNetCore.SignalR;
@@ -15,18 +16,25 @@ public class ScenarioBuilderHub : Hub
     private static readonly Logger _log = LogManager.GetCurrentClassLogger();
     private static readonly ConnectionMapping<string> _connections = new();
     private readonly IScenarioService _scenarioService;
+    private readonly ScenarioAccess _access;
 
-    public ScenarioBuilderHub(IScenarioService scenarioService)
+    public ScenarioBuilderHub(IScenarioService scenarioService, ScenarioAccess access)
     {
         _scenarioService = scenarioService;
+        _access = access;
     }
 
-    public override Task OnConnectedAsync()
+    /// <summary>A connection is for one scenario (?scenarioId=), and needs to be able to see it.</summary>
+    public override async Task OnConnectedAsync()
     {
         var scenarioId = Context.GetHttpContext()?.Request.Query["scenarioId"].ToString() ?? "all";
+        if (!int.TryParse(scenarioId, out var id)
+            ? !Permissions.IsAdministrator(Context.User)
+            : await _access.CheckScenarioAsync(Context.User, id, ScenarioRight.View) != AccessResult.Allowed)
+            throw new HubException("You can't follow this scenario.");
         _connections.Add(scenarioId, Context.ConnectionId);
         _log.Debug($"ScenarioBuilder client connected: {Context.ConnectionId} for scenario {scenarioId}");
-        return base.OnConnectedAsync();
+        await base.OnConnectedAsync();
     }
 
     public override Task OnDisconnectedAsync(Exception exception)
@@ -39,6 +47,11 @@ public class ScenarioBuilderHub : Hub
 
     public async Task UpdateScenario(int scenarioId, UpdateScenarioDto dto)
     {
+        if (await _access.CheckScenarioAsync(Context.User, scenarioId, ScenarioRight.Edit) != AccessResult.Allowed)
+        {
+            await Clients.Caller.SendAsync("ScenarioSaveError", new { scenarioId, error = "Only the scenario's Owners and Editors can change it." });
+            return;
+        }
         try
         {
             await _scenarioService.UpdateAsync(scenarioId, dto, CancellationToken.None);

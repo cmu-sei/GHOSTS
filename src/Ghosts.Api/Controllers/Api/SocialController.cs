@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using NLog;
 using Swashbuckle.AspNetCore.Annotations;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api;
 
@@ -24,6 +25,7 @@ public class SocialController(ApplicationDbContext context) : Controller
 
     [ProducesResponseType(typeof(IReadOnlyList<NpcRecord>), 200)]
     [SwaggerOperation("SocialGraphsGet")]
+    [Permission(Permission.ViewNpcs)]
     [HttpGet]
     public async Task<IReadOnlyList<NpcRecord>> Index()
     {
@@ -39,6 +41,7 @@ public class SocialController(ApplicationDbContext context) : Controller
 
     [ProducesResponseType(typeof(NpcRecord), 200)]
     [SwaggerOperation("SocialGraphsGetById")]
+    [Permission(Permission.ViewNpcs)]
     [HttpGet("{id}")]
     public async Task<NpcRecord> Detail(Guid id)
     {
@@ -54,6 +57,7 @@ public class SocialController(ApplicationDbContext context) : Controller
 
     [ProducesResponseType(typeof(FileContentResult), 200)]
     [SwaggerOperation("SocialGraphsGetFile")]
+    [Permission(Permission.ViewNpcs)]
     [HttpGet("{id}/file")]
     public async Task<IActionResult> File(Guid id)
     {

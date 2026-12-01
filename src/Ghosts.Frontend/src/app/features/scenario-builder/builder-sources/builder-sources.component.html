@@ -7,7 +7,7 @@
   <div class="model-row">
     <mat-form-field appearance="outline" class="model-field" subscriptSizing="dynamic">
       <mat-label>Model</mat-label>
-      <mat-select [value]="choice.model" (selectionChange)="pickModel($event.value, choice.effort)" [disabled]="extracting()">
+      <mat-select [value]="choice.model" (selectionChange)="pickModel($event.value, choice.effort)" [disabled]="readOnly || extracting()">
         @for (m of choice.models; track m.id) {
         <mat-option [value]="m.id">{{ m.name }}</mat-option>
         }
@@ -22,7 +22,7 @@
     <mat-form-field appearance="outline" class="effort-field" subscriptSizing="dynamic"
       [matTooltip]="efforts().length ? '' : 'This model has no effort levels'">
       <mat-label>Effort</mat-label>
-      <mat-select [value]="choice.effort ?? ''" (selectionChange)="pickModel(choice.model, $event.value || null)" [disabled]="extracting() || efforts().length === 0">
+      <mat-select [value]="choice.effort ?? ''" (selectionChange)="pickModel(choice.model, $event.value || null)" [disabled]="readOnly || extracting() || efforts().length === 0">
         <mat-option value="">Default effort</mat-option>
         @for (level of efforts(); track level) {
         <mat-option [value]="level">{{ level }} effort</mat-option>
@@ -33,6 +33,7 @@
   </div>
   }
 
+  @if (!readOnly) {
   <div class="add-sources-section">
     <!-- Text Input -->
     <mat-card class="input-card">
@@ -122,6 +123,7 @@
       </mat-card-content>
     </mat-card>
   </div>
+  }
 
   <!-- Sources List -->
   <mat-card class="sources-list-card">
@@ -193,6 +195,7 @@
         <ng-container matColumnDef="actions">
           <th mat-header-cell *matHeaderCellDef>Actions</th>
           <td mat-cell *matCellDef="let source">
+            @if (!readOnly) {
             <button
               mat-icon-button
               color="warn"
@@ -200,6 +203,7 @@
               matTooltip="Delete">
               <mat-icon>delete</mat-icon>
             </button>
+            }
           </td>
         </ng-container>
 
@@ -228,7 +232,7 @@
           <mat-spinner diameter="18" class="button-spinner"></mat-spinner>
           Extracting…
         </span>
-        } @else if (pendingChunks() > 0) {
+        } @else if (!readOnly && pendingChunks() > 0) {
         <button mat-stroked-button color="primary" (click)="extract()" matTooltip="These chunks were not read, usually because the model was unavailable. Try them again.">
           <mat-icon>replay</mat-icon>
           Extract {{ pendingChunks() }} pending chunk{{ pendingChunks() === 1 ? '' : 's' }}

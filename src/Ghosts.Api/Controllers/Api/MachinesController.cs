@@ -8,6 +8,7 @@ using Ghosts.Api.Infrastructure.Services;
 using Microsoft.AspNetCore.Mvc;
 using NLog;
 using Swashbuckle.AspNetCore.Annotations;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api
 {
@@ -24,6 +25,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>Machine information</returns>
         [SwaggerOperation("MachinesGetByQuery")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet]
         public async Task<IActionResult> GetMachines(string q, CancellationToken ct)
         {
@@ -39,6 +41,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>All machine records</returns>
         [SwaggerOperation("MachinesGet")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("list")]
         public IActionResult GetList(CancellationToken ct)
         {
@@ -52,6 +55,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>Machine record</returns>
         [SwaggerOperation("MachinesGetById")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetMachine([FromRoute] Guid id, CancellationToken ct)
         {
@@ -72,6 +76,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>The updated machine record</returns>
         [SwaggerOperation("MachinesUpdate")]
+        [Permission(Permission.ManageMachines)]
         [HttpPut("{id:guid}")]
         public async Task<IActionResult> PutMachine(string id, [FromBody] Machine machine, CancellationToken ct)
         {
@@ -90,6 +95,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns></returns>
         [SwaggerOperation("MachinesCreate")]
+        [Permission(Permission.ManageMachines)]
         [HttpPost]
         public async Task<IActionResult> PostMachine([FromBody] Machine machine, CancellationToken ct)
         {
@@ -108,6 +114,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <returns>204 No Content</returns>
         [ResponseCache(Duration = 0)]
         [SwaggerOperation("MachinesDeleteById")]
+        [Permission(Permission.ManageMachines)]
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> DeleteMachine([FromRoute] Guid id, CancellationToken ct)
         {
@@ -126,6 +133,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>The activity history for the requested machine</returns>
         [SwaggerOperation("MachinesGetActivityById")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("{id:guid}/activity")]
         public async Task<IActionResult> Activity([FromRoute] Guid id, int skip, int take, CancellationToken ct)
         {
@@ -152,6 +160,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>Add to the activity history for a machine</returns>
         [SwaggerOperation("MachinesAddActivityById")]
+        [Permission(Permission.ManageMachines)]
         [HttpPost("{id:guid}/activity")]
         public async Task<IActionResult> ActivityAdd([FromRoute] Guid id, [FromBody] HistoryTimeline historyItem, CancellationToken ct)
         {
@@ -178,6 +187,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>Health records for the machine</returns>
         [SwaggerOperation("MachinesGetHealthById")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("{id:guid}/health")]
         public async Task<IActionResult> Health([FromRoute] Guid id, CancellationToken ct)
         {

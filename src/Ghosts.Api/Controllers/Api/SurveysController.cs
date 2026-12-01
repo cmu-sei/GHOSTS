@@ -8,6 +8,7 @@ using Ghosts.Api.Infrastructure.Services;
 using Ghosts.Domain.Messages.MesssagesForServer;
 using Microsoft.AspNetCore.Mvc;
 using Swashbuckle.AspNetCore.Annotations;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api
 {
@@ -19,6 +20,7 @@ namespace Ghosts.Api.Controllers.Api
 
         [ProducesResponseType(typeof(Survey), 200)]
         [SwaggerOperation("SurveysGetLatestByMachineId")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("surveys/{machineId}")]
         public async Task<IActionResult> Survey([FromRoute] Guid machineId, CancellationToken ct)
         {
@@ -27,6 +29,7 @@ namespace Ghosts.Api.Controllers.Api
 
         [ProducesResponseType(typeof(IEnumerable<Survey>), 200)]
         [SwaggerOperation("SurveysGetAllByMachineId")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("surveys/{machineId}/all")]
         public async Task<IActionResult> SurveyAll([FromRoute] Guid machineId, CancellationToken ct)
         {

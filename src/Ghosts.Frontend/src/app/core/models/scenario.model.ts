@@ -11,8 +11,19 @@ export interface Scenario {
   simulationMechanics?: GameMechanics; // alias for gameMechanics
   builderStatus?: string; // None, Sources, Extracted, Enriched, Compiled
   author?: string | null;
-  publishedAt?: Date | null; // null: a draft, visible only to its author and not deployable
+  publishedAt?: Date | null; // null: a draft, visible only to its members and not deployable
   extras?: ScenarioExtras | null;
+  /** The caller's membership: Owner, Editor, Deployer, Participant, or null. */
+  membership?: string | null;
+  /** What the caller may do with it: view, edit, manage, viewExecutions, run, takePart. The API decides; this only hides. */
+  rights?: string[] | null;
+}
+
+export const MEMBERSHIP_ROLES = ['Owner', 'Editor', 'Deployer', 'Participant'];
+
+export interface ScenarioMember {
+  username: string;
+  role: string;
 }
 
 /** The document a scenario was last imported from, and what an edit since changed in its rows (A5). */

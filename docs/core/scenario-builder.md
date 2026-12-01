@@ -42,11 +42,14 @@ The `ScenarioAuthoring` section of `appsettings.json`:
 Extraction reads chunks `ScenarioBuilder:ExtractionConcurrency` at a time (default 6), one model call per
 4,000-character chunk.
 
-**Who is who.** GHOSTS has no sign-in. The API reads the user from the header an authenticating proxy sets,
-`Identity:UserHeader` (`X-Forwarded-User` by default); without a proxy everyone is `anonymous`. A new scenario is
-its author's draft, shown to its author alone, and cannot run until its author publishes it, which needs its
-document to validate with 0 errors. Everything under a scenario, including its sources, chunks, entities, graph
-and authoring sessions, follows the same rule.
+**Who is who.** The author is the signed-in user (see [Sign-in, Roles and API Keys](authentication.md)). With
+sign-in off (`Authorization:Mode` `None`, the default), it's the user an auth proxy names in `Identity:UserHeader`
+(`X-Forwarded-User` by default), or `Authorization:DefaultUser` (`admin`) without one. A new scenario is
+a draft whose author is its Owner. A draft is shown only to its members (and Range Operators and Administrators),
+and cannot run until an Owner publishes it, which needs its document to validate with 0 errors. Everything under a
+scenario, including its sources, chunks, entities, graph and authoring sessions, follows the scenario's
+memberships; see [Scenario members](authentication.md#scenario-members). In None mode everyone is an
+Administrator, so every draft is shown to everyone.
 
 **ATT&CK data.** The agent's technique and group lookups read an index embedded in the API. The Builder's
 ATT&CK enrichment needs MITRE's STIX bundle in `config/AttackData/`; see the README there for where to get it.

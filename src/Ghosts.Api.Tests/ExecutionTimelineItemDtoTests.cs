@@ -20,7 +20,7 @@ public class ExecutionTimelineItemDtoTests
         service.Setup(s => s.GetTimelineItemsAsync(1, It.IsAny<CancellationToken>()))
             .ReturnsAsync([new ExecutionTimelineItem { Id = 5, ExecutionId = 1, Number = 3, Extras = extras }]);
 
-        var result = await new ExecutionsController(service.Object, null!, NullLogger<ExecutionsController>.Instance).GetTimelineItems(1, default);
+        var result = await new ExecutionsController(service.Object, null!, null!, NullLogger<ExecutionsController>.Instance).GetTimelineItems(1, default);
 
         var item = Assert.Single(Assert.IsAssignableFrom<IEnumerable<ExecutionTimelineItemDto>>(Assert.IsType<OkObjectResult>(result.Result).Value));
         Assert.Equal(extras, item.Extras);

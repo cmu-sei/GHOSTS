@@ -9,6 +9,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatMenuModule } from '@angular/material/menu';
 import { ChangeDetectionStrategy } from '@angular/core';
 import { ScenarioService } from '../../../core/services';
+import { MeService } from '../../../core/services/me.service';
 import { Scenario } from '../../../core/models';
 import { SearchBarComponent } from '../../../shared/components/search-bar/search-bar.component';
 
@@ -32,6 +33,7 @@ export class ScenariosListComponent implements OnInit {
   private readonly scenarioService = inject(ScenarioService);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly me = inject(MeService);
 
   protected readonly scenarios = signal<Scenario[]>([]);
   protected readonly loading = signal(true);
@@ -52,6 +54,13 @@ export class ScenariosListComponent implements OnInit {
   ngOnInit(): void {
     this.loadScenarios();
   }
+
+  /** Whether the caller has this right on the scenario (an older API sends no rights: show everything). */
+  protected has(scenario: Scenario, right: string): boolean {
+    return !scenario.rights || scenario.rights.includes(right);
+  }
+
+  protected readonly canCreate = computed(() => this.me.can('CreateScenarios'));
 
   protected onSearchChange(searchTerm: string): void {
     this.searchTerm.set(searchTerm);

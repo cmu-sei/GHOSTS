@@ -57,6 +57,8 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
 })
 export class BuilderGraphComponent implements OnInit, OnDestroy {
   @Input({ required: true }) scenarioId!: number;
+  /** For a caller who may see the scenario but not change it: no add, edit, merge, review or delete controls. */
+  @Input() readOnly = false;
 
   private readonly builderService = inject(ScenarioBuilderService);
   private readonly elementRef = inject(ElementRef);

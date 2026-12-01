@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 using NLog;
 using Swashbuckle.AspNetCore.Annotations;
 using Swashbuckle.AspNetCore.Filters;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api
 {
@@ -36,6 +37,7 @@ namespace Ghosts.Api.Controllers.Api
         [ProducesResponseType(404)]
         [SwaggerRequestExample(typeof(MachineUpdate), typeof(MachineUpdateExample))]
         [SwaggerOperation("MachineUpdatesCreate")]
+        [Permission(Permission.ManageMachines)]
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] MachineUpdate machineUpdate, CancellationToken ct)
         {
@@ -66,6 +68,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation token</param>
         /// <returns>204 No content</returns>
         [SwaggerOperation("MachineUpdateGroupUpdate")]
+        [Permission(Permission.ManageMachines)]
         [HttpPost("group/{groupId}")]
         public async Task<IActionResult> GroupUpdate([FromRoute] int groupId, [FromBody] MachineUpdateViewModel machineUpdate, CancellationToken ct)
         {
@@ -96,6 +99,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation token</param>
         /// <returns>The machine update</returns>
         [SwaggerOperation("MachineUpdatesGetById")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("{updateId}")]
         public async Task<IActionResult> GetById([FromRoute] int updateId, CancellationToken ct)
         {
@@ -122,6 +126,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation token</param>
         /// <returns>List of machine updates</returns>
         [SwaggerOperation("MachineUpdatesGetByMachineId")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("machine/{machineId}")]
         public async Task<IActionResult> GetByMachineId([FromRoute] Guid machineId, CancellationToken ct)
         {
@@ -142,6 +147,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation token</param>
         /// <returns>List of machine updates</returns>
         [SwaggerOperation("MachineUpdatesGetByType")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("type/{type}")]
         public async Task<IActionResult> GetByType([FromRoute] UpdateClientConfig.UpdateType type, CancellationToken ct)
         {
@@ -162,6 +168,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation token</param>
         /// <returns>List of machine updates</returns>
         [SwaggerOperation("MachineUpdatesGetByStatus")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("status/{status}")]
         public async Task<IActionResult> GetByStatus([FromRoute] StatusType status, CancellationToken ct)
         {

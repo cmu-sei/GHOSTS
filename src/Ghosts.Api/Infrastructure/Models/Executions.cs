@@ -267,7 +267,9 @@ public record ExecutionDto(
     string ParameterOverrides,
     string Configuration,
     string Metrics,
-    string ErrorDetails
+    string ErrorDetails,
+    // The caller's rights on the execution's scenario (viewExecutions, run, takePart...), so the UI can decide what to show
+    string[] Rights = null
 );
 
 public record CreateExecutionDto(
@@ -321,7 +323,8 @@ public record ExecutionSummaryDto(
     int? DurationSeconds,
     string ScenarioName,
     int EventCount,
-    int SnapshotCount
+    int SnapshotCount,
+    string[] Rights = null
 );
 
 public record ExecutionTimelineItemDto(

@@ -36,6 +36,7 @@ The companion [Claude implementation prompt](ghosts-shared-range-claude-prompt.m
 - [ ] Verify NPC clients, Pandora, n8n and SignalR work in both modes.
 - [ ] Verify missing or invalid credentials, insufficient permissions and Keycloak failures cannot grant administrator access when authentication is enabled.
 - [ ] Document how to enable authentication and configure users, roles and machine callers.
+- [ ] `Local` mode (GHOSTS's own users), with a users page for administrators. See [the auth design](ghosts-auth-design.md).
 
 ## Support /ghosts — 1.9, if time allows
 

@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Ghosts.Animator.Models;
 using Ghosts.Api.Controllers.Api;
 using Ghosts.Api.Infrastructure;
+using Ghosts.Api.Infrastructure.Auth;
 using Ghosts.Api.Infrastructure.Data;
 using Ghosts.Api.Infrastructure.Models;
 using Ghosts.Api.Infrastructure.Services;
@@ -15,31 +16,30 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Ghosts.Api.Tests;
 
 /// <summary>
 /// Drafts and publishing (I2), and the approved version of an imported document (A5). The author comes
-/// from the auth proxy's header; a draft is shown only to its author, published only by its author when its
+/// from the signed-in user; a draft is shown only to its author, published only by its author when its
 /// document validates, and never run.
 /// </summary>
 public class ScenarioDraftTests
 {
     [Fact]
-    public void The_user_is_the_proxys_header_or_anonymous()
+    public void The_user_is_the_signed_in_principal_or_anonymous()
     {
         Assert.Equal("alice", User("alice").Name);
         Assert.Equal(CurrentUser.Anonymous, User(null).Name);
 
-        var custom = new CurrentUser(Accessor("X-Remote-User", "bob"),
-            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Identity:UserHeader"] = "X-Remote-User" }).Build());
-        Assert.Equal("bob", custom.Name);
+        // A header alone names nobody: only None mode's handler reads it, into the principal
+        Assert.Equal(CurrentUser.Anonymous, new CurrentUser(Accessor("X-Forwarded-User", "bob")).Name);
     }
 
     [Fact]
-    public async Task A_new_scenario_is_its_authors_draft()
+    public async Task A_new_scenario_is_its_authors_draft_and_they_are_its_owner()
     {
         await using var context = NewContext();
 
@@ -47,12 +47,15 @@ public class ScenarioDraftTests
 
         Assert.Equal("alice", scenario.Author);
         Assert.Null(scenario.PublishedAt);
-        Assert.True(scenario.IsVisibleTo("alice"));
-        Assert.False(scenario.IsVisibleTo("bob"));
+        var owner = Assert.Single(context.ScenarioMemberships);
+        Assert.Equal(("alice", MembershipRoles.Owner), (owner.Username, owner.Role));
+        var access = new ScenarioAccess(context);
+        Assert.Equal(AccessResult.Allowed, await access.CheckScenarioAsync(Principal("alice"), scenario.Id, ScenarioRight.Manage));
+        Assert.Equal(AccessResult.NotFound, await access.CheckScenarioAsync(Principal("bob", Roles.ContentDeveloper), scenario.Id, ScenarioRight.View));
     }
 
     [Fact]
-    public async Task The_list_shows_published_scenarios_and_the_callers_own_drafts()
+    public async Task The_list_shows_a_content_developer_published_scenarios_and_their_own_drafts()
     {
         await using var context = NewContext();
         context.Scenarios.AddRange(
@@ -60,26 +63,19 @@ public class ScenarioDraftTests
             new Scenario { Id = 2, Name = "Alice's draft", Author = "alice" },
             new Scenario { Id = 3, Name = "Bob's draft", Author = "bob" });
         await context.SaveChangesAsync();
+        await ScenarioAccess.BackfillOwnersAsync(context);
 
-        var result = await Controller(context, "alice").GetScenarios(default);
+        var result = await Controller(context, "alice", Roles.ContentDeveloper).GetScenarios(default);
 
-        var list = Assert.IsAssignableFrom<IEnumerable<ScenarioDto>>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        var list = Assert.IsAssignableFrom<IEnumerable<ScenarioDto>>(Assert.IsType<OkObjectResult>(result.Result).Value).ToList();
         Assert.Equal(["Alice's draft", "Published"], list.Select(s => s.Name).Order());
-    }
+        Assert.Equal(MembershipRoles.Owner, list.Single(s => s.Id == 2).Membership);
+        Assert.Null(list.Single(s => s.Id == 1).Membership);
+        Assert.Equal(["view"], list.Single(s => s.Id == 1).Rights);
 
-    [Fact]
-    public async Task A_draft_is_shown_by_id_and_exported_to_its_author_alone()
-    {
-        await using var context = NewContext();
-        var draft = await new ScenarioService(context, User("alice")).ImportDocumentAsync(Document(), [], default);
-
-        Assert.IsType<NotFoundResult>((await Controller(context, "bob").GetScenario(draft.Id, default)).Result);
-        Assert.IsType<NotFoundResult>(await Controller(context, "bob").GetScenarioDocument(draft.Id, false, default));
-        Assert.IsType<NotFoundResult>(await Controller(context, "bob").GetApprovedDocument(draft.Id, default));
-
-        Assert.IsType<OkObjectResult>((await Controller(context, "alice").GetScenario(draft.Id, default)).Result);
-        Assert.IsType<ContentResult>(await Controller(context, "alice").GetScenarioDocument(draft.Id, false, default));
-        Assert.IsType<OkObjectResult>(await Controller(context, "alice").GetApprovedDocument(draft.Id, default));
+        // Without a role, only memberships count: the published scenario isn't Alice's
+        var bare = await Controller(context, "alice").GetScenarios(default);
+        Assert.Equal(["Alice's draft"], Assert.IsAssignableFrom<IEnumerable<ScenarioDto>>(Assert.IsType<OkObjectResult>(bare.Result).Value).Select(s => s.Name));
     }
 
     [Fact]
@@ -88,37 +84,33 @@ public class ScenarioDraftTests
         await using var context = NewContext();
         var draft = await new ScenarioService(context, User("alice")).ImportDocumentAsync(Document(), [], default);
 
-        Assert.IsType<NotFoundResult>(await Filter(context, "bob", draft.Id));
-        Assert.Null(await Filter(context, "alice", draft.Id));
-        Assert.IsType<NotFoundResult>(await Filter(context, "alice", draft.Id + 1));
+        Assert.IsType<NotFoundResult>(await Filter(context, Principal("bob", Roles.ContentDeveloper), draft.Id, ScenarioRight.View));
+        Assert.Null(await Filter(context, Principal("alice"), draft.Id, ScenarioRight.View));
+        Assert.IsType<NotFoundResult>(await Filter(context, Principal("alice"), draft.Id + 1, ScenarioRight.View));
     }
 
-    /// <summary>Runs the visibility filter for a route with this scenarioId: the result it set, or null when the action ran.</summary>
-    private static async Task<IActionResult?> Filter(ApplicationDbContext context, string user, int scenarioId)
+    /// <summary>Runs the scenario access check for a route with this scenarioId: the result it set, or null to go on.</summary>
+    private static async Task<IActionResult?> Filter(ApplicationDbContext context, System.Security.Claims.ClaimsPrincipal user, int scenarioId, ScenarioRight right)
     {
-        var http = new DefaultHttpContext();
+        var services = new ServiceCollection().AddSingleton(new ScenarioAccess(context)).BuildServiceProvider();
+        var http = new DefaultHttpContext { User = user, RequestServices = services };
         var routeData = new RouteData();
         routeData.Values["scenarioId"] = scenarioId.ToString();
-        var executing = new ActionExecutingContext(
-            new ActionContext(http, routeData, new ActionDescriptor()), [], new Dictionary<string, object?>(), controller: null!);
-        var ran = false;
-        await new ScenarioVisibilityFilter(new ScenarioService(context), User(user)).OnActionExecutionAsync(executing, () =>
-        {
-            ran = true;
-            return Task.FromResult(new ActionExecutedContext(executing, [], null!));
-        });
-        Assert.Equal(executing.Result == null, ran);
-        return executing.Result;
+        var authorizing = new AuthorizationFilterContext(new ActionContext(http, routeData, new ActionDescriptor()), []);
+        await new ScenarioAccessAttribute(right, "scenarioId").OnAuthorizationAsync(authorizing);
+        return authorizing.Result;
     }
 
     [Fact]
-    public async Task Only_the_author_publishes_a_draft_and_only_once()
+    public async Task Only_an_owner_publishes_a_draft_and_only_once()
     {
         await using var context = NewContext();
         var draft = await new ScenarioService(context, User("alice")).ImportDocumentAsync(Document(), [], default);
+        context.ScenarioMemberships.Add(new ScenarioMembership { ScenarioId = draft.Id, Username = "bob", Role = MembershipRoles.Editor });
+        await context.SaveChangesAsync();
 
-        var byBob = await Controller(context, "bob").PublishScenario(draft.Id, default);
-        Assert.Equal(403, Assert.IsType<ObjectResult>(byBob).StatusCode);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await Filter(context, Principal("bob"), draft.Id, ScenarioRight.Manage)).StatusCode);
+        Assert.Null(await Filter(context, Principal("alice"), draft.Id, ScenarioRight.Manage));
 
         var byAlice = await Controller(context, "alice").PublishScenario(draft.Id, default);
         var published = Assert.IsType<ScenarioDto>(Assert.IsType<OkObjectResult>(byAlice).Value);
@@ -162,11 +154,26 @@ public class ScenarioDraftTests
         Assert.Equal("Phishing Drill: First Contact", JsonNode.Parse(approved.Document)!["name"]!.GetValue<string>());
     }
 
-    private static ScenariosController Controller(ApplicationDbContext context, string user) =>
-        new(new ScenarioService(context, User(user)), null!, null!, null!, User(user), NullLogger<ScenariosController>.Instance);
+    private static ScenariosController Controller(ApplicationDbContext context, string user, params string[] roles) =>
+        new(new ScenarioService(context, User(user)), null!, null!, new NoClients(), new ScenarioAccess(context), context, NullLogger<ScenariosController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = Principal(user, roles) } }
+        };
 
-    private static CurrentUser User(string? name) =>
-        new(Accessor("X-Forwarded-User", name), new ConfigurationBuilder().Build());
+    private static System.Security.Claims.ClaimsPrincipal Principal(string name, params string[] roles) => Login.Principal("Test", name, name, roles);
+
+    /// <summary>The validator reaches nothing over the network for the schema's example.</summary>
+    private sealed class NoClients : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new();
+    }
+
+    private static CurrentUser User(string? name)
+    {
+        var http = new DefaultHttpContext();
+        if (name != null) http.User = Login.Principal("Test", name, name, []);
+        return new CurrentUser(new HttpContextAccessor { HttpContext = http });
+    }
 
     private static IHttpContextAccessor Accessor(string header, string? value)
     {

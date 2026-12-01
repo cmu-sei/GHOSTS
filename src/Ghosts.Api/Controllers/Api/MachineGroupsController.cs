@@ -12,6 +12,7 @@ using Ghosts.Api.Infrastructure.Extensions;
 using Microsoft.AspNetCore.Mvc;
 using NLog;
 using Swashbuckle.AspNetCore.Annotations;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api
 {
@@ -31,6 +32,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>Group information</returns>
         [SwaggerOperation("MachineGroupsGetByQuery")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet]
         public async Task<IEnumerable<Group>> GetMachineGroup(string q, CancellationToken ct)
         {
@@ -44,6 +46,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>Group information</returns>
         [SwaggerOperation("MachineGroupsGetById")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("{id}")]
         public async Task<IActionResult> GetMachineGroup([FromRoute] int id, CancellationToken ct)
         {
@@ -71,6 +74,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>The updated group</returns>
         [SwaggerOperation("MachineGroupsUpdate")]
+        [Permission(Permission.ManageMachines)]
         [HttpPut("{id}")]
         public async Task<IActionResult> PutMachineGroup([FromRoute] int id, [FromBody] Group model, CancellationToken ct)
         {
@@ -106,6 +110,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="groupId"></param>
         /// <returns>The updated group</returns>
         [SwaggerOperation("MachineGroupsAddMachine")]
+        [Permission(Permission.ManageMachines)]
         [HttpPost("{groupId:int}/{machineId:guid}")]
         public async Task<IActionResult> AddMachineToGroup([FromRoute] int groupId, [FromRoute] Guid machineId, CancellationToken ct)
         {
@@ -120,6 +125,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="groupId"></param>
         /// <returns>The updated group</returns>
         [SwaggerOperation("MachineGroupsRemoveMachine")]
+        [Permission(Permission.ManageMachines)]
         [HttpDelete("{groupId:int}/{machineId:guid}")]
         public async Task<IActionResult> RemoveMachineFromGroup([FromRoute] int groupId, [FromRoute] Guid machineId, CancellationToken ct)
         {
@@ -135,6 +141,7 @@ namespace Ghosts.Api.Controllers.Api
         [ProducesResponseType((int)HttpStatusCode.OK)]
         [SwaggerResponse((int)HttpStatusCode.OK)]
         [SwaggerOperation("MachineGroupsCreate")]
+        [Permission(Permission.ManageMachines)]
         [HttpPost]
         public async Task<IActionResult> PostMachineGroup([FromBody] Group model, CancellationToken ct)
         {
@@ -164,6 +171,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>204 No Content</returns>
         [SwaggerOperation("MachineGroupsDeleteById")]
+        [Permission(Permission.ManageMachines)]
         [HttpDelete("{id}")]
         [ResponseCache(Duration = 0)]
         public async Task<IActionResult> DeleteMachineGroup([FromRoute] int id, CancellationToken ct)
@@ -189,6 +197,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation token</param>
         /// <returns>The activity for the group</returns>
         [SwaggerOperation("MachineGroupsGetActivityById")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("{id}/activity")]
         public async Task<IActionResult> Activity([FromRoute] int id, int skip, int take, CancellationToken ct)
         {
@@ -211,6 +220,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>Health records for machines in the group</returns>
         [SwaggerOperation("MachineGroupsGetHealthById")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("{id}/health")]
         public async Task<IActionResult> GetGroup([FromRoute] int id, CancellationToken ct)
         {

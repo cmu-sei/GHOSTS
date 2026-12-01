@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Ghosts.Api.Infrastructure.Services;
 using Microsoft.AspNetCore.Mvc;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api;
 
@@ -21,11 +22,13 @@ public record SetHostDto(string HostName);
 public class ExecutionBindingController(IExecutionBindingService service) : ControllerBase
 {
     /// <summary>Each NPC in the run, its pool, its host and its machine once a client with that host name registers.</summary>
+    [ExecutionAccess(ScenarioRight.ViewExecutions, "executionId")]
     [HttpGet("npcs")]
     public async Task<ActionResult<List<NpcBindingDto>>> List(int executionId, CancellationToken ct) =>
         Ok(await service.ListAsync(executionId, ct));
 
     /// <summary>Bind every unbound NPC to a free host, by its pool's placement.</summary>
+    [ExecutionAccess(ScenarioRight.Run, "executionId")]
     [HttpPost("npcs/autobind")]
     public async Task<ActionResult<BindingResultDto>> AutoBind(int executionId, CancellationToken ct)
     {
@@ -34,6 +37,7 @@ public class ExecutionBindingController(IExecutionBindingService service) : Cont
     }
 
     /// <summary>Put one NPC at a host by name, or unbind it with an empty host name.</summary>
+    [ExecutionAccess(ScenarioRight.Run, "executionId")]
     [HttpPut("npcs/{npcId:guid}/host")]
     public async Task<IActionResult> SetHost(int executionId, Guid npcId, [FromBody] SetHostDto dto, CancellationToken ct)
     {
@@ -46,6 +50,7 @@ public class ExecutionBindingController(IExecutionBindingService service) : Cont
     }
 
     /// <summary>Each bound NPC's name, username, email, pool and host. No passwords.</summary>
+    [ExecutionAccess(ScenarioRight.ViewExecutions, "executionId")]
     [HttpGet("accounts")]
     public async Task<ActionResult<List<NpcAccountDto>>> Accounts(int executionId, CancellationToken ct) =>
         Ok(await service.AccountsAsync(executionId, ct));

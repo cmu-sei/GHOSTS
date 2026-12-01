@@ -22,7 +22,6 @@ namespace Ghosts.Api.Infrastructure.Services
     {
         Task<List<Scenario>> GetAllAsync(CancellationToken ct);
         Task<Scenario> GetByIdAsync(int id, CancellationToken ct);
-        Task<bool> IsVisibleAsync(int id, string user, CancellationToken ct);
         Task<Scenario> CreateAsync(CreateScenarioDto dto, CancellationToken ct);
         Task<Scenario> ImportDocumentAsync(JsonObject document, IReadOnlyList<ScenarioFinding> findings, CancellationToken ct);
         Task<Scenario> ReplaceFromDocumentAsync(int id, JsonObject document, IReadOnlyList<ScenarioFinding> findings, CancellationToken ct);
@@ -99,10 +98,6 @@ namespace Ghosts.Api.Infrastructure.Services
 
             return scenario;
         }
-
-        /// <summary>Whether the scenario exists and is shown to this user: published, or their own draft (I2).</summary>
-        public async Task<bool> IsVisibleAsync(int id, string user, CancellationToken ct) =>
-            await _context.Scenarios.AnyAsync(s => s.Id == id && (s.PublishedAt != null || s.Author == user), ct);
 
         /// <summary>
         /// The scenario as canonical scenario-document text: the document it was imported from when
@@ -377,10 +372,11 @@ namespace Ghosts.Api.Infrastructure.Services
             }
 
             if (scenario.Objectives.Count > 0)
-            {
                 RemapObjectiveIds(dto.Objectives, scenario);
-                await _context.SaveChangesAsync(ct);
-            }
+
+            // Whoever creates a scenario is its Owner
+            Auth.ScenarioAccess.AddOwner(_context, scenario.Id, scenario.Author);
+            await _context.SaveChangesAsync(ct);
 
             if (transaction != null) await transaction.CommitAsync(ct);
 

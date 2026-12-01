@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { Scenario, CreateScenario, ApprovedScenarioDocument } from '../models/scenario.model';
+import { Scenario, CreateScenario, ApprovedScenarioDocument, ScenarioMember } from '../models/scenario.model';
 import { ConfigService } from './config.service';
 
 @Injectable({
@@ -56,5 +56,17 @@ export class ScenarioService {
   /** Makes a draft visible to everyone and deployable. Only its author may, and only when it validates with 0 errors. */
   publishScenario(id: number): Observable<Scenario> {
     return this.http.post<Scenario>(`${this.apiUrl}/${id}/publish`, {});
+  }
+
+  getMembers(id: number): Observable<ScenarioMember[]> {
+    return this.http.get<ScenarioMember[]>(`${this.apiUrl}/${id}/members`);
+  }
+
+  putMember(id: number, username: string, role: string): Observable<ScenarioMember> {
+    return this.http.put<ScenarioMember>(`${this.apiUrl}/${id}/members/${encodeURIComponent(username)}`, { username, role });
+  }
+
+  removeMember(id: number, username: string): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/${id}/members/${encodeURIComponent(username)}`);
   }
 }

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -13,6 +14,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Amazon.BedrockRuntime.Model;
 using Amazon.Runtime.Documents;
+using Ghosts.Api.Infrastructure.Auth;
 using Ghosts.Api.Infrastructure.Data;
 using Ghosts.Api.Infrastructure.Models;
 using Ghosts.Api.Infrastructure.ScenarioDocuments;
@@ -117,17 +119,50 @@ namespace Ghosts.Api.Infrastructure.Services
             }
         };
 
+        /// <summary>
+        /// The session's user, as its tools act: its creator with their roles as of their latest turn. A session with no
+        /// creator (one from before sign-in, not yet adopted by running a turn) acts as nobody, so it can't reach a scenario.
+        /// </summary>
+        public static ClaimsPrincipal Actor(AuthoringSession session) =>
+            string.IsNullOrWhiteSpace(session?.CreatedBy)
+                ? new ClaimsPrincipal(new ClaimsIdentity())
+                : Login.Principal("AuthoringSession", session.CreatedBy, null,
+                    (session.CreatedByRoles ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+        /// <summary>What each tool needs on the session's scenario: View to read it, Edit when it may write (validate adds missing sources).</summary>
+        private static ScenarioRight? SessionRight(string name) => name switch
+        {
+            Validate or ValidatePatch => ScenarioRight.Edit,
+            SourcesList or SourceSearch or SourceRead or EntitiesList or TerrainValidate => ScenarioRight.View,
+            _ => null
+        };
+
+        /// <summary>Null when the session's user has the right on the scenario, or the tool error the model sees.</summary>
+        private async Task<AuthoringToolOutcome> RefusedAsync(ClaimsPrincipal actor, int scenarioId, ScenarioRight right, CancellationToken turn) =>
+            await new ScenarioAccess(context).CheckScenarioAsync(actor, scenarioId, right, turn) switch
+            {
+                AccessResult.Allowed => null,
+                AccessResult.NotFound => new AuthoringToolOutcome(Error($"There is no scenario {scenarioId}."), false),
+                _ => new AuthoringToolOutcome(Error($"The developer this session belongs to can't {(right == ScenarioRight.Edit ? "change" : "read")} scenario {scenarioId}."), false)
+            };
+
         public async Task<AuthoringToolOutcome> RunAsync(string name, JsonNode input, AuthoringSession session, CancellationToken turn)
         {
             try
             {
+                var actor = Actor(session);
+                if (session?.ScenarioId is int sessionScenario && SessionRight(name) is { } right
+                    && await RefusedAsync(actor, sessionScenario, right, turn) is { } refused)
+                    return refused;
+
                 return name switch
                 {
                     Validate => await ValidateAsync(input, session, turn),
                     TechniqueLookup => Ok(Techniques(Str(input, "query"), Int(input, "take", 25))),
                     GroupLookup => Ok(Groups(Str(input, "query"), Int(input, "take", 25))),
-                    Export => await ExportAsync(Int(input, "scenarioId", 0), turn),
-                    List => await ListAsync(Int(input, "take", 25), turn),
+                    Export => await RefusedAsync(actor, Int(input, "scenarioId", 0), ScenarioRight.View, turn)
+                              ?? await ExportAsync(Int(input, "scenarioId", 0), turn),
+                    List => await ListAsync(actor, Int(input, "take", 25), turn),
                     ValidatePatch => await ValidatePatchAsync(input, session, turn),
                     SourcesList => await SourcesAsync(session, turn),
                     SourceSearch => await SearchAsync(session, Str(input, "query"), Int(input, "take", 5), turn),
@@ -594,11 +629,14 @@ namespace Ghosts.Api.Infrastructure.Services
             }
         }
 
-        private async Task<AuthoringToolOutcome> ListAsync(int take, CancellationToken turn)
+        /// <summary>The scenarios the session's user may see, as GET api/scenarios lists them for that user.</summary>
+        private async Task<AuthoringToolOutcome> ListAsync(ClaimsPrincipal actor, int take, CancellationToken turn)
         {
             await using var scope = scopes.CreateAsyncScope();
             var scenarios = scope.ServiceProvider.GetRequiredService<IScenarioService>();
-            var all = await scenarios.GetAllAsync(turn);
+            var memberships = await new ScenarioAccess(context).MembershipsAsync(actor, turn);
+            var all = (await scenarios.GetAllAsync(turn))
+                .Where(s => ScenarioAccess.Allows(actor, memberships.GetValueOrDefault(s.Id), s.PublishedAt != null, ScenarioRight.View));
             return Ok(JsonSerializer.Serialize(all.Take(Math.Clamp(take, 1, 200))
                 .Select(s => new { id = s.Id, name = s.Name, description = s.Description })));
         }

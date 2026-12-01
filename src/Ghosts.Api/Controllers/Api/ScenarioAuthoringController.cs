@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Ghosts.Api.Infrastructure;
+using Ghosts.Api.Infrastructure.Auth;
 using Ghosts.Api.Infrastructure.Models;
 using Ghosts.Api.Infrastructure.Services;
 using Microsoft.AspNetCore.Http;
@@ -21,9 +22,36 @@ namespace Ghosts.Api.Controllers.Api;
 /// </summary>
 [ApiController]
 [Route("api/scenario-authoring")]
+[Permission(Permission.AuthorScenarios)]
 public class ScenarioAuthoringController(IScenarioAuthoringService authoring, ScenarioAuthoringRunner runner,
-    IOptions<ScenarioAuthoringOptions> options, IScenarioService scenarios, CurrentUser user) : ControllerBase
+    IOptions<ScenarioAuthoringOptions> options, ScenarioAccess access) : ControllerBase
 {
+    /// <summary>Null when the caller has this right on the scenario, or the refusal (404 when they can't see it).</summary>
+    private async Task<IActionResult> Refused(int scenarioId, ScenarioRight right, CancellationToken ct) =>
+        ScenarioAccess.Refusal(await access.CheckScenarioAsync(User, scenarioId, right, ct));
+
+    /// <summary>
+    /// A session is its creator's (and Administrators'): anyone else gets 404. A session from before sign-in (no
+    /// creator) is its scenario's Owners'. One tied to a scenario also needs the right on it.
+    /// </summary>
+    private async Task<IActionResult> RefusedSession(Guid sessionId, ScenarioRight right, CancellationToken ct)
+    {
+        var session = await authoring.FindSessionAsync(sessionId, ct);
+        if (session == null) return null;
+        if (!await Mine(session.CreatedBy, session.ScenarioId, ct)) return NotFound();
+        return session.ScenarioId is int scenarioId ? await Refused(scenarioId, right, ct) : null;
+    }
+
+    private async Task<bool> Mine(string createdBy, int? scenarioId, CancellationToken ct) =>
+        Permissions.IsAdministrator(User)
+        || (createdBy != null
+            ? string.Equals(createdBy, ScenarioAccess.NameOf(User), StringComparison.OrdinalIgnoreCase)
+            : scenarioId is int id && await access.CheckScenarioAsync(User, id, ScenarioRight.Manage, ct) == AccessResult.Allowed);
+
+    /// <summary>The session's tools act as its creator, with their roles as of now.</summary>
+    private Task ActAs(Guid sessionId, CancellationToken ct) =>
+        authoring.ActAsAsync(sessionId, ScenarioAccess.NameOf(User), RoleClaims.Of(User), ct);
+
     public class SessionRequest
     {
         /// <summary>The Scenario Builder's scenario, which the import replaces. Without one, the import makes a new scenario.</summary>
@@ -59,9 +87,10 @@ public class ScenarioAuthoringController(IScenarioAuthoringService authoring, Sc
     {
         try
         {
-            if (request?.ScenarioId is int scenarioId && !await scenarios.IsVisibleAsync(scenarioId, user.Name, ct))
-                return NotFound(new { error = $"No scenario {scenarioId}." });
+            if (request?.ScenarioId is int scenarioId && await Refused(scenarioId, ScenarioRight.Edit, ct) is { } refused)
+                return refused;
             var session = await authoring.CreateSessionAsync(request?.ScenarioId, request?.Model, request?.Effort, ct);
+            await ActAs(session.Id, ct);
             return Ok(new { id = session.Id, model = session.Model, effort = session.Effort, scenarioId = session.ScenarioId });
         }
         catch (KeyNotFoundException ex)
@@ -78,17 +107,19 @@ public class ScenarioAuthoringController(IScenarioAuthoringService authoring, Sc
     // GET: api/scenario-authoring/readiness?scenarioId=5
     [HttpGet("readiness")]
     public async Task<IActionResult> GetReadiness([FromQuery] int scenarioId, CancellationToken ct) =>
-        await scenarios.IsVisibleAsync(scenarioId, user.Name, ct)
-            ? Ok(await authoring.GetReadinessAsync(scenarioId, ct))
-            : NotFound(new { error = $"No scenario {scenarioId}." });
+        await Refused(scenarioId, ScenarioRight.View, ct) ?? Ok(await authoring.GetReadinessAsync(scenarioId, ct));
 
     /// <summary>A scenario's sessions, newest first.</summary>
     // GET: api/scenario-authoring/sessions?scenarioId=5
     [HttpGet("sessions")]
-    public async Task<IActionResult> GetSessions([FromQuery] int scenarioId, CancellationToken ct) =>
-        await scenarios.IsVisibleAsync(scenarioId, user.Name, ct)
-            ? Ok(await authoring.SessionsAsync(scenarioId, ct))
-            : NotFound(new { error = $"No scenario {scenarioId}." });
+    public async Task<IActionResult> GetSessions([FromQuery] int scenarioId, CancellationToken ct)
+    {
+        if (await Refused(scenarioId, ScenarioRight.View, ct) is { } refused) return refused;
+        var mine = new List<AuthoringSessionSummary>();
+        foreach (var s in await authoring.SessionsAsync(scenarioId, ct))
+            if (await Mine(s.CreatedBy, scenarioId, ct)) mine.Add(s);
+        return Ok(mine);
+    }
 
     /// <summary>
     /// Starts one turn and returns at once. The turn is not tied to the request: a browser that goes away
@@ -99,8 +130,10 @@ public class ScenarioAuthoringController(IScenarioAuthoringService authoring, Sc
     public async Task<IActionResult> RunTurn(Guid id, [FromBody] TurnRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request?.Message)) return BadRequest(new { error = "A turn needs a message." });
+        if (await RefusedSession(id, ScenarioRight.Edit, ct) is { } refused) return refused;
         var session = await authoring.FindSessionAsync(id, ct);
         if (session == null) return NotFound(new { error = $"No authoring session {id}." });
+        await ActAs(id, ct);
 
         return runner.TryStart(id, session.ScenarioId, request.Message)
             ? Accepted(new { sessionId = id })
@@ -112,6 +145,7 @@ public class ScenarioAuthoringController(IScenarioAuthoringService authoring, Sc
     [HttpGet("sessions/{id:guid}")]
     public async Task<IActionResult> GetSession(Guid id, CancellationToken ct)
     {
+        if (await RefusedSession(id, ScenarioRight.View, ct) is { } refused) return refused;
         var session = await authoring.GetSessionAsync(id, runner.IsRunning(id) || await authoring.IsBusyAsync(id, ct), ct);
         return session == null ? NotFound() : Ok(session);
     }
@@ -124,6 +158,7 @@ public class ScenarioAuthoringController(IScenarioAuthoringService authoring, Sc
     [HttpGet("sessions/{id:guid}/documents/{hash}")]
     public async Task<IActionResult> GetDocument(Guid id, string hash, CancellationToken ct)
     {
+        if (await RefusedSession(id, ScenarioRight.View, ct) is { } refused) return refused;
         var document = await authoring.GetDocumentAsync(id, hash, ct);
         return document == null ? NotFound() : Ok(document);
     }
@@ -137,6 +172,7 @@ public class ScenarioAuthoringController(IScenarioAuthoringService authoring, Sc
     [Produces("text/markdown")]
     public async Task<IActionResult> GetPlan(Guid id, string hash, CancellationToken ct)
     {
+        if (await RefusedSession(id, ScenarioRight.View, ct) is { } refused) return refused;
         var plan = await authoring.GetPlanAsync(id, hash, ct);
         return plan == null ? NotFound() : Content(plan, "text/markdown");
     }
@@ -146,6 +182,7 @@ public class ScenarioAuthoringController(IScenarioAuthoringService authoring, Sc
     [HttpGet("sessions/{id:guid}/chunks/{chunkId:int}")]
     public async Task<IActionResult> GetChunk(Guid id, int chunkId, CancellationToken ct)
     {
+        if (await RefusedSession(id, ScenarioRight.View, ct) is { } refused) return refused;
         var chunk = await authoring.GetChunkAsync(id, chunkId, ct);
         return chunk == null ? NotFound() : Ok(chunk);
     }
@@ -159,6 +196,7 @@ public class ScenarioAuthoringController(IScenarioAuthoringService authoring, Sc
     [HttpPost("sessions/{id:guid}/import")]
     public async Task<IActionResult> Import(Guid id, [FromBody] ImportRequest request, CancellationToken ct)
     {
+        if (await RefusedSession(id, ScenarioRight.Edit, ct) is { } refused) return refused;
         if (runner.IsRunning(id) || await authoring.IsBusyAsync(id, ct)) return Conflict(new { error = $"A turn is running in session {id}; import when it ends." });
         try
         {

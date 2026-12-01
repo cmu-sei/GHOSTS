@@ -75,6 +75,12 @@ Set these in a `.env` file alongside `docker-compose.yml` or directly in your co
 | `WEB_N8N_API_URL` | `http://localhost:5678` | n8n base URL served to the frontend (must be reachable by the browser) |
 | `POSTGRES_PASSWORD` | set_me | PostgreSQL password. **Change this** for any non-local deployment. |
 
+### Sign-in
+
+GHOSTS starts with sign-in off (`Authorization:Mode` `None`): everyone who reaches it is an administrator. To have
+people sign in, with GHOSTS's own users or with Keycloak, and to give Pandora, n8n and the MCP tool API keys, see
+[Sign-in, Roles and API Keys](authentication.md).
+
 ### appsettings.json (Advanced)
 
 Override values for production via environment variables or a mounted `appsettings.Production.json`.

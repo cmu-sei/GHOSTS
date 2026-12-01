@@ -109,7 +109,7 @@
           </div>
           }
 
-          @if (!editMode() && !relationshipMode()) {
+          @if (!readOnly && !editMode() && !relationshipMode()) {
           <div class="detail-actions">
             <button mat-button color="primary" (click)="startEdit()">
               <mat-icon>edit</mat-icon>

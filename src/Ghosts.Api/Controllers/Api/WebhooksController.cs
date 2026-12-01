@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json.Linq;
 using Swashbuckle.AspNetCore.Annotations;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api
 {
@@ -26,6 +27,7 @@ namespace Ghosts.Api.Controllers.Api
         /// </summary>
         /// <returns>A list of all webhooks</returns>
         [SwaggerOperation("WebhooksGetAll")]
+        [Permission(Permission.ManageWebhooks)]
         [HttpGet]
         public IEnumerable<Webhook> GetWebhooks()
         {
@@ -38,6 +40,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="id">The webhook to retrieve</param>
         /// <returns>The webhook</returns>
         [SwaggerOperation("WebhooksGetById")]
+        [Permission(Permission.ManageWebhooks)]
         [HttpGet("{id}")]
         public async Task<IActionResult> GetWebhook([FromRoute] Guid id)
         {
@@ -57,6 +60,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="webhook">The update to make</param>
         /// <returns>The updated webhook</returns>
         [SwaggerOperation("WebhooksUpdate")]
+        [Permission(Permission.ManageWebhooks)]
         [HttpPut("{id}")]
         public async Task<IActionResult> PutWebhook([FromRoute] Guid id, [FromBody] Webhook webhook)
         {
@@ -86,6 +90,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="webhook">The webhook to create</param>
         /// <returns>The saved webhook</returns>
         [SwaggerOperation("WebhooksCreate")]
+        [Permission(Permission.ManageWebhooks)]
         [HttpPost]
         public async Task<IActionResult> PostWebhook([FromBody] Webhook webhook)
         {
@@ -104,6 +109,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="id">The Id of the webhook to delete</param>
         /// <returns>204 No Content</returns>
         [SwaggerOperation("WebhooksDete")]
+        [Permission(Permission.ManageWebhooks)]
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteWebhook([FromRoute] Guid id)
         {
@@ -124,6 +130,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="id">The Id to test</param>
         /// <returns>204 No Content</returns>
         [SwaggerOperation("WebhooksTest")]
+        [Permission(Permission.ManageWebhooks)]
         [HttpGet("{id}/test")]
         public async Task<IActionResult> Test([FromRoute] Guid id)
         {
@@ -148,6 +155,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="historytimelineid">The timeline item to hook</param>
         /// <returns>204 No Content</returns>
         [SwaggerOperation("WebhooksTestById")]
+        [Permission(Permission.ManageWebhooks)]
         [HttpGet("{webhookid}/test/{historytimelineid}")]
         public async Task<IActionResult> TestByID([FromRoute] Guid webhookid, int historytimelineid)
         {

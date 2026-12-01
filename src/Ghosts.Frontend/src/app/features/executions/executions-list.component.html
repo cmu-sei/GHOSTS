@@ -121,35 +121,35 @@
         Map
       </button>
 
-      @if (canStart(execution.status)) {
+      @if (may(execution, 'run') && canStart(execution.status)) {
       <button mat-button color="accent" (click)="startExecution(execution.id, $event)">
         <i class="fas fa-play"></i>
         Start
       </button>
       }
 
-      @if (canPause(execution.status)) {
+      @if (may(execution, 'run') && canPause(execution.status)) {
       <button mat-button (click)="pauseExecution(execution.id, $event)">
         <i class="fas fa-pause"></i>
         Pause
       </button>
       }
 
-      @if (canStop(execution.status)) {
+      @if (may(execution, 'run') && canStop(execution.status)) {
       <button mat-button color="warn" (click)="stopExecution(execution.id, $event)">
         <i class="fas fa-stop"></i>
         Stop
       </button>
       }
 
-      @if (!isTerminal(execution.status)) {
+      @if (may(execution, 'run') && !isTerminal(execution.status)) {
       <button mat-button (click)="cancelExecution(execution.id, $event)">
         <i class="fas fa-ban"></i>
         Cancel
       </button>
       }
 
-      @if (canDelete(execution.status)) {
+      @if (may(execution, 'run') && canDelete(execution.status)) {
       <button mat-button color="warn" (click)="deleteExecution(execution, $event)">
         <i class="fas fa-trash"></i>
         Delete

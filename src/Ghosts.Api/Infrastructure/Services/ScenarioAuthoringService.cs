@@ -30,6 +30,9 @@ namespace Ghosts.Api.Infrastructure.Services
         Task<AuthoringSession> CreateSessionAsync(int? scenarioId, string model, string effort, CancellationToken ct);
         Task<IReadOnlyList<AuthoringSessionSummary>> SessionsAsync(int scenarioId, CancellationToken ct);
         Task<AuthoringSession> FindSessionAsync(Guid sessionId, CancellationToken ct);
+
+        /// <summary>Records who the session's tools act as: its creator, with their roles now. Called on create and before each turn.</summary>
+        Task ActAsAsync(Guid sessionId, string user, IEnumerable<string> roles, CancellationToken ct);
         Task<AuthoringTurnResult> RunTurnAsync(Guid sessionId, string message, CancellationToken ct);
         Task<object> GetSessionAsync(Guid sessionId, bool running, CancellationToken ct);
         Task<object> GetReadinessAsync(int scenarioId, CancellationToken ct);
@@ -48,7 +51,7 @@ namespace Ghosts.Api.Infrastructure.Services
         Task SendAsync(int? scenarioId, object progress);
     }
 
-    public record AuthoringSessionSummary(Guid Id, string Model, int Turns, int? ImportedScenarioId, DateTime CreatedAt, DateTime UpdatedAt);
+    public record AuthoringSessionSummary(Guid Id, string Model, int Turns, int? ImportedScenarioId, DateTime CreatedAt, DateTime UpdatedAt, string CreatedBy = null);
 
     public record AuthoringToolCall(string Name, bool Ok);
 
@@ -188,11 +191,21 @@ namespace Ghosts.Api.Infrastructure.Services
             await _context.AuthoringSessions.AsNoTracking()
                 .Where(s => s.ScenarioId == scenarioId)
                 .OrderByDescending(s => s.CreatedAt)
-                .Select(s => new AuthoringSessionSummary(s.Id, s.Model, s.Turns.Count, s.ImportedScenarioId, s.CreatedAt, s.UpdatedAt))
+                .Select(s => new AuthoringSessionSummary(s.Id, s.Model, s.Turns.Count, s.ImportedScenarioId, s.CreatedAt, s.UpdatedAt, s.CreatedBy))
                 .ToListAsync(ct);
 
         public async Task<AuthoringSession> FindSessionAsync(Guid sessionId, CancellationToken ct) =>
             await _context.AuthoringSessions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sessionId, ct);
+
+        public async Task ActAsAsync(Guid sessionId, string user, IEnumerable<string> roles, CancellationToken ct)
+        {
+            var session = await _context.AuthoringSessions.FirstOrDefaultAsync(s => s.Id == sessionId, ct);
+            // Only the session's own user stamps their roles; an Administrator using it doesn't lend theirs
+            if (session == null || (session.CreatedBy != null && !string.Equals(session.CreatedBy, user, StringComparison.OrdinalIgnoreCase))) return;
+            session.CreatedBy ??= user;
+            session.CreatedByRoles = string.Join(",", roles);
+            await _context.SaveChangesAsync(ct);
+        }
 
         // ───────────── a turn ─────────────
 

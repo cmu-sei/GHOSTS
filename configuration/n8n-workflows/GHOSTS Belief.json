@@ -4,6 +4,15 @@
     {
       "parameters": {
         "url": "=http://ghosts-api:5000/api/npcs/list?executionId={{ $('Webhook').isExecuted ? ($('Webhook').first().json.query.executionId ?? '') : '' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $env.GHOSTS_API_KEY ? 'Bearer ' + $env.GHOSTS_API_KEY : '' }}"
+            }
+          ]
+        },
         "options": {}
       },
       "id": "48501b3a-05f9-4067-bf55-d859110a13a9",
@@ -45,6 +54,15 @@
     {
       "parameters": {
         "url": "=http://ghosts-api:5000/api/npcs/{{ $json.id }}/beliefs",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $env.GHOSTS_API_KEY ? 'Bearer ' + $env.GHOSTS_API_KEY : '' }}"
+            }
+          ]
+        },
         "options": {}
       },
       "id": "5736842c-326f-47a1-920a-8b4a53d67e2e",
@@ -75,6 +93,15 @@
       "parameters": {
         "method": "POST",
         "url": "=http://ghosts-api:5000/api/npcs/{{ $json.npcId }}/beliefs",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $env.GHOSTS_API_KEY ? 'Bearer ' + $env.GHOSTS_API_KEY : '' }}"
+            }
+          ]
+        },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={\n  \"toNpcId\": \"{{ $json.npcId }}\",\n  \"fromNpcId\": \"{{ $json.npcId }}\",\n  \"name\": \"{{ $json.name }}\",\n  \"step\": {{ $json.step }},\n  \"likelihood\": {{ $json.likelihood }},\n  \"posterior\": {{ $json.posterior }}\n}",

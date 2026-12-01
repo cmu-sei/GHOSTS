@@ -25,27 +25,27 @@
           <a [routerLink]="['/executions', exec.id, 'map']" mat-stroked-button color="primary">
             <i class="fas fa-map-marked-alt"></i> Map
           </a>
-          @if (canStart(exec.status)) {
+          @if (may('run') && canStart(exec.status)) {
           <button mat-raised-button color="primary" (click)="startExecution()">
             <i class="fas fa-play"></i> Start
           </button>
           }
-          @if (canPause(exec.status)) {
+          @if (may('run') && canPause(exec.status)) {
           <button mat-raised-button color="accent" (click)="pauseExecution()">
             <i class="fas fa-pause"></i> Pause
           </button>
           }
-          @if (canStop(exec.status)) {
+          @if (may('run') && canStop(exec.status)) {
           <button mat-raised-button color="warn" (click)="stopExecution()">
             <i class="fas fa-stop"></i> Stop
           </button>
           }
-          @if (!isTerminal(exec.status)) {
+          @if (may('run') && !isTerminal(exec.status)) {
           <button mat-stroked-button color="warn" (click)="cancelExecution()">
             <i class="fas fa-times-circle"></i> Cancel
           </button>
           }
-          @if (canDelete(exec.status)) {
+          @if (may('run') && canDelete(exec.status)) {
           <button mat-stroked-button color="warn" (click)="deleteExecution()">
             <i class="fas fa-trash"></i> Delete
           </button>
@@ -77,14 +77,17 @@
               @for (flag of st.flags; track flag) {
               <span class="flag">
                 {{ flag }}
+                @if (may('run')) {
                 <button type="button" [title]="'Clear ' + flag" (click)="clearFlag(flag)">
                   <i class="fas fa-times"></i>
                 </button>
+                }
               </span>
               } @empty {
               <span class="run-state-empty">None set</span>
               }
             </div>
+            @if (may('run')) {
             <div class="flag-add">
               <input class="form-control form-control-sm" placeholder="flag name" [(ngModel)]="newFlag"
                 (keyup.enter)="setFlag()" />
@@ -92,6 +95,7 @@
                 <i class="fas fa-flag"></i> Set flag
               </button>
             </div>
+            }
           </div>
           <div class="run-state-block">
             <span class="run-state-label">Objectives</span>
@@ -241,8 +245,10 @@
                       Marked {{ mark.met ? 'met' : 'missed' }} by {{ mark.by }}
                     </span>
                     }
+                    @if (may('takePart')) {
                     <button mat-stroked-button class="mark-btn" (click)="markResponse(item, true)">Met</button>
                     <button mat-stroked-button class="mark-btn" (click)="markResponse(item, false)">Missed</button>
+                    }
                   </div>
                   }
                 </td>
@@ -275,12 +281,12 @@
                   }
                 </td>
                 <td class="col-actions">
-                  @if (canCompleteItem(item) && choicesOf(item).length > 0) {
+                  @if (may('takePart') && canCompleteItem(item) && choicesOf(item).length > 0) {
                   <button mat-raised-button color="accent" class="complete-btn" (click)="openDecisionDialog(item)">
                     <i class="fas fa-code-branch"></i> Decide
                   </button>
                   }
-                  @if (canCompleteItem(item)) {
+                  @if (may('run') && canCompleteItem(item)) {
                   <button mat-raised-button color="primary" class="complete-btn" (click)="openCompletionDialog(item)">
                     <i class="fas fa-check"></i> Complete
                   </button>
@@ -510,9 +516,11 @@
         <div class="card">
           <div class="card-header d-flex justify-content-between align-items-center">
             <h5 class="card-title mb-0"><i class="fas fa-users"></i> NPC Hosts</h5>
+            @if (may('run')) {
             <button mat-stroked-button color="primary" (click)="autoBind()">
               <i class="fas fa-magic"></i> Auto-bind
             </button>
+            }
           </div>
           <div class="card-body p-0">
             @if (npcBindings().length === 0) {
@@ -538,8 +546,10 @@
                     <td class="py-3">
                       <div class="host-edit">
                         <input class="form-control form-control-sm" placeholder="host name" [value]="hostFor(npc)"
-                          (input)="editHost(npc, $any($event.target).value)" />
+                          [readonly]="!may('run')" (input)="editHost(npc, $any($event.target).value)" />
+                        @if (may('run')) {
                         <button mat-stroked-button [disabled]="!hostChanged(npc)" (click)="saveHost(npc)">Save</button>
+                        }
                       </div>
                     </td>
                     <td class="py-3">
@@ -578,12 +588,12 @@
               </span>
             </h5>
             <div class="action-buttons mt-0">
-              @if (canBuildTerrain(t)) {
+              @if (may('run') && canBuildTerrain(t)) {
               <button mat-raised-button color="primary" (click)="buildTerrain()">
                 <i class="fas fa-hammer"></i> Build terrain
               </button>
               }
-              @if (canTeardownTerrain(t)) {
+              @if (may('run') && canTeardownTerrain(t)) {
               <button mat-stroked-button color="warn" (click)="teardownTerrain()">
                 <i class="fas fa-trash"></i> Tear down
               </button>

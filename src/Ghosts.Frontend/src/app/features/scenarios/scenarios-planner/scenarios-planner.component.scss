@@ -451,3 +451,21 @@ button[mat-icon-button] i {
     flex-shrink: 0;
   }
 }
+
+.read-only-note {
+  margin: 0 0 12px;
+  color: var(--gh-muted);
+}
+
+// The editable tabs' controls: a fieldset, disabled for a caller who can't edit the scenario
+.planner-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+// Read-only: the add and remove buttons go, rather than showing disabled
+.planner-fields:disabled button {
+  display: none;
+}

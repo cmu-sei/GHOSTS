@@ -47,6 +47,8 @@ import { BuilderGraphComponent } from '../builder-graph/builder-graph.component'
 })
 export class BuilderSourcesComponent implements OnInit, OnDestroy {
   @Input({ required: true }) scenarioId!: number;
+  /** For a caller who may see the scenario but not change it: reads only. */
+  @Input() readOnly = false;
 
   private readonly builderService = inject(ScenarioBuilderService);
   private readonly scenarioService = inject(ScenarioService);

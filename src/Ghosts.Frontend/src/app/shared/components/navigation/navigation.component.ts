@@ -3,7 +3,9 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 import { MatMenuModule } from '@angular/material/menu';
 import { ChangeDetectionStrategy } from '@angular/core';
 import { FooterComponent } from '../footer/footer.component';
+import { ProfileMenuComponent } from '../profile-menu/profile-menu.component';
 import { ThemeService } from '../../../core/services/theme.service';
+import { MeService } from '../../../core/services/me.service';
 
 interface NavItem {
   label: string;
@@ -12,6 +14,8 @@ interface NavItem {
   children?: NavItem[];
   target?: string;
   rightAlign?: boolean;
+  /** Shown only to callers with one of these permissions (the API refuses the rest anyway). */
+  permissions?: string[];
 }
 
 @Component({
@@ -20,7 +24,8 @@ interface NavItem {
     RouterLink,
     RouterLinkActive,
     MatMenuModule,
-    FooterComponent
+    FooterComponent,
+    ProfileMenuComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -31,7 +36,7 @@ interface NavItem {
       </a>
 
       <nav class="tabs">
-        @for (item of navItems(); track item.path || item.label) {
+        @for (item of visibleItems(); track item.path || item.label) {
           @if (item.rightAlign) {
             <span class="spacer"></span>
           }
@@ -69,6 +74,7 @@ interface NavItem {
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z" /></svg>
         }
       </button>
+      <app-profile-menu />
     </header>
 
     <div class="main-content">
@@ -239,8 +245,18 @@ export class NavigationComponent {
   protected readonly theme = inject(ThemeService);
   protected readonly themeLabel = computed(() => (this.theme.theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'));
 
+  private readonly me = inject(MeService);
+
+  /** The tabs and menu entries the caller's permissions allow. */
+  protected readonly visibleItems = computed(() => {
+    const allowed = (item: NavItem) => !item.permissions || item.permissions.some(p => this.me.can(p));
+    return this.navItems()
+      .map(item => ({ ...item, children: item.children?.filter(allowed) }))
+      .filter(item => allowed(item) || (item.children?.length ?? 0) > 0);
+  });
+
   protected readonly navItems = signal<NavItem[]>([
-    { label: 'Objectives', path: '/objectives', icon: 'fa-bullseye' },
+    { label: 'Objectives', path: '/objectives', icon: 'fa-bullseye', permissions: ['ViewObjectives'] },
     { label: 'Scenarios', path: '/scenarios', icon: 'fa-file-alt' },
     { label: 'Executions', path: '/executions', icon: 'fa-play' },
     { label: 'Assessment', path: '/assessment', icon: 'fa-clipboard-check' },
@@ -249,21 +265,23 @@ export class NavigationComponent {
       path: '/npcs',
       icon: 'fa-user',
       rightAlign: true,
+      permissions: ['ViewNpcs'],
       children: [
-        { label: 'Activities Overview', path: '/activities', icon: 'fa-list' },
-        { label: 'Live Network', path: '/activities/dynamic', icon: 'fa-project-diagram', target: '_blank' },
-        { label: 'Social', path: '/social', icon: 'fa-users' }
+        { label: 'Activities Overview', path: '/activities', icon: 'fa-list', permissions: ['ViewNpcs'] },
+        { label: 'Live Network', path: '/activities/dynamic', icon: 'fa-project-diagram', target: '_blank', permissions: ['ViewNpcs'] },
+        { label: 'Social', path: '/social', icon: 'fa-users', permissions: ['ViewNpcs'] }
       ]
     },
     {
       label: 'Timelines',
       path: '/timelines',
       icon: 'fa-stream',
+      permissions: ['ViewTimelines', 'ViewSavedTimelines'],
       children: [
-        { label: 'Machines', path: '/machines', icon: 'fa-desktop' },
-        { label: 'Machine Groups', path: '/machine-groups', icon: 'fa-users-cog' }
+        { label: 'Machines', path: '/machines', icon: 'fa-desktop', permissions: ['ViewMachines'] },
+        { label: 'Machine Groups', path: '/machine-groups', icon: 'fa-users-cog', permissions: ['ViewMachines'] }
       ]
     },
-    { label: 'Workflows', path: '/n8n-workflows', icon: 'fa-project-diagram' }
+    { label: 'Workflows', path: '/n8n-workflows', icon: 'fa-project-diagram', permissions: ['ManageAnimations'] }
   ]);
 }

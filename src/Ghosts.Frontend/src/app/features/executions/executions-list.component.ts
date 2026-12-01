@@ -55,6 +55,12 @@ export class ExecutionsListComponent implements OnInit {
     this.searchTerm.set(searchTerm);
   }
 
+
+  /** Whether the caller has this right on the execution's scenario. The API decides; this only hides. */
+  protected may(execution: { rights?: string[] | null }, right: string): boolean {
+    return !execution.rights || execution.rights.includes(right);
+  }
+
   ngOnInit(): void {
     this.loadExecutions();
   }

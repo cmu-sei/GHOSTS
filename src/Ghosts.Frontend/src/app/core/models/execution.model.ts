@@ -1,4 +1,6 @@
 export interface Execution {
+  /** The caller's rights on the execution's scenario: viewExecutions, run, takePart... The API decides; this only hides. */
+  rights?: string[] | null;
   id: number;
   scenarioId: number;
   scenarioName: string;
@@ -23,6 +25,7 @@ export type ExecutionStatus =
   | 'Cancelled';
 
 export interface ExecutionSummary {
+  rights?: string[] | null;
   id: number;
   name: string;
   status: string;

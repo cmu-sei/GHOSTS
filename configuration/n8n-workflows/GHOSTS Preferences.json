@@ -71,6 +71,15 @@
     {
       "parameters": {
         "url": "=http://ghosts-api:5000/api/npcs/list?executionId={{ $('Webhook').isExecuted ? ($('Webhook').first().json.query.executionId ?? '') : '' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $env.GHOSTS_API_KEY ? 'Bearer ' + $env.GHOSTS_API_KEY : '' }}"
+            }
+          ]
+        },
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -85,6 +94,15 @@
     {
       "parameters": {
         "url": "=http://ghosts-api:5000/api/npcs/{{ $json.id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $env.GHOSTS_API_KEY ? 'Bearer ' + $env.GHOSTS_API_KEY : '' }}"
+            }
+          ]
+        },
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -117,6 +135,10 @@
             {
               "name": "accept",
               "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "={{ $env.GHOSTS_API_KEY ? 'Bearer ' + $env.GHOSTS_API_KEY : '' }}"
             }
           ]
         },

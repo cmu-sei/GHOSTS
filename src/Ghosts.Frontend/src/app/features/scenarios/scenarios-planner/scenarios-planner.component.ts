@@ -19,6 +19,7 @@ import { ScenarioService, ScenarioHubService, ObjectiveService, N8nWorkflowServi
 import { CreateScenario, ScenarioTimelineEvent, Objective, N8nWorkflow, ScenarioExtras, ApprovedScenarioDocument } from '../../../core/models';
 import { BuilderEntitiesComponent } from '../../scenario-builder/builder-entities/builder-entities.component';
 import { BuilderGraphComponent } from '../../scenario-builder/builder-graph/builder-graph.component';
+import { ScenarioMembersComponent } from '../scenario-members/scenario-members.component';
 
 @Component({
   selector: 'app-scenarios-planner',
@@ -40,7 +41,8 @@ import { BuilderGraphComponent } from '../../scenario-builder/builder-graph/buil
     DragDropModule,
     TextFieldModule,
     BuilderEntitiesComponent,
-    BuilderGraphComponent
+    BuilderGraphComponent,
+    ScenarioMembersComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './scenarios-planner.component.html',
@@ -59,6 +61,9 @@ export class ScenariosPlannerComponent implements OnInit, OnDestroy {
   protected isEditMode = false;
   protected loading = signal(false);
   protected builderStatus = signal<string>('None');
+  /** The caller's rights on the scenario; a new scenario is the creator's to edit. The API decides; this only hides. */
+  protected readonly rights = signal<string[]>(['view', 'edit', 'manage']);
+  protected readonly canEdit = computed(() => this.rights().includes('edit'));
   protected selectedTabIndex = 0;
 
   private readonly tabSlugs = ['parameters', 'technical-environment', 'simulation-mechanics', 'timeline', 'graph', 'document'];
@@ -317,6 +322,7 @@ export class ScenariosPlannerComponent implements OnInit, OnDestroy {
     this.scenarioService.getScenario(id).subscribe({
       next: (scenario) => {
         this.builderStatus.set(scenario.builderStatus ?? 'None');
+        this.rights.set(scenario.rights ?? ['view', 'edit', 'manage']);
         this.scenario = {
           name: scenario.name,
           description: scenario.description,
@@ -379,7 +385,7 @@ export class ScenariosPlannerComponent implements OnInit, OnDestroy {
 
   protected dismissBuilderPrompts(): void {
     this.builderStatus.set('Reviewed');
-    if (this.scenarioId) {
+    if (this.scenarioId && this.canEdit()) {
       this.scenarioService.updateScenario(this.scenarioId, { ...this.scenario, gameMechanics: this.scenario.simulationMechanics, builderStatus: 'Reviewed' }).subscribe();
     }
   }
@@ -575,6 +581,7 @@ export class ScenariosPlannerComponent implements OnInit, OnDestroy {
 
   /** Saves on a tab switch, and only when something changed since the last save or load. */
   private autoSaveScenario(): void {
+    if (!this.canEdit()) return;
     if (!this.isEditMode || !this.scenarioId) return;
     this.syncDefenseNames();
     const snapshot = JSON.stringify(this.scenario);

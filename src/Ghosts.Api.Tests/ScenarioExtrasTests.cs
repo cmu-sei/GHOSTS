@@ -177,8 +177,11 @@ public class ScenarioExtrasTests
 
     private static ScenariosController Controller(ApplicationDbContext context)
     {
-        var user = new CurrentUser(new HttpContextAccessor { HttpContext = new DefaultHttpContext() }, new ConfigurationBuilder().Build());
-        return new(new ScenarioService(context, user), null!, null!, null!, user, NullLogger<ScenariosController>.Instance);
+        var user = new CurrentUser(new HttpContextAccessor { HttpContext = new DefaultHttpContext() });
+        return new(new ScenarioService(context, user), null!, null!, null!, new Ghosts.Api.Infrastructure.Auth.ScenarioAccess(context), context, NullLogger<ScenariosController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
     }
 
     private static ApplicationDbContext NewContext() => new TestDbContext(

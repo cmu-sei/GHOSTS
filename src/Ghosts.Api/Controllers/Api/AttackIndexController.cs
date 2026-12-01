@@ -3,6 +3,7 @@
 using System.Linq;
 using Ghosts.Api.Infrastructure.ScenarioDocuments;
 using Microsoft.AspNetCore.Mvc;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api;
 
@@ -25,6 +26,7 @@ public class AttackIndexController : ControllerBase
     /// dead, which is the whole reason to ask.
     /// </summary>
     // GET: api/attack/index/techniques?q=phishing&take=10
+    [Permission(Permission.ViewAttack)]
     [HttpGet("techniques")]
     public IActionResult SearchTechniques([FromQuery] string q, [FromQuery] int take = 25)
     {
@@ -54,6 +56,7 @@ public class AttackIndexController : ControllerBase
     /// name is looked up rather than recalled, the same reason api/attack/index/techniques exists.
     /// </summary>
     // GET: api/attack/index/groups?q=sandworm&take=10
+    [Permission(Permission.ViewAttack)]
     [HttpGet("groups")]
     public IActionResult SearchGroups([FromQuery] string q, [FromQuery] int take = 25)
     {

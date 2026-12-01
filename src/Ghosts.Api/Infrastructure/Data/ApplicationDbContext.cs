@@ -112,6 +112,12 @@ namespace Ghosts.Api.Infrastructure.Data
         public DbSet<AttackGroup> AttackGroups { get; set; }
         public DbSet<AttackGroupTechnique> AttackGroupTechniques { get; set; }
 
+        // Local mode's users (Authorization:Mode Local); empty in the other modes
+        public DbSet<AppUser> Users { get; set; }
+
+        // Who may do what with each scenario (Owner, Editor, Deployer, Participant)
+        public DbSet<ScenarioMembership> ScenarioMemberships { get; set; }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
@@ -399,6 +405,13 @@ namespace Ghosts.Api.Infrastructure.Data
                 .OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<ScenarioDocument>().HasIndex(d => d.ScenarioId);
+
+            // Scenario → Memberships
+            modelBuilder.Entity<ScenarioMembership>()
+                .HasOne<Scenario>()
+                .WithMany()
+                .HasForeignKey(m => m.ScenarioId)
+                .OnDelete(DeleteBehavior.Cascade);
 
             // Authoring session → Messages, Documents. No key to scenarios: a session's record outlives
             // the scenario it imported, which can be deleted.

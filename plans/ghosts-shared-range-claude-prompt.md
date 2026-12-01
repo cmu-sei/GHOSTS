@@ -20,7 +20,7 @@ Out of scope:
 
 - RangerAI's per-exercise GraySpace deployments (4.3).
 - GHOSTS As Run recording (6.5).
-- New user-management screens, a custom identity provider, or new role-management infrastructure.
+- A custom identity provider, or new role-management infrastructure. (`Local` mode's users page is in scope: see [the auth design](ghosts-auth-design.md).)
 - Kubernetes packaging and deployment (1.4 and 6.1), pending Fortress's image requirements and an approved deployment design.
 - Connecting to Fortress, deploying there, or using its credentials.
 
@@ -83,7 +83,7 @@ Use GHOSTS's existing Aspire stack and development settings. Where available, us
 
 GHOSTS's GraySpace simulator remains useful for GHOSTS-specific calls. It does not implement GraySpace's deployment routes and is not a substitute for verifying RangerAI's deployment lifecycle.
 
-Keep timeline execution, client reporting and queue behavior intact. Do not add database state unless the feature actually requires it; any schema change requires an EF migration.
+Keep timeline execution, client reporting and queue behavior intact. Do not add database state unless the feature actually requires it; any schema change is idempotent DDL in `DbInitializer` (GHOSTS has no EF migrations).
 
 ## Verification
 

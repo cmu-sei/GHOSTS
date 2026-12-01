@@ -26,7 +26,17 @@ public class AuthoringAcceptanceTests(ITestOutputHelper output)
     private static readonly TimeSpan TurnLimit = TimeSpan.FromMinutes(35);
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-    private readonly HttpClient _http = new() { BaseAddress = new Uri(Api ?? "http://unset"), Timeout = TimeSpan.FromMinutes(2) };
+    private readonly HttpClient _http = Client();
+
+    /// <summary>The API, with GHOSTS_LIVE_API_KEY as a bearer API key when it's set (Local and Keycloak modes).</summary>
+    private static HttpClient Client()
+    {
+        var http = new HttpClient { BaseAddress = new Uri(Api ?? "http://unset"), Timeout = TimeSpan.FromMinutes(2) };
+        var key = Environment.GetEnvironmentVariable("GHOSTS_LIVE_API_KEY");
+        if (!string.IsNullOrWhiteSpace(key))
+            http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+        return http;
+    }
 
     private const string YouDecide = "You decide, for every question you asked, and for whether it sits beside 17 and 22. The slug payroll-week is fine.";
 

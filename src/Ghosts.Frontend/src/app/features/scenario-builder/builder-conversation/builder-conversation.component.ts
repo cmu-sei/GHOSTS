@@ -55,6 +55,8 @@ interface ConversationTurn extends AuthoringTurnRecord {
 })
 export class BuilderConversationComponent implements OnInit, OnDestroy {
   @Input({ required: true }) scenarioId!: number;
+  /** For a caller who may see the scenario but not change it: reads only. */
+  @Input() readOnly = false;
 
   private readonly authoring = inject(ScenarioAuthoringService);
   private readonly builderService = inject(ScenarioBuilderService);

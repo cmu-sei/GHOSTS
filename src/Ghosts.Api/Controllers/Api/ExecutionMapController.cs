@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Ghosts.Api.Infrastructure.Models;
 using Ghosts.Api.Infrastructure.Services;
 using Microsoft.AspNetCore.Mvc;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api;
 
@@ -15,6 +16,7 @@ public class ExecutionMapController(IExecutionMapService mapService) : Controlle
     /// <summary>
     /// Returns available map layers and feature counts for an execution.
     /// </summary>
+    [ExecutionAccess(ScenarioRight.ViewExecutions, "executionId")]
     [HttpGet("{executionId:int}/layers")]
     public async Task<IActionResult> GetLayers(int executionId, CancellationToken ct)
     {
@@ -26,6 +28,7 @@ public class ExecutionMapController(IExecutionMapService mapService) : Controlle
     /// Returns all map features for an execution as a GeoJSON FeatureCollection.
     /// Supports optional time-window filtering for replay.
     /// </summary>
+    [ExecutionAccess(ScenarioRight.ViewExecutions, "executionId")]
     [HttpGet("{executionId:int}/features")]
     public async Task<IActionResult> GetAllFeatures(
         int executionId,
@@ -40,6 +43,7 @@ public class ExecutionMapController(IExecutionMapService mapService) : Controlle
     /// <summary>
     /// Returns map features filtered by layer/type for an execution as GeoJSON.
     /// </summary>
+    [ExecutionAccess(ScenarioRight.ViewExecutions, "executionId")]
     [HttpGet("{executionId:int}/features/{featureType}")]
     public async Task<IActionResult> GetFeaturesByType(
         int executionId,
@@ -57,6 +61,7 @@ public class ExecutionMapController(IExecutionMapService mapService) : Controlle
     /// <summary>
     /// Returns connections/links between features as GeoJSON LineStrings.
     /// </summary>
+    [ExecutionAccess(ScenarioRight.ViewExecutions, "executionId")]
     [HttpGet("{executionId:int}/connections")]
     public async Task<IActionResult> GetConnections(int executionId, CancellationToken ct)
     {
@@ -67,6 +72,7 @@ public class ExecutionMapController(IExecutionMapService mapService) : Controlle
     /// <summary>
     /// Returns timeline metadata for the execution: time bounds, event buckets for the scrubber.
     /// </summary>
+    [ExecutionAccess(ScenarioRight.ViewExecutions, "executionId")]
     [HttpGet("{executionId:int}/timeline")]
     public async Task<IActionResult> GetTimeline(
         int executionId,
@@ -80,6 +86,7 @@ public class ExecutionMapController(IExecutionMapService mapService) : Controlle
     /// <summary>
     /// Searches map features by name, ID, hostname, or description.
     /// </summary>
+    [ExecutionAccess(ScenarioRight.ViewExecutions, "executionId")]
     [HttpGet("{executionId:int}/search")]
     public async Task<IActionResult> Search(
         int executionId,
@@ -93,6 +100,7 @@ public class ExecutionMapController(IExecutionMapService mapService) : Controlle
     /// <summary>
     /// Returns detailed information about a specific map entity including related entities and recent events.
     /// </summary>
+    [ExecutionAccess(ScenarioRight.ViewExecutions, "executionId")]
     [HttpGet("{executionId:int}/entity/{featureType}/{entityId}")]
     public async Task<IActionResult> GetEntityDetail(
         int executionId,
@@ -108,6 +116,7 @@ public class ExecutionMapController(IExecutionMapService mapService) : Controlle
     /// <summary>
     /// Creates a new map feature (point, event, connection, etc.).
     /// </summary>
+    [Permission(Permission.RunAnyExecution)]
     [HttpPost("features")]
     public async Task<IActionResult> CreateFeature([FromBody] CreateMapFeatureDto dto, CancellationToken ct)
     {
@@ -118,6 +127,7 @@ public class ExecutionMapController(IExecutionMapService mapService) : Controlle
     /// <summary>
     /// Creates multiple map features in a single request.
     /// </summary>
+    [Permission(Permission.RunAnyExecution)]
     [HttpPost("features/bulk")]
     public async Task<IActionResult> BulkCreateFeatures([FromBody] List<CreateMapFeatureDto> dtos, CancellationToken ct)
     {
@@ -128,6 +138,7 @@ public class ExecutionMapController(IExecutionMapService mapService) : Controlle
     /// <summary>
     /// Updates an existing map feature.
     /// </summary>
+    [Permission(Permission.RunAnyExecution)]
     [HttpPut("features/{id:int}")]
     public async Task<IActionResult> UpdateFeature(int id, [FromBody] UpdateMapFeatureDto dto, CancellationToken ct)
     {
@@ -139,6 +150,7 @@ public class ExecutionMapController(IExecutionMapService mapService) : Controlle
     /// <summary>
     /// Deletes a map feature.
     /// </summary>
+    [Permission(Permission.RunAnyExecution)]
     [HttpDelete("features/{id:int}")]
     public async Task<IActionResult> DeleteFeature(int id, CancellationToken ct)
     {

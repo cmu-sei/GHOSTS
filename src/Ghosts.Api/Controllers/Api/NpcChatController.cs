@@ -9,6 +9,7 @@ using Ghosts.Api.Infrastructure.Services;
 using Microsoft.AspNetCore.Mvc;
 using NLog;
 using Swashbuckle.AspNetCore.Annotations;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api;
 
@@ -25,6 +26,7 @@ public class NpcChatController(INpcChatService service) : ControllerBase
     [ProducesResponseType(typeof(NpcChatConfig), (int)HttpStatusCode.OK)]
     [SwaggerResponse((int)HttpStatusCode.OK, Type = typeof(NpcChatConfig))]
     [SwaggerOperation("NpcChatGetConfig")]
+    [Permission(Permission.ViewNpcs)]
     [HttpGet("config")]
     public async Task<ActionResult<NpcChatConfig>> GetConfig(CancellationToken ct)
     {
@@ -41,6 +43,7 @@ public class NpcChatController(INpcChatService service) : ControllerBase
     [ProducesResponseType(typeof(NpcChatResponse), (int)HttpStatusCode.OK)]
     [SwaggerResponse((int)HttpStatusCode.OK, Type = typeof(NpcChatResponse))]
     [SwaggerOperation("NpcChatSend")]
+    [Permission(Permission.EditNpcs)]
     [HttpPost("{id}")]
     public async Task<ActionResult<NpcChatResponse>> Chat(Guid id, [FromBody] NpcChatRequest request,
         CancellationToken ct)

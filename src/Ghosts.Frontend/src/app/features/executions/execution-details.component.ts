@@ -57,6 +57,12 @@ export class ExecutionDetailsComponent implements OnInit, OnDestroy {
   private readonly snackBar = inject(MatSnackBar);
 
   execution = signal<Execution | null>(null);
+
+  /** Whether the caller has this right on the execution's scenario (run, takePart...). The API decides; this only hides. */
+  protected may(right: string): boolean {
+    const rights = this.execution()?.rights;
+    return !rights || rights.includes(right);
+  }
   events = signal<ExecutionEvent[]>([]);
   metrics = signal<ExecutionMetricSnapshot[]>([]);
   timelineItems = signal<ExecutionTimelineItem[]>([]);

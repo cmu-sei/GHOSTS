@@ -18,13 +18,13 @@
       </div>
     </div>
     <div class="header-actions">
-      @if (!showAddForm()) {
+      @if (!readOnly && !showAddForm()) {
       <button mat-raised-button color="primary" (click)="toggleAddForm()">
         <mat-icon>add</mat-icon>
         Add Entity
       </button>
       }
-      @if (selectedEntities().size === 2) {
+      @if (!readOnly && selectedEntities().size === 2) {
       <button mat-raised-button color="accent" (click)="mergeSelectedEntities()">
         <mat-icon>merge</mat-icon>
         Merge Selected
@@ -121,6 +121,7 @@
             <button
               mat-icon-button
               class="reviewed-toggle"
+              [disabled]="readOnly"
               (click)="toggleReviewed(entity)"
               [matTooltip]="entity.isReviewed ? 'Checked by a person. Click to unmark.' : 'Not yet checked. Click to mark it reviewed.'">
               <mat-icon [class.reviewed]="entity.isReviewed">
@@ -133,6 +134,7 @@
         <ng-container matColumnDef="actions">
           <th mat-header-cell *matHeaderCellDef>Actions</th>
           <td mat-cell *matCellDef="let entity">
+            @if (!readOnly) {
             <button mat-icon-button color="primary" (click)="editEntity(entity)" matTooltip="Edit">
               <mat-icon>edit</mat-icon>
             </button>
@@ -143,6 +145,7 @@
               matTooltip="Delete">
               <mat-icon>delete</mat-icon>
             </button>
+            }
           </td>
         </ng-container>
 

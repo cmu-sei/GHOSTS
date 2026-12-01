@@ -95,6 +95,17 @@ public class AuthoringSession
     public string PendingNote { get; set; } = string.Empty;
 
     public int? ImportedScenarioId { get; set; }
+
+    /// <summary>
+    /// Whose session it is: only they (and Administrators) use it, and its tools act as them. Null for a session from
+    /// before sign-in existed; the first Owner of its scenario, or Administrator, to run a turn in it adopts it.
+    /// </summary>
+    [MaxLength(200)]
+    public string CreatedBy { get; set; }
+
+    /// <summary>The user's app-wide roles as of their latest turn, comma-separated: what the tools act with.</summary>
+    public string CreatedByRoles { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
