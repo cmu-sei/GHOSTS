@@ -51,9 +51,7 @@ public static class Updates
                 {
                     try
                     {
-                        await using var stream = await client.GetStreamAsync(Program.ConfigurationUrls.Updates);
-                        using var reader = new StreamReader(stream);
-                        s = await reader.ReadToEndAsync();
+                        s = await ReadUpdate(client, Program.ConfigurationUrls.Updates);
                     }
                     catch (WebException wex)
                     {
@@ -134,6 +132,21 @@ public static class Updates
             }
 
             Thread.Sleep(Jitter.Basic(Program.Configuration.ClientUpdates.CycleSleep));
+        }
+    }
+
+    internal static async Task<string> ReadUpdate(HttpClient client, string url)
+    {
+        try
+        {
+            await using var stream = await client.GetStreamAsync(url);
+            using var reader = new StreamReader(stream);
+            return await reader.ReadToEndAsync();
+        }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound)
+        {
+            _log.Debug($"{DateTime.Now} - No new configuration found");
+            return string.Empty;
         }
     }
 
