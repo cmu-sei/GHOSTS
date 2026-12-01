@@ -28,9 +28,8 @@ export class ExecutionHubService {
       this.disconnect();
     }
 
-    const baseUrl = this.configService.apiUrl.replace('/api', '');
     this.connection = new signalR.HubConnectionBuilder()
-      .withUrl(`${baseUrl}/api/hubs/execution?executionId=${executionId}`)
+      .withUrl(`${this.configService.apiUrl}/hubs/execution?executionId=${executionId}`)
       .withAutomaticReconnect()
       .build();
 

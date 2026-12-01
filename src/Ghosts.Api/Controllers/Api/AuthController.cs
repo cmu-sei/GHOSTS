@@ -53,7 +53,8 @@ public sealed class AuthController(IOptions<LoginOptions> login, LocalUsers user
     [AllowAnonymous]
     public async Task<IActionResult> SignIn(string returnUrl, [FromServices] IOptionsMonitor<OpenIdConnectOptions> oidc, CancellationToken ct)
     {
-        var target = Login.LocalPath(returnUrl);
+        // returnUrl is a path inside the app; the redirect puts the path base in front of it
+        var target = Login.UnderPathBase(Request, returnUrl);
         if (Mode != AuthMode.Keycloak)
             return LocalRedirect(target);
 
@@ -116,9 +117,9 @@ public sealed class AuthController(IOptions<LoginOptions> login, LocalUsers user
     [AllowAnonymous]
     public IActionResult Logout() => Mode switch
     {
-        AuthMode.Keycloak => SignOut(new AuthenticationProperties { RedirectUri = "/" },
+        AuthMode.Keycloak => SignOut(new AuthenticationProperties { RedirectUri = Login.UnderPathBase(Request, "/") },
             CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme),
-        AuthMode.Local => SignOut(new AuthenticationProperties { RedirectUri = "/" }, CookieAuthenticationDefaults.AuthenticationScheme),
-        _ => LocalRedirect("/")
+        AuthMode.Local => SignOut(new AuthenticationProperties { RedirectUri = Login.UnderPathBase(Request, "/") }, CookieAuthenticationDefaults.AuthenticationScheme),
+        _ => LocalRedirect(Login.UnderPathBase(Request, "/"))
     };
 }

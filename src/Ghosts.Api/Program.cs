@@ -63,6 +63,7 @@ public class Program
     {
         var builder = WebApplication.CreateBuilder(args);
         ApiDetails.LoadConfiguration(builder.Configuration);
+        var pathBase = Infrastructure.PathBase.Normalize(builder.Configuration[Infrastructure.PathBase.Setting]);
 
         // Set Npgsql legacy timestamp behavior
         AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
@@ -257,6 +258,11 @@ public class Program
                 services.GetRequiredService<LocalUsers>().EnsureAdminAsync().GetAwaiter().GetResult();
         }
 
+        // PathBase (e.g. /ghosts) comes first: every route, the hubs, Swagger and the sign-in callbacks sit under it.
+        // A request outside it still works, so health checks and clients that knew / keep working while they move.
+        if (pathBase.Length > 0)
+            app.UsePathBase(pathBase);
+
         // Configure middleware pipeline
         if (app.Environment.IsDevelopment())
         {
@@ -266,10 +272,16 @@ public class Program
         app.UseWebSockets();   // the GraySpace simulator's /api/v1/events
 
         // Swagger is open in every mode: the description holds no data, and the MCP tool reads it
-        app.UseSwagger();
+        // The document's server is the request's path base, so "Try it out" calls the API under it; the UI's document
+        // address is relative to /swagger/, so it works under the path too
+        app.UseSwagger(c => c.PreSerializeFilters.Add((document, request) =>
+        {
+            if (request.PathBase.HasValue)
+                document.Servers = [new OpenApiServer { Url = request.PathBase.Value }];
+        }));
         app.UseSwaggerUI(c =>
         {
-            c.SwaggerEndpoint($"/swagger/v{ApiVersion}/swagger.json", $"GHOSTS API v{ApiVersion}");
+            c.SwaggerEndpoint($"v{ApiVersion}/swagger.json", $"GHOSTS API v{ApiVersion}");
             if (login.ParsedMode == AuthMode.Keycloak)
                 c.UseKeycloakLogin(login);
         });

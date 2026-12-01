@@ -2,7 +2,8 @@
 set -e
 
 CONFIG_FILE=/usr/share/nginx/html/assets/config.json
-API_URL_VAL=${API_URL:-/api}
+# Relative to <base href>, so it follows APP_BASEHREF
+API_URL_VAL=${API_URL:-api}
 N8N_API_URL_VAL=${N8N_API_URL:-http://localhost:5678}
 GRAFANA_URL_VAL=${GRAFANA_URL:-http://localhost:3000}
 

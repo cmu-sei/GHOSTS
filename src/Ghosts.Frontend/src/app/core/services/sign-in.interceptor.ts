@@ -3,6 +3,7 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { tap } from 'rxjs';
 import { MeService } from './me.service';
+import { currentAppPath } from './address';
 
 let leaving = false;
 
@@ -18,13 +19,13 @@ export const signInInterceptor: HttpInterceptorFn = (req, next) => {
     tap({
       error: (error: unknown) => {
         if (!(error instanceof HttpErrorResponse) || error.status !== 401) return;
-        const path = new URL(req.url, location.origin).pathname;
-        if (!path.includes('/api/') || path.endsWith('/api/me') || path.includes('/api/auth/')) return;
-        const returnUrl = location.pathname + location.search;
+        const path = new URL(req.url, document.baseURI).pathname;
+        if (!path.includes('/api/') || path.endsWith('/api/me') || path.includes('/api/auth/')) return; // address-check: ok
+        const returnUrl = currentAppPath();
         if (me.mode() === 'Keycloak' && !leaving) {
           leaving = true;
           location.assign(me.signInUrl(returnUrl));
-        } else if (me.mode() === 'Local' && location.pathname !== '/login') {
+        } else if (me.mode() === 'Local' && !returnUrl.startsWith('/login')) {
           router.navigate(['/login'], { queryParams: { returnUrl } });
         }
       }

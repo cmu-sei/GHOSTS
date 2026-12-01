@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { parentAddress, resolveAddress } from './address';
 
 export interface AppConfig {
   apiUrl: string;
@@ -21,17 +22,24 @@ export class ConfigService {
     }
 
     this.config = await firstValueFrom(
-      this.http.get<AppConfig>('/assets/config.json')
+      // Relative to <base href>, like every address the UI requests
+      this.http.get<AppConfig>('assets/config.json')
     );
 
     return this.config;
   }
 
+  /** The API's address, resolved against <base href>: config.json's "api" is /ghosts/api under /ghosts. No trailing slash. */
   get apiUrl(): string {
     if (!this.config?.apiUrl) {
       throw new Error('Config not loaded. Call loadConfig() first.');
     }
-    return this.config.apiUrl;
+    return resolveAddress(this.config.apiUrl).replace(/\/+$/, '');
+  }
+
+  /** The API's root, where /server and /swagger are: the folder its api address is in. */
+  get apiRootUrl(): string {
+    return parentAddress(this.apiUrl);
   }
 
   get n8nApiUrl(): string {

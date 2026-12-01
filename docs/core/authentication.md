@@ -176,6 +176,12 @@ Create these in your realm (Crucible's development realm already has them).
    Keycloak puts a user's realm roles in the token at `realm_access.roles` (the built-in `roles` client scope does
    this). GHOSTS reads them from there and ignores capital letters.
 
+**Under a path.** When GHOSTS runs under a path such as `/ghosts` (see
+[Running under a path](api.md#running-under-a-path)), every address above gets the prefix:
+`https://range.example.org/ghosts/api/auth/callback`, `https://range.example.org/ghosts/api/auth/signed-out`, and
+`https://range.example.org/ghosts/swagger/oauth2-redirect.html`. The sign-in cookie's path becomes `/ghosts` too, so
+other apps on the same host don't receive it.
+
 **The UI and the API must share one origin** (the same scheme, host and port), for example
 `https://ghosts.example.org/` for the UI and `https://ghosts.example.org/api/` for the API, through your ingress or
 reverse proxy. Why: the sign-in is a cookie, and browsers only send it back to the site that set it. In development,

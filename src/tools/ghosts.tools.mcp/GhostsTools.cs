@@ -29,7 +29,7 @@ public sealed class GhostsTools
         try
         {
             using var client = GhostsApiClient.Create();
-            using var response = await client.GetAsync("/swagger/v9/swagger.json", ct);
+            using var response = await client.GetAsync("swagger/v9/swagger.json", ct);
             var body = await response.Content.ReadAsStringAsync(ct);
 
             return JsonSerializer.Serialize(new
@@ -222,7 +222,7 @@ public sealed class GhostsTools
         {
             using var client = GhostsApiClient.Create();
             using var content = new StringContent(document, Encoding.UTF8, "application/json");
-            using var response = await client.PostAsync(path, content, ct);
+            using var response = await client.PostAsync(path.TrimStart('/'), content, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
 
             return JsonSerializer.Serialize(new
@@ -244,7 +244,7 @@ public sealed class GhostsTools
         try
         {
             using var client = GhostsApiClient.Create();
-            using var response = await client.GetAsync(path, ct);
+            using var response = await client.GetAsync(path.TrimStart('/'), ct);
             var body = await response.Content.ReadAsStringAsync(ct);
 
             return JsonSerializer.Serialize(new
@@ -307,7 +307,9 @@ public static class GhostsApiClient
     {
         var client = new HttpClient
         {
-            BaseAddress = new Uri(BaseUrl)
+            // A trailing slash, and paths without a leading one, keep a path in the base: http://host/ghosts serves
+            // http://host/ghosts/api/... when GHOSTS runs under PathBase=/ghosts
+            BaseAddress = new Uri(BaseUrl.TrimEnd('/') + "/")
         };
 
         var token = Environment.GetEnvironmentVariable("GHOSTS_API_TOKEN");

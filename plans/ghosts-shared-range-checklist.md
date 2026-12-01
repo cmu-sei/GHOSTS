@@ -40,10 +40,10 @@ The companion [Claude implementation prompt](ghosts-shared-range-claude-prompt.m
 
 ## Support /ghosts — 1.9, if time allows
 
-- [ ] Make the frontend and API base paths configurable.
-- [ ] Run GHOSTS under `/ghosts` in the development environment.
-- [ ] Verify direct links, page reloads, static assets, API calls and sign-in redirects.
-- [ ] Verify SignalR live updates and machine callers use the configured address.
+- [x] Make the frontend and API base paths configurable.
+- [x] Run GHOSTS under `/ghosts` in the development environment (crucible-development: `Launch__GhostsPathBase=/ghosts`).
+- [x] Verify direct links, page reloads, static assets, API calls and sign-in redirects.
+- [x] Verify SignalR live updates and machine callers use the configured address (NPC client report-in and both client hub paths under `/ghosts`, with Keycloak on; Pandora, n8n and MCP by configuration, see docs/core/api.md).
 
 ## Before closing the sprint
 

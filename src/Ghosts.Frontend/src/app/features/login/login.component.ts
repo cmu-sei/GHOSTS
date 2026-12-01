@@ -8,6 +8,7 @@ import { MatInputModule } from '@angular/material/input';
 import { firstValueFrom } from 'rxjs';
 import { ConfigService } from '../../core/services/config.service';
 import { MeService } from '../../core/services/me.service';
+import { appAddress } from '../../core/services/address';
 
 /** A path on this site to go back to, or home: never somewhere else. */
 export function localPath(url: string | null): string {
@@ -71,7 +72,7 @@ export class LoginComponent {
     try {
       await firstValueFrom(this.http.post(`${this.config.apiUrl}/auth/login`, { username: this.username, password: this.password }));
       // A fresh start, so every page loads as the signed-in user
-      location.assign(localPath(this.route.snapshot.queryParamMap.get('returnUrl')));
+      location.assign(appAddress(localPath(this.route.snapshot.queryParamMap.get('returnUrl'))));
     } catch (e) {
       this.error.set(e instanceof HttpErrorResponse && e.status === 401
         ? "That username and password don't match a user who can sign in."

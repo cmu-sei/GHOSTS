@@ -78,6 +78,8 @@ namespace Ghosts.Api.Infrastructure.Auth
                 .AddCookie(o =>
                 {
                     o.Cookie.Name = "ghosts";
+                    // Two apps on one host don't send each other their sessions
+                    o.Cookie.Path = PathBase.Normalize(builder.Configuration[PathBase.Setting]) is { Length: > 0 } path ? path : "/";
                     o.Cookie.HttpOnly = true;
                     o.Cookie.SameSite = SameSiteMode.Lax;
                     o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
@@ -309,6 +311,9 @@ namespace Ghosts.Api.Infrastructure.Auth
             }
             await next(context);
         }
+
+        /// <summary>Where to send the browser for a local path: the path under the app's path base (/ghosts/scenarios/3).</summary>
+        public static string UnderPathBase(HttpRequest request, string localPath) => $"{request.PathBase}{LocalPath(localPath)}";
 
         /// <summary>A path on this site to go back to, or the home page: never somewhere else.</summary>
         public static string LocalPath(string returnUrl) =>

@@ -77,10 +77,6 @@ export class FooterComponent implements OnInit {
 
   private constructSwaggerUrl(): void {
     // Construct Swagger URL based on API URL
-    const apiUrl = this.configService.apiUrl;
-    // Remove '/api' from the end if present
-    const baseUrl = apiUrl.replace(/\/api$/, '');
-    const swaggerUrl = `${baseUrl}/swagger`;
-    this.swaggerUrl.set(swaggerUrl);
+    this.swaggerUrl.set(`${this.configService.apiRootUrl}swagger/`);
   }
 }

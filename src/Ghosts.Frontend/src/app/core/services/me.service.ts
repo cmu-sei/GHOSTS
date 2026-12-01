@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { ConfigService } from './config.service';
+import { appAddress, currentAppPath } from './address';
 
 export type AuthMode = 'None' | 'Local' | 'Keycloak';
 
@@ -31,7 +32,7 @@ export class MeService {
   }
 
   /** Where the browser goes to sign in with Keycloak, coming back to returnUrl. */
-  signInUrl(returnUrl = location.pathname + location.search): string {
+  signInUrl(returnUrl = currentAppPath()): string {
     return `${this.config.apiUrl}/auth/login?returnUrl=${encodeURIComponent(returnUrl)}`;
   }
 
@@ -54,9 +55,10 @@ export class MeService {
       location.assign(this.signInUrl());
       return new Promise<void>(() => {});
     }
-    if (me.mode === 'Local' && location.pathname !== '/login') {
+    const here = currentAppPath();
+    if (me.mode === 'Local' && !here.startsWith('/login')) {
       // Before the router's first navigation, so it starts on the form
-      history.replaceState(null, '', `/login?returnUrl=${encodeURIComponent(location.pathname + location.search)}`);
+      history.replaceState(null, '', appAddress(`login?returnUrl=${encodeURIComponent(here)}`));
     }
   }
 

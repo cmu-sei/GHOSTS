@@ -46,7 +46,7 @@ public sealed class UsersController(LocalUsers users, IOptions<LoginOptions> log
         var user = await users.AddAsync(request.Username, request.DisplayName, request.Password, request.Roles ?? [], ct);
         return user == null
             ? Conflict(new { error = $"There's already a user {request.Username.Trim()}." })
-            : Created($"/api/users/{Uri.EscapeDataString(user.Username)}", View(user));
+            : Created($"{Request.PathBase}/api/users/{Uri.EscapeDataString(user.Username)}", View(user));
     }
 
     [HttpPut("{username}")]

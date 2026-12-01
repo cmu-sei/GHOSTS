@@ -13,14 +13,11 @@ export class StatusService {
   private readonly configService = inject(ConfigService);
   private statusCache$?: Observable<ApiStatus>;
 
-  private get apiUrl(): string {
-    return this.configService.apiUrl.replace('/api', ''); // Base URL without /api suffix
-  }
 
   getStatus(): Observable<ApiStatus> {
     // Cache for 60 seconds to match API behavior
     if (!this.statusCache$) {
-      this.statusCache$ = this.http.get<ApiStatus>(`${this.apiUrl}/server`).pipe(
+      this.statusCache$ = this.http.get<ApiStatus>(`${this.configService.apiRootUrl}server`).pipe(
         shareReplay({ bufferSize: 1, refCount: true })
       );
 

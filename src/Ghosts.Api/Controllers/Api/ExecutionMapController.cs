@@ -121,7 +121,7 @@ public class ExecutionMapController(IExecutionMapService mapService) : Controlle
     public async Task<IActionResult> CreateFeature([FromBody] CreateMapFeatureDto dto, CancellationToken ct)
     {
         var result = await mapService.CreateAsync(dto, ct);
-        return Created($"/api/executionmap/features/{result.Id}", result);
+        return Created($"{Request.PathBase}/api/executionmap/features/{result.Id}", result);
     }
 
     /// <summary>
