@@ -145,11 +145,12 @@ export class N8nWorkflowService {
   }
 
   private buildN8nWorkflowUrl(workflow: N8nWorkflow, webhookUrl?: string): string | undefined {
+    // The browser opens this link, so prefer its n8n address; apiUrl is the API server's own.
     const candidateSources = [
+      this.n8nBaseUrl,
       webhookUrl,
       workflow.url,
-      workflow.apiUrl,
-      this.n8nBaseUrl
+      workflow.apiUrl
     ];
 
     for (const source of candidateSources) {
