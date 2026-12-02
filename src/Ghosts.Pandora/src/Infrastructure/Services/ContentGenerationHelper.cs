@@ -9,7 +9,7 @@ public static class ContentGenerationHelper
 
     public static string GenerateRandomName(string extension = "")
     {
-        return $"{Lorem.GetFirstWord()}_{Lorem.GetFirstWord()}{extension}";
+        return $"{Lorem.Words(1).First()}_{Lorem.Words(1).First()}{extension}";
     }
 
     public static byte[] GenerateRandomImage(string format = "png")

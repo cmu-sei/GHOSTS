@@ -166,7 +166,7 @@ public class DataFormatGenerationService : IDataFormatGenerationService
 
         // Link to external CSS files that can be dynamically generated
         html.AppendLine($"    <link rel=\"stylesheet\" href=\"/css/styles-{Random.Next(1000, 9999)}.css\">");
-        html.AppendLine($"    <link rel=\"stylesheet\" href=\"/css/theme-{Faker.Lorem.GetFirstWord().ToLower()}.css\">");
+        html.AppendLine($"    <link rel=\"stylesheet\" href=\"/css/theme-{Faker.Lorem.Words(1).First().ToLower()}.css\">");
 
         html.AppendLine("    <style>");
         html.AppendLine("        body { font-family: Arial, sans-serif; max-width: 900px; margin: 50px auto; padding: 20px; background: #f5f5f5; }");
@@ -187,9 +187,9 @@ public class DataFormatGenerationService : IDataFormatGenerationService
         // Navigation with links to other generated resources
         html.AppendLine("        <nav>");
         html.AppendLine($"            <a href=\"/\">Home</a>");
-        html.AppendLine($"            <a href=\"/docs/{Faker.Lorem.GetFirstWord()}.html\">About</a>");
+        html.AppendLine($"            <a href=\"/docs/{Faker.Lorem.Words(1).First()}.html\">About</a>");
         html.AppendLine($"            <a href=\"/api/data.json\">Data</a>");
-        html.AppendLine($"            <a href=\"/docs/{Faker.Lorem.GetFirstWord()}.pdf\">Reports</a>");
+        html.AppendLine($"            <a href=\"/docs/{Faker.Lorem.Words(1).First()}.pdf\">Reports</a>");
         html.AppendLine($"            <a href=\"/docs/contact.html\">Contact</a>");
         html.AppendLine("        </nav>");
 
@@ -222,10 +222,10 @@ public class DataFormatGenerationService : IDataFormatGenerationService
         {
             html.AppendLine("        <h2>Resources</h2>");
             html.AppendLine("        <ul>");
-            html.AppendLine($"            <li><a href=\"/pdf/{Faker.Lorem.GetFirstWord()}-report.pdf\">Download Report (PDF)</a></li>");
-            html.AppendLine($"            <li><a href=\"/xlsx/{Faker.Lorem.GetFirstWord()}-data.xlsx\">Download Data (Excel)</a></li>");
-            html.AppendLine($"            <li><a href=\"/docs/{Faker.Lorem.GetFirstWord()}-document.docx\">Download Document (Word)</a></li>");
-            html.AppendLine($"            <li><a href=\"/api/{Faker.Lorem.GetFirstWord()}.json\">View API Data (JSON)</a></li>");
+            html.AppendLine($"            <li><a href=\"/pdf/{Faker.Lorem.Words(1).First()}-report.pdf\">Download Report (PDF)</a></li>");
+            html.AppendLine($"            <li><a href=\"/xlsx/{Faker.Lorem.Words(1).First()}-data.xlsx\">Download Data (Excel)</a></li>");
+            html.AppendLine($"            <li><a href=\"/docs/{Faker.Lorem.Words(1).First()}-document.docx\">Download Document (Word)</a></li>");
+            html.AppendLine($"            <li><a href=\"/api/{Faker.Lorem.Words(1).First()}.json\">View API Data (JSON)</a></li>");
             html.AppendLine("        </ul>");
         }
 
@@ -234,7 +234,7 @@ public class DataFormatGenerationService : IDataFormatGenerationService
         html.AppendLine("        <div class=\"image-gallery\">");
         for (int i = 0; i < Random.Next(3, 6); i++)
         {
-            html.AppendLine($"            <img src=\"/images/gallery/{Faker.Lorem.GetFirstWord()}-{i}.png\" alt=\"Gallery image {i + 1}\" />");
+            html.AppendLine($"            <img src=\"/images/gallery/{Faker.Lorem.Words(1).First()}-{i}.png\" alt=\"Gallery image {i + 1}\" />");
         }
         html.AppendLine("        </div>");
 
@@ -246,7 +246,7 @@ public class DataFormatGenerationService : IDataFormatGenerationService
 
         // Link to external JavaScript files that can be dynamically generated
         html.AppendLine($"    <script src=\"/js/main-{Random.Next(1000, 9999)}.js\"></script>");
-        html.AppendLine($"    <script src=\"/js/{Faker.Lorem.GetFirstWord().ToLower()}-utils.js\"></script>");
+        html.AppendLine($"    <script src=\"/js/{Faker.Lorem.Words(1).First().ToLower()}-utils.js\"></script>");
 
         html.AppendLine("</body>");
         html.AppendLine("</html>");
