@@ -355,11 +355,13 @@ export class MachinesListComponent implements OnInit {
       restoreFocus: false
     });
 
-    dialogRef.afterClosed().subscribe(selectedTimeline => {
-      if (selectedTimeline) {
+    dialogRef.afterClosed().subscribe(result => {
+      if (result) {
+        const selectedTimeline = result.timeline;
         this.timelineService.postTimeline({
           machineId: machine.id,
-          type: UpdateType.TimelinePartial,
+          // Timeline replaces the client's saved timeline and restarts it; TimelinePartial adds to what is running
+          type: result.replace ? UpdateType.Timeline : UpdateType.TimelinePartial,
           update: {
             id: selectedTimeline.id,
             name: selectedTimeline.name,
@@ -367,7 +369,8 @@ export class MachinesListComponent implements OnInit {
           }
         }).subscribe({
           next: () => {
-            this.snackBar.open(`Timeline "${selectedTimeline.name}" started on ${machine.name}`, undefined, { duration: 3000 });
+            const verb = result.replace ? 'replaced the timeline on' : 'started on';
+            this.snackBar.open(`Timeline "${selectedTimeline.name}" ${verb} ${machine.name}`, undefined, { duration: 3000 });
           },
           error: (err) => {
             this.snackBar.open(`Failed to start timeline: ${err.message}`, undefined, { duration: 3500 });

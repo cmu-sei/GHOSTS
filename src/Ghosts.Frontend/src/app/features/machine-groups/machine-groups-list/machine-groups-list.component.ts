@@ -271,12 +271,13 @@ export class MachineGroupsListComponent implements OnInit {
       data: { targetName: group.name },
       autoFocus: false,
       restoreFocus: false
-    }).afterClosed().subscribe((timeline?: SavedTimeline) => {
-      if (!timeline) {
+    }).afterClosed().subscribe((result?: { timeline: SavedTimeline; replace: boolean }) => {
+      if (!result) {
         return;
       }
+      const timeline = result.timeline;
       this.machineGroupService.applyTimeline(group.id, {
-        type: UpdateType.TimelinePartial,
+        type: result.replace ? UpdateType.Timeline : UpdateType.TimelinePartial,
         update: { id: timeline.id, name: timeline.name, timeLineHandlers: timeline.timeLineHandlers }
       }).subscribe({
         next: () => this.notify(
