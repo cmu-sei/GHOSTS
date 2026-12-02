@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, Inject, inject, signal, OnInit } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatListModule } from '@angular/material/list';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { SavedTimelineService } from '../../../core/services';
@@ -9,7 +10,7 @@ import { SavedTimeline } from '../../../core/models';
 @Component({
   selector: 'app-timeline-selector-dialog',
   standalone: true,
-  imports: [MatDialogModule, MatButtonModule, MatListModule, MatProgressSpinnerModule],
+  imports: [MatDialogModule, MatButtonModule, MatCheckboxModule, MatListModule, MatProgressSpinnerModule],
   template: `
     <h2 mat-dialog-title>Select Timeline for {{ targetName }}</h2>
     <mat-dialog-content>
@@ -33,6 +34,16 @@ import { SavedTimeline } from '../../../core/models';
             </mat-list-option>
           }
         </mat-selection-list>
+        <mat-checkbox [checked]="replace()" (change)="replace.set($event.checked)">
+          Replace the current timeline
+        </mat-checkbox>
+        <p class="replace-hint">
+          @if (replace()) {
+            Each client stops everything it is running and saves this as its timeline.
+          } @else {
+            Runs alongside each client's current timeline until the client restarts.
+          }
+        </p>
       }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
@@ -83,6 +94,12 @@ import { SavedTimeline } from '../../../core/models';
       color: var(--gh-muted);
     }
 
+    .replace-hint {
+      margin: 0 0 0 40px;
+      font-size: 12px;
+      color: var(--gh-muted);
+    }
+
     mat-dialog-actions {
       padding: 16px 24px 24px;
     }
@@ -93,6 +110,7 @@ export class TimelineSelectorDialogComponent implements OnInit {
   protected readonly timelines = signal<SavedTimeline[]>([]);
   protected readonly loading = signal(true);
   protected readonly selectedTimeline = signal<SavedTimeline | null>(null);
+  protected readonly replace = signal(false);
   protected readonly targetName: string;
 
   private readonly savedTimelineService = inject(SavedTimelineService);
@@ -126,7 +144,7 @@ export class TimelineSelectorDialogComponent implements OnInit {
   protected runTimeline(): void {
     const timeline = this.selectedTimeline();
     if (timeline) {
-      this.dialogRef.close(timeline);
+      this.dialogRef.close({ timeline, replace: this.replace() });
     }
   }
 }
