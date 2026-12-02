@@ -114,7 +114,7 @@
     "eslint-plugin-import": "^2.22.1",
     "eslint-plugin-unicorn": "^23.0.0",
     "find-unused-sass-variables": "^3.0.0",
-    "glob": "^13.0.0",
+    "glob": "^14.0.6",
     "hammer-simulator": "0.0.1",
     "hugo-bin": "^0.149.2",
     "jquery": "^3.5.1",
