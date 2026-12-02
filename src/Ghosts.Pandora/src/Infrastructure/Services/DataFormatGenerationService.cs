@@ -258,22 +258,19 @@ public class DataFormatGenerationService : IDataFormatGenerationService
     {
         _logger.LogInformation("Generating JavaScript");
 
-        var functionName = Faker.Lorem.GetFirstWord().ToLower();
-        var variableName = Faker.Lorem.GetFirstWord().ToLower();
-
         var script = new StringBuilder();
         script.AppendLine("(function() {");
         script.AppendLine($"    'use strict';");
         script.AppendLine();
-        script.AppendLine($"    var {variableName} = '{Faker.Lorem.Sentence()}';");
+        script.AppendLine($"    var message = {JsonSerializer.Serialize(Faker.Lorem.Sentence())};");
         script.AppendLine();
-        script.AppendLine($"    function {functionName}() {{");
-        script.AppendLine($"        console.log({variableName});");
+        script.AppendLine("    function initialize() {");
+        script.AppendLine("        console.log(message);");
         script.AppendLine($"        return true;");
         script.AppendLine("    }");
         script.AppendLine();
         script.AppendLine($"    // Initialize");
-        script.AppendLine($"    {functionName}();");
+        script.AppendLine("    initialize();");
         script.AppendLine("})();");
 
         return script.ToString();
@@ -283,8 +280,8 @@ public class DataFormatGenerationService : IDataFormatGenerationService
     {
         _logger.LogInformation("Generating CSS");
 
-        var className = Faker.Lorem.GetFirstWord().ToLower();
-        var idName = Faker.Lorem.GetFirstWord().ToLower();
+        var className = Faker.Lorem.Words(1).First();
+        var idName = Faker.Lorem.Words(1).First();
 
         var css = new StringBuilder();
         css.AppendLine("/* Generated Stylesheet */");
