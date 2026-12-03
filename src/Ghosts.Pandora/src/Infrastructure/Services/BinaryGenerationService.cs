@@ -217,7 +217,7 @@ public class BinaryGenerationService : IBinaryGenerationService
         writer.Write(Encoding.ASCII.GetBytes(systemId));
 
         // Volume identifier (32 bytes, padded with spaces)
-        var volumeId = Faker.Lorem.GetFirstWord().ToUpper().PadRight(32);
+        var volumeId = Faker.Lorem.Words(1).First().ToUpperInvariant().PadRight(32);
         writer.Write(Encoding.ASCII.GetBytes(volumeId));
 
         // Unused (8 bytes)
