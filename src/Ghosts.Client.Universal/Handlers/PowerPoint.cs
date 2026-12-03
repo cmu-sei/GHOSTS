@@ -47,13 +47,14 @@ public class PowerPoint(Timeline entireTimeline, TimelineHandler timelineHandler
             {
                 dynamic officeApplication = null;
                 dynamic document = null;
+                int? officeProcessId = null;
+                var failed = false;
                 try
                 {
                     _log.Trace($"PowerPoint event - {timelineEvent}");
                     WorkingHours.Is(handler);
 
-                    var applicationType = Type.GetTypeFromProgID("PowerPoint.Application");
-                    officeApplication = Activator.CreateInstance(applicationType);
+                    officeApplication = OfficeHelpers.Start("PowerPoint.Application", "POWERPNT", out officeProcessId);
                     officeApplication.Visible = true;
 
                     if (timelineEvent.DelayBeforeActual > 0)
@@ -261,11 +262,12 @@ public class PowerPoint(Timeline entireTimeline, TimelineHandler timelineHandler
                         throw;
                     }
                     _log.Debug(e);
+                    failed = true;
                 }
                 finally
                 {
-                    OfficeHelpers.Shutdown(document, officeApplication);
-                    if (timelineEvent.DelayAfterActual > 0 && jitterFactor > 0)
+                    OfficeHelpers.Shutdown(document, officeApplication, officeProcessId);
+                    if (!failed && timelineEvent.DelayAfterActual > 0 && jitterFactor > 0)
                     {
                         //sleep and leave the app open
                         _log.Trace($"Sleep after for {timelineEvent.DelayAfterActual} with jitter");
@@ -275,7 +277,7 @@ public class PowerPoint(Timeline entireTimeline, TimelineHandler timelineHandler
                     }
                     else
                     {
-                        if (Token.WaitHandle.WaitOne(5000)) Token.ThrowIfCancellationRequested();
+                        if (Token.WaitHandle.WaitOne(failed ? FailureDelay : TimeSpan.FromSeconds(5))) Token.ThrowIfCancellationRequested();
                     }
                 }
             }

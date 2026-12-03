@@ -47,13 +47,14 @@ public class Excel(Timeline entireTimeline, TimelineHandler timelineHandler, Can
             {
                 dynamic officeApplication = null;
                 dynamic document = null;
+                int? officeProcessId = null;
+                var failed = false;
                 try
                 {
                     _log.Trace($"Excel event - {timelineEvent}");
                     WorkingHours.Is(handler);
 
-                    var applicationType = Type.GetTypeFromProgID("Excel.Application");
-                    officeApplication = Activator.CreateInstance(applicationType);
+                    officeApplication = OfficeHelpers.Start("Excel.Application", "EXCEL", out officeProcessId);
                     officeApplication.Visible = true;
 
                     if (timelineEvent.DelayBeforeActual > 0)
@@ -268,11 +269,12 @@ public class Excel(Timeline entireTimeline, TimelineHandler timelineHandler, Can
                         throw;
                     }
                     _log.Error($"Excel handler exception: {e}");
+                    failed = true;
                 }
                 finally
                 {
-                    OfficeHelpers.Shutdown(document, officeApplication);
-                    if (timelineEvent.DelayAfterActual > 0 && jitterFactor > 0)
+                    OfficeHelpers.Shutdown(document, officeApplication, officeProcessId);
+                    if (!failed && timelineEvent.DelayAfterActual > 0 && jitterFactor > 0)
                     {
                         //sleep and leave the app open
                         _log.Trace($"Sleep after for {timelineEvent.DelayAfterActual} with jitter");
@@ -281,7 +283,7 @@ public class Excel(Timeline entireTimeline, TimelineHandler timelineHandler, Can
                     }
                     else
                     {
-                        if (Token.WaitHandle.WaitOne(5000)) Token.ThrowIfCancellationRequested();
+                        if (Token.WaitHandle.WaitOne(failed ? FailureDelay : TimeSpan.FromSeconds(5))) Token.ThrowIfCancellationRequested();
                     }
                 }
             }

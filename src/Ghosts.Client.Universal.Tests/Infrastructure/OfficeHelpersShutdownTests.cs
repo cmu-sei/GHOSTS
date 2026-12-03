@@ -1,5 +1,7 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
+using System;
+using System.Diagnostics;
 using Ghosts.Client.Universal.Infrastructure;
 using Xunit;
 
@@ -29,5 +31,16 @@ public class OfficeHelpersShutdownTests
         // A run that failed before Office started, and an object Quit cannot be called on: no exception may escape the finally.
         OfficeHelpers.Shutdown(null, null);
         OfficeHelpers.Shutdown(new object(), new object());
+    }
+
+    [Fact]
+    public void Shutdown_KillsAProcessThatDidNotQuit()
+    {
+        // stands in for an Office process stuck on a dialog: it ignores Quit and keeps running
+        using var process = Process.Start(OperatingSystem.IsWindows() ? new ProcessStartInfo("ping", "-n 60 127.0.0.1") : new ProcessStartInfo("sleep", "60"));
+
+        OfficeHelpers.Shutdown(null, null, process!.Id);
+
+        Assert.True(process.WaitForExit(5000));
     }
 }
