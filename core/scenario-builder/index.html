@@ -1514,6 +1514,8 @@
       
         
       
+        
+      
     
     
     
@@ -1593,6 +1595,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../authentication/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sign-in, Roles and API Keys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -1613,10 +1643,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_2" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_3" >
         
           
-          <label class="md-nav__link" for="__nav_5_2" id="__nav_5_2_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_5_3" id="__nav_5_3_label" tabindex="0">
             
   
   
@@ -1634,8 +1664,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_2_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_5_2">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_3">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -2336,11 +2366,14 @@ The <code>ScenarioAuthoring</code> section of <code>appsettings.json</code>:</p>
 </table>
 <p>Extraction reads chunks <code>ScenarioBuilder:ExtractionConcurrency</code> at a time (default 6), one model call per
 4,000-character chunk.</p>
-<p><strong>Who is who.</strong> GHOSTS has no sign-in. The API reads the user from the header an authenticating proxy sets,
-<code>Identity:UserHeader</code> (<code>X-Forwarded-User</code> by default); without a proxy everyone is <code>anonymous</code>. A new scenario is
-its author's draft, shown to its author alone, and cannot run until its author publishes it, which needs its
-document to validate with 0 errors. Everything under a scenario, including its sources, chunks, entities, graph
-and authoring sessions, follows the same rule.</p>
+<p><strong>Who is who.</strong> The author is the signed-in user (see <a href="../authentication/">Sign-in, Roles and API Keys</a>). With
+sign-in off (<code>Authorization:Mode</code> <code>None</code>, the default), it's the user an auth proxy names in <code>Identity:UserHeader</code>
+(<code>X-Forwarded-User</code> by default), or <code>Authorization:DefaultUser</code> (<code>admin</code>) without one. A new scenario is
+a draft whose author is its Owner. A draft is shown only to its members (and Range Operators and Administrators),
+and cannot run until an Owner publishes it, which needs its document to validate with 0 errors. Everything under a
+scenario, including its sources, chunks, entities, graph and authoring sessions, follows the scenario's
+memberships; see <a href="../authentication/#scenario-members">Scenario members</a>. In None mode everyone is an
+Administrator, so every draft is shown to everyone.</p>
 <p><strong>ATT&amp;CK data.</strong> The agent's technique and group lookups read an index embedded in the API. The Builder's
 ATT&amp;CK enrichment needs MITRE's STIX bundle in <code>config/AttackData/</code>; see the README there for where to get it.</p>
 <h2 id="what-a-session-costs">What a session costs<a class="headerlink" href="#what-a-session-costs" title="Permanent link">&para;</a></h2>

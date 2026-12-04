@@ -16,7 +16,7 @@
         <link rel="prev" href="../handlers/wmi/">
       
       
-        <link rel="next" href="timelines/">
+        <link rel="next" href="../authentication/">
       
       
         
@@ -1516,6 +1516,8 @@
       
         
       
+        
+      
     
     
     
@@ -1715,6 +1717,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#sign-in" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sign-in
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#running-under-a-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running under a path
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#appsettingsjson-advanced" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1895,6 +1919,34 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../authentication/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sign-in, Roles and API Keys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     
     
       
@@ -1918,10 +1970,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_2" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_3" >
         
           
-          <label class="md-nav__link" for="__nav_5_2" id="__nav_5_2_label" tabindex="">
+          <label class="md-nav__link" for="__nav_5_3" id="__nav_5_3_label" tabindex="">
             
   
   
@@ -1939,8 +1991,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_2_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_5_2">
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_3">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -2487,9 +2539,9 @@
 </tr>
 <tr>
 <td><code>ghosts-postgres</code></td>
-<td><code>postgres:16.8</code></td>
+<td><code>postgres:17</code></td>
 <td>5432</td>
-<td>PostgreSQL 16 database</td>
+<td>PostgreSQL 17 database</td>
 </tr>
 <tr>
 <td><code>ghosts-n8n</code></td>
@@ -2600,6 +2652,98 @@ docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> 
 </tr>
 </tbody>
 </table>
+<h3 id="sign-in">Sign-in<a class="headerlink" href="#sign-in" title="Permanent link">&para;</a></h3>
+<p>GHOSTS starts with sign-in off (<code>Authorization:Mode</code> <code>None</code>): everyone who reaches it is an administrator. To have
+people sign in, with GHOSTS's own users or with Keycloak, and to give Pandora, n8n and the MCP tool API keys, see
+<a href="../authentication/">Sign-in, Roles and API Keys</a>.</p>
+<h3 id="running-under-a-path">Running under a path<a class="headerlink" href="#running-under-a-path" title="Permanent link">&para;</a></h3>
+<p>Normally GHOSTS lives at the root of its own address: <code>https://ghosts.example.org/</code>. If several apps share one host,
+each gets a path instead, like <code>https://range.example.org/ghosts/</code>. The ingress (the reverse proxy in front) sends
+everything starting with <code>/ghosts</code> to GHOSTS.</p>
+<p>You set the path in two places, and they must match:</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Setting</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API</td>
+<td><code>PathBase</code> (environment: <code>PathBase=/ghosts</code>)</td>
+<td><code>/ghosts</code></td>
+</tr>
+<tr>
+<td>UI image</td>
+<td><code>APP_BASEHREF</code></td>
+<td><code>/ghosts</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>ghosts</code>, <code>/ghosts</code> and <code>/ghosts/</code> all mean the same. Leave both empty to run at <code>/</code>, as before. The same images
+work either way; nothing is rebuilt.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># API container</span>
+<span class="nv">PathBase</span><span class="o">=</span>/ghosts
+<span class="c1"># UI container</span>
+<span class="nv">APP_BASEHREF</span><span class="o">=</span>/ghosts
+</code></pre></div>
+<p><strong>The ingress keeps the prefix.</strong> It forwards <code>/ghosts/api/...</code> to the API as <code>/ghosts/api/...</code> (not <code>/api/...</code>), and
+<code>/ghosts/...</code> to the UI as <code>/ghosts/...</code>. Don't configure it to strip the path. The UI's <code>apiUrl</code> stays <code>api</code>
+(relative), so it follows the path by itself.</p>
+<p>What moves under the path:</p>
+<ul>
+<li>the UI's pages, files and direct links: <code>https://range.example.org/ghosts/scenarios/3</code>;</li>
+<li>the API: <code>/ghosts/api/...</code>, <code>/ghosts/server</code>, <code>/ghosts/swagger</code>;</li>
+<li>the hubs: <code>/ghosts/api/hubs/...</code>, and the NPC clients' <code>/ghosts/clientHub</code> and <code>/ghosts/api/clientHub</code>;</li>
+<li>the sign-in cookie and the Keycloak callbacks (see <a href="../authentication/#keycloak-checklist">Sign-in, Roles and API Keys</a>).</li>
+</ul>
+<p>The API still answers outside the path too (<code>/api/...</code>, <code>/clientHub</code>), so health checks and machines that already
+know the old address keep working while you move them.</p>
+<p><strong>Point the callers at the path:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Caller</th>
+<th>Setting</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NPC clients (Universal, Windows, Lite)</td>
+<td><code>ApiRootUrl</code> in <code>application.json</code></td>
+<td><code>http://range.example.org/ghosts/api</code></td>
+</tr>
+<tr>
+<td>Pandora</td>
+<td><code>ApplicationConfiguration:Ghosts:ApiUrl</code></td>
+<td><code>http://range.example.org/ghosts/api</code></td>
+</tr>
+<tr>
+<td>n8n workflows</td>
+<td>the GHOSTS address in their HTTP nodes</td>
+<td><code>http://range.example.org/ghosts/api/...</code></td>
+</tr>
+<tr>
+<td>MCP tool</td>
+<td><code>GHOSTS_API_BASE_URL</code></td>
+<td><code>http://range.example.org/ghosts</code></td>
+</tr>
+<tr>
+<td>GraySpace terrain</td>
+<td><code>TerrainProvider:GhostsApiUrl</code> and <code>ClientUrl</code></td>
+<td>include <code>/ghosts</code></td>
+</tr>
+</tbody>
+</table>
+<p>The clients find their live connection from <code>ApiRootUrl</code>: Universal and Windows use <code>&lt;ApiRootUrl&gt;/clientHub</code>
+(<code>/ghosts/api/clientHub</code>), and Lite uses the address without <code>/api</code> (<code>/ghosts/clientHub</code>). GraySpace's addresses
+are configuration, not worked out by GHOSTS, so set them with the path.</p>
+<p><strong>In development</strong>, <code>GHOSTS_BASE_PATH=/ghosts npm start</code> serves the UI at <code>http://localhost:4200/ghosts/</code> and forwards
+<code>/ghosts/api</code>, <code>/ghosts/server</code> and <code>/ghosts/swagger</code> to the API (<code>GHOSTS_API_PROXY_TARGET</code>, default
+<code>http://localhost:5000</code>), which you run with <code>PathBase=/ghosts</code>.</p>
 <h3 id="appsettingsjson-advanced">appsettings.json (Advanced)<a class="headerlink" href="#appsettingsjson-advanced" title="Permanent link">&para;</a></h3>
 <p>Override values for production via environment variables or a mounted <code>appsettings.Production.json</code>.</p>
 <p>On an empty database the API loads demo data at startup: the scenarios, objectives, machines and history in <code>config/SeedData/seed.json</code>, <code>ApplicationSettings:SeedNpcCount</code> random NPCs, and a demo execution for the Execution Map. To start empty instead, set <code>ApplicationSettings:SeedDemoData</code> to <code>false</code> (<code>ApplicationSettings__SeedDemoData=false</code> in the environment).</p>
