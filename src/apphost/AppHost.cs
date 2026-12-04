@@ -15,7 +15,9 @@ var postgresUsername = builder.AddParameter("PostgresUsername", "ghosts", false)
 var postgresPassword = builder.AddParameter("PostgresPassword", basePassword, false);
 
 var postgres = builder.AddPostgres("postgres", userName: postgresUsername, password: postgresPassword)
-    .WithDataVolume("ghosts-postgres18-data")
+    .WithImageTag("17")
+    // Postgres 17 keeps its data in /var/lib/postgresql/data (18 moved it), so mount there explicitly
+    .WithVolume("ghosts-postgres17-data", "/var/lib/postgresql/data")
     .WithLifetime(ContainerLifetime.Persistent)
     .WithContainerName("ghosts-postgres")
     .WithPgAdmin(pgAdmin =>

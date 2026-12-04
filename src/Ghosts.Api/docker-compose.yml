@@ -1,7 +1,7 @@
 
 services:
   ghosts-postgres:
-    image: postgres:16.8
+    image: postgres:17
     container_name: ghosts-postgres
     environment:
       POSTGRES_DB: ghosts

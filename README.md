@@ -113,7 +113,7 @@ For full setup instructions see the [Quick Start Guide](https://cmu-sei.github.i
 | Component | Description |
 |-----------|-------------|
 | **apphost** | .NET Aspire application host for local development orchestration. |
-| **PostgreSQL 16** | Primary data store for all machines, timelines, NPCs, activities, and survey data. |
+| **PostgreSQL 17** | Primary data store for all machines, timelines, NPCs, activities, and survey data. |
 
 ---
 
