@@ -864,3 +864,8 @@ $pending: var(--gh-faint);
     mat-icon { color: $stated; }
   }
 }
+
+.composer-read-only {
+  margin: 0;
+  color: var(--gh-muted);
+}

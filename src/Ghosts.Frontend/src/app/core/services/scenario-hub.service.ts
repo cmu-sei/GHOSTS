@@ -33,9 +33,8 @@ export class ScenarioHubService {
 
     this.disconnect();
 
-    const baseUrl = this.configService.apiUrl.replace('/api', '');
     this.connection = new signalR.HubConnectionBuilder()
-      .withUrl(`${baseUrl}/api/hubs/scenarioBuilder?scenarioId=${scenarioId}`)
+      .withUrl(`${this.configService.apiUrl}/hubs/scenarioBuilder?scenarioId=${scenarioId}`)
       .withAutomaticReconnect()
       .build();
 

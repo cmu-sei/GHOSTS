@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { StepperSelectionEvent } from '@angular/cdk/stepper';
@@ -10,6 +10,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ChangeDetectionStrategy } from '@angular/core';
 import { BuilderSourcesComponent } from '../builder-sources/builder-sources.component';
 import { BuilderConversationComponent } from '../builder-conversation/builder-conversation.component';
+import { ScenarioService } from '../../../core/services/scenario.service';
 
 @Component({
   selector: 'app-scenario-builder-shell',
@@ -34,6 +35,14 @@ export class ScenarioBuilderShellComponent implements OnInit {
 
   protected readonly scenarioId = signal<number | null>(null);
   protected readonly loading = signal(true);
+  private readonly scenarios = inject(ScenarioService);
+
+  /** The caller's rights on the scenario; null until read. Without edit the builder is read-only (the API decides; this only hides). */
+  protected readonly rights = signal<string[] | null>(null);
+  /** Read-only until the rights arrive, so a viewer never sees edit controls flash up. */
+  protected readonly readOnly = computed(() => !this.rights()?.includes('edit'));
+  /** The read-only note waits for the rights, so an editor doesn't see it while they load. */
+  protected readonly rightsLoaded = computed(() => this.rights() !== null);
 
   /** The steps in stepper order; the URL's last segment names the current one. */
   private readonly steps = ['sources', 'conversation'];
@@ -45,6 +54,7 @@ export class ScenarioBuilderShellComponent implements OnInit {
     if (id) {
       this.scenarioId.set(+id);
       this.loading.set(false);
+      this.scenarios.getScenario(+id).subscribe({ next: (s) => this.rights.set(s.rights ?? null), error: () => undefined });
     } else {
       this.router.navigate(['/scenarios']);
     }

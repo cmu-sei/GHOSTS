@@ -34,7 +34,7 @@
       </mat-select>
     </mat-form-field>
     }
-    @if (session()) {
+    @if (session() && !readOnly) {
     <button mat-button (click)="startNewSession()">
       <mat-icon>add</mat-icon>
       New conversation
@@ -221,7 +221,7 @@
       <div class="import-row" [class.ready]="canImport()">
         <mat-icon>{{ canImport() ? 'check_circle' : 'info_outline' }}</mat-icon>
         <span class="status-text">{{ session()!.statusLine }}</span>
-        @if (canImport()) {
+        @if (!readOnly && canImport()) {
         <button mat-flat-button color="primary" (click)="import()">
           <mat-icon>publish</mat-icon>
           {{ importedBefore() ? 'Import again' : 'Import this scenario' }}
@@ -229,6 +229,9 @@
         }
       </div>
       }
+      @if (readOnly) {
+      <p class="composer-read-only">Only the scenario's Owners and Editors can talk to the authoring agent about it.</p>
+      } @else {
       <div class="composer-box">
         <textarea
           #composer
@@ -241,6 +244,7 @@
           <mat-icon>arrow_upward</mat-icon>
         </button>
       </div>
+      }
       <div class="composer-hint">
         <span>Enter to send · Shift+Enter for a new line</span>
         @if (session()?.tokens; as tokens) {

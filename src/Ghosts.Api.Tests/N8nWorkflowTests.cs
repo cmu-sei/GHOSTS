@@ -7,7 +7,7 @@ namespace Ghosts.Api.Tests;
 /// <summary>
 /// The workflows provisioned into every n8n are configuration that ships, so they are checked like code: no
 /// browser session pasted into a request, no NPC list that spans every run, no trigger that runs on its own
-/// outside an execution, and Pandora reached through one setting.
+/// outside an execution, Pandora reached through one setting, and GHOSTS called with its API key when one is set.
 /// </summary>
 public class N8nWorkflowTests
 {
@@ -60,6 +60,20 @@ public class N8nWorkflowTests
             var url = Url(node);
             if (!(url.Contains("pandora", StringComparison.OrdinalIgnoreCase) || url.Contains(":6360") || url.Contains(":8800") || url.Contains("/messages/send"))) continue;
             Assert.Contains("$env.PANDORA_URL", url);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Workflows))]
+    public void Every_ghosts_api_call_sends_the_api_key_when_one_is_set(string file)
+    {
+        foreach (var node in Nodes(file).Where(IsHttpRequest))
+        {
+            if (!Url(node).Contains("ghosts-api:5000")) continue;
+            var header = node.GetProperty("parameters").GetProperty("headerParameters").GetProperty("parameters").EnumerateArray()
+                .Single(h => h.GetProperty("name").GetString() == "Authorization");
+            Assert.Contains("$env.GHOSTS_API_KEY", header.GetProperty("value").GetString());
+            Assert.True(node.GetProperty("parameters").GetProperty("sendHeaders").GetBoolean());
         }
     }
 

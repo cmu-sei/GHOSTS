@@ -9,6 +9,7 @@ using Ghosts.Api.Infrastructure.Services;
 using Microsoft.AspNetCore.Mvc;
 using NLog;
 using Swashbuckle.AspNetCore.Annotations;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api;
 
@@ -31,6 +32,7 @@ public class NpcsGenerateController(INpcService service) : ControllerBase
     [ProducesResponseType(typeof(ActionResult<IEnumerable<string>>), (int)HttpStatusCode.OK)]
     [SwaggerResponse((int)HttpStatusCode.OK, Type = typeof(ActionResult<IEnumerable<string>>))]
     [SwaggerOperation("NpcsGenerateGetByKey")]
+    [Permission(Permission.ViewNpcs)]
     [HttpGet]
     public async Task<ActionResult<IEnumerable<string>>> GetKeys(string key)
     {
@@ -46,6 +48,7 @@ public class NpcsGenerateController(INpcService service) : ControllerBase
     [ProducesResponseType(typeof(ActionResult<IEnumerable<NpcRecord>>), (int)HttpStatusCode.OK)]
     [SwaggerResponse((int)HttpStatusCode.OK, Type = typeof(ActionResult<IEnumerable<NpcRecord>>))]
     [SwaggerOperation("NpcsGenerateCreate")]
+    [Permission(Permission.EditNpcs)]
     [HttpPost]
     public async Task<ActionResult<IEnumerable<NpcRecord>>> Create(GenerationConfiguration config, CancellationToken ct)
     {
@@ -64,6 +67,7 @@ public class NpcsGenerateController(INpcService service) : ControllerBase
     [ProducesResponseType(typeof(ActionResult<NpcRecord>), (int)HttpStatusCode.OK)]
     [SwaggerResponse((int)HttpStatusCode.OK, Type = typeof(ActionResult<NpcRecord>))]
     [SwaggerOperation("NpcsGenerateCreateOne")]
+    [Permission(Permission.EditNpcs)]
     [HttpPost("one")]
     public async Task<ActionResult<NpcRecord>> CreateOne()
     {
@@ -77,6 +81,7 @@ public class NpcsGenerateController(INpcService service) : ControllerBase
     [ProducesResponseType((int)HttpStatusCode.OK)]
     [SwaggerResponse((int)HttpStatusCode.OK)]
     [SwaggerOperation("NpcsGenerateSyncWithMachineUsernames")]
+    [Permission(Permission.EditNpcs)]
     [HttpPost("syncWithMachineUsernames")]
     public async Task SyncWithMachineUsernames()
     {

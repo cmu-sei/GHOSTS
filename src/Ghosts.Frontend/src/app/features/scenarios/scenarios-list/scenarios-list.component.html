@@ -1,10 +1,12 @@
 <div class="page-header">
   <h1>Scenarios</h1>
+  @if (canCreate()) {
   <button mat-raised-button color="primary" [matMenuTriggerFor]="newScenarioMenu">
     <i class="fas fa-plus"></i>
     New Scenario
     <i class="fas fa-caret-down" style="margin-left:6px;margin-right:0"></i>
   </button>
+  }
   <mat-menu #newScenarioMenu="matMenu">
     <button mat-menu-item (click)="createNewScenario()">
       <i class="fas fa-project-diagram"></i>
@@ -52,11 +54,13 @@
   <i class="fas fa-folder-open"></i>
   <h2>No scenarios yet</h2>
   <p>Create your first cyber exercise scenario to get started</p>
+  @if (canCreate()) {
   <button mat-raised-button color="primary" [matMenuTriggerFor]="newScenarioMenu">
     <i class="fas fa-plus"></i>
     New Scenario
     <i class="fas fa-caret-down" style="margin-left:6px;margin-right:0"></i>
   </button>
+  }
 </div>
 }
 
@@ -113,9 +117,10 @@
     </mat-card-content>
     <mat-card-actions>
       <button mat-button color="primary" (click)="editScenario(scenario.id); $event.stopPropagation()">
-        <i class="fas fa-edit"></i>
-        Edit
+        <i class="fas {{ has(scenario, 'edit') ? 'fa-edit' : 'fa-eye' }}"></i>
+        {{ has(scenario, 'edit') ? 'Edit' : 'View' }}
       </button>
+      @if (has(scenario, 'edit')) {
       <button
         mat-button
         color="accent"
@@ -123,7 +128,8 @@
         <i class="fas fa-project-diagram"></i>
         Builder
       </button>
-      @if (!scenario.publishedAt) {
+      }
+      @if (!scenario.publishedAt && has(scenario, 'manage')) {
       <button
         mat-button
         color="accent"
@@ -132,6 +138,7 @@
         Publish
       </button>
       }
+      @if (has(scenario, 'run')) {
       <button
         mat-button
         color="accent"
@@ -141,6 +148,7 @@
         <i class="fas fa-play"></i>
         Execute
       </button>
+      }
       <button
         mat-button
         color="accent"
@@ -153,10 +161,12 @@
         <button mat-menu-item (click)="exportScenario(scenario, $event)">Scenario document (.json)</button>
         <button mat-menu-item (click)="exportPlan(scenario, $event)">Exercise plan (.md)</button>
       </mat-menu>
+      @if (has(scenario, 'manage')) {
       <button mat-button color="warn" (click)="deleteScenario(scenario, $event)">
         <i class="fas fa-trash"></i>
         Delete
       </button>
+      }
     </mat-card-actions>
   </mat-card>
   }

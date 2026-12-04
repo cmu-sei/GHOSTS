@@ -36,6 +36,15 @@
     {
       "parameters": {
         "url": "=http://ghosts-api:5000/api/npcs/{{ $json.npcId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $env.GHOSTS_API_KEY ? 'Bearer ' + $env.GHOSTS_API_KEY : '' }}"
+            }
+          ]
+        },
         "options": {}
       },
       "id": "b6d8b8d7-6bd7-42a1-a591-7ef627cc1a2a",

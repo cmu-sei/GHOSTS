@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Ghosts.Api.Infrastructure.Services;
 using Microsoft.AspNetCore.Mvc;
 using Swashbuckle.AspNetCore.Annotations;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api
 {
@@ -22,6 +23,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>List of HistoryTrackable records</returns>
         [SwaggerOperation("TrackablesGetAll")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet]
         public async Task<IActionResult> GetTrackables(CancellationToken ct)
         {
@@ -37,6 +39,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>List of HistoryTrackable records for the specified ID</returns>
         [SwaggerOperation("TrackablesGetHistoryById")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("{id}")]
         public async Task<IActionResult> GetTrackableHistory([FromRoute] Guid id, CancellationToken ct)
         {

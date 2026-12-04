@@ -121,6 +121,7 @@ nav:
           - Wmi: core/handlers/wmi.md
   - API:
       - core/api.md
+      - Sign-in, Roles and API Keys: core/authentication.md
       - Capabilities:
           - Managing Timelines: core/api/timelines.md
           - Terrain (GraySpace): core/api/terrain.md

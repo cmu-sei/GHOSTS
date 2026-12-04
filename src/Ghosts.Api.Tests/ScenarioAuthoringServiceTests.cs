@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Amazon.BedrockRuntime;
 using Amazon.BedrockRuntime.Model;
 using Ghosts.Animator.Models;
+using Ghosts.Api.Infrastructure.Auth;
 using Ghosts.Api.Infrastructure.Data;
 using Ghosts.Api.Infrastructure.Models;
 using Ghosts.Api.Infrastructure.Services;
@@ -39,6 +40,7 @@ public class ScenarioAuthoringServiceTests
         await using var context = db();
         var service = Service(context, model);
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var result = await service.RunTurnAsync(session.Id, "Look up spearphishing link.", default);
 
@@ -85,6 +87,7 @@ public class ScenarioAuthoringServiceTests
         await using var context = db();
         var service = Service(context, new ScriptedModel(_ => Reply(Reasoning("", "sig"), Text("The answer."))));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var result = await service.RunTurnAsync(session.Id, "Question.", default);
 
@@ -101,6 +104,7 @@ public class ScenarioAuthoringServiceTests
         await using var context = db();
         var service = Service(context, new ScriptedModel(_ => Reply(Reasoning("", "sig"))));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var result = await service.RunTurnAsync(session.Id, "Hello.", default);
 
@@ -127,6 +131,7 @@ public class ScenarioAuthoringServiceTests
         await using var context = db();
         var service = Service(context, new ScriptedModel(_ => Filtered(), _ => Reply(Text("Here."))));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var result = await service.RunTurnAsync(session.Id, "Hello.", default);
 
@@ -152,6 +157,7 @@ public class ScenarioAuthoringServiceTests
         await using var context = db();
         var service = Service(context, new ScriptedModel(_ => Filtered(), _ => Filtered()));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var result = await service.RunTurnAsync(session.Id, "Hello.", default);
 
@@ -172,6 +178,7 @@ public class ScenarioAuthoringServiceTests
         await using var context = db();
         var first = Service(context, new ScriptedModel(_ => Reply(Reasoning("thinking", "sig"), Text("First."))), WithFallback);
         var session = await first.CreateSessionAsync(null, "scripted", null, default);
+        await first.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
         await first.RunTurnAsync(session.Id, "One.", default);
 
         var service = Service(context, new ScriptedModel(
@@ -209,6 +216,7 @@ public class ScenarioAuthoringServiceTests
         await using var context = db();
         var service = Service(context, new ScriptedModel(_ => Filtered(), _ => Filtered(), _ => Filtered(), _ => Filtered()), WithFallback);
         var session = await service.CreateSessionAsync(null, "scripted", null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var result = await service.RunTurnAsync(session.Id, "Hello.", default);
 
@@ -232,6 +240,7 @@ public class ScenarioAuthoringServiceTests
             _ => throw new ServiceUnavailableException("Bedrock is unable to process your request."));
         var service = Service(context, model);
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var result = await service.RunTurnAsync(session.Id, "Draft it.", default);
 
@@ -278,6 +287,7 @@ public class ScenarioAuthoringServiceTests
         var service = Service(context, model);
         service.TurnLimitOverride = TimeSpan.FromMilliseconds(200);
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var result = await service.RunTurnAsync(session.Id, "Take your time.", default);
 
@@ -300,6 +310,7 @@ public class ScenarioAuthoringServiceTests
             _ => Reply(Use("v1", "scenario_document_validate", Input(broken))),
             _ => Reply(Text("It has errors."))));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
         var turn = await service.RunTurnAsync(session.Id, "Draft.", default);
         Assert.True(turn.LatestDocument!.Errors > 0);
 
@@ -320,6 +331,7 @@ public class ScenarioAuthoringServiceTests
             _ => Reply(Use("v1", "scenario_document_validate", Input(document))),
             _ => Reply(Reasoning("", "sig"))));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
         var turn = await service.RunTurnAsync(session.Id, "Draft.", default);
         Assert.Equal("empty reply", turn.Failure?.Cause);
         Assert.False(turn.CanImport);
@@ -344,6 +356,7 @@ public class ScenarioAuthoringServiceTests
             _ => Reply(Use("v2", "scenario_document_validate", Input(second))),
             _ => Reply(Text("Two versions."))));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
         var turn = await service.RunTurnAsync(session.Id, "Draft.", default);
         Assert.Equal(ScenarioAuthoringTools.Hash(second), turn.LatestDocument!.Hash);
 
@@ -364,6 +377,7 @@ public class ScenarioAuthoringServiceTests
             _ => Reply(Use("v1", "scenario_document_validate", Input(document))),
             _ => Reply(Text("Here is the plan."))));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
         var turn = await service.RunTurnAsync(session.Id, "Draft.", default);
         Assert.True(turn.CanImport);
         var hash = turn.LatestDocument!.Hash;
@@ -512,6 +526,7 @@ public class ScenarioAuthoringServiceTests
             _ => Reply(Use("v1", "scenario_document_validate", Input(document))),
             _ => throw new ThrottlingException("Too many requests.")));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
         var turn = await service.RunTurnAsync(session.Id, "Draft it.", default);
         Assert.Equal("model error", turn.Failure?.Cause);
         Assert.False(turn.CanImport);
@@ -541,6 +556,7 @@ public class ScenarioAuthoringServiceTests
                 (_, _) => Task.FromResult(Reply(Text($"Plan for {name}."))));
             var service = Service(context, model);
             var session = await service.CreateSessionAsync(null, null, null, default);
+            await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
             return (session.Id, await service.RunTurnAsync(session.Id, $"Intent {name}.", default));
         }
 
@@ -575,6 +591,7 @@ public class ScenarioAuthoringServiceTests
             _ => throw new ServiceUnavailableException("Bedrock is unable to process your request."),
             _ => Reply(Text("Second try."))));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var first = await service.RunTurnAsync(session.Id, "Hello.", default);
 
@@ -604,6 +621,7 @@ public class ScenarioAuthoringServiceTests
             _ => Reply(Use("v1", "scenario_document_validate", Input(ValidDocument()))),
             _ => Reply(Text("Here is the plan."))));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var turn = await service.RunTurnAsync(session.Id, "Draft.", default);
 
@@ -636,6 +654,7 @@ public class ScenarioAuthoringServiceTests
                 return Reply(Text("Renamed."));
             }));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var turn = await service.RunTurnAsync(session.Id, "Draft it, then rename it.", default);
 
@@ -662,6 +681,7 @@ public class ScenarioAuthoringServiceTests
             _ => Reply(Use("p1", "scenario_document_validate_patch", Patch(ScenarioAuthoringTools.Hash(document), "replace", "/nothing/here", "x"))),
             _ => Reply(Text("The patch failed."))));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var turn = await service.RunTurnAsync(session.Id, "Draft and revise.", default);
 
@@ -695,6 +715,7 @@ public class ScenarioAuthoringServiceTests
                 return Reply(Text("Read them."));
             }));
         var session = await service.CreateSessionAsync(1, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var turn = await service.RunTurnAsync(session.Id, "Use my sources.", default);
 
@@ -728,6 +749,7 @@ public class ScenarioAuthoringServiceTests
                 return Reply(Text("Listed them."));
             }));
         var session = await service.CreateSessionAsync(1, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         await service.RunTurnAsync(session.Id, "List my sources.", default);
 
@@ -756,6 +778,7 @@ public class ScenarioAuthoringServiceTests
                 return Reply(Text("Validated."));
             }));
         var session = await service.CreateSessionAsync(1, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var turn = await service.RunTurnAsync(session.Id, "Draft.", default);
 
@@ -788,6 +811,7 @@ public class ScenarioAuthoringServiceTests
                 return Reply(Text("Validated."));
             }));
         var session = await service.CreateSessionAsync(1, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         await service.RunTurnAsync(session.Id, "Draft.", default);
 
@@ -826,6 +850,7 @@ public class ScenarioAuthoringServiceTests
                 return Reply(Text("Read the graph."));
             }));
         var session = await service.CreateSessionAsync(1, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         var turn = await service.RunTurnAsync(session.Id, "Use my network.", default);
 
@@ -945,6 +970,7 @@ public class ScenarioAuthoringServiceTests
             _ => Reply(Use("v1", "scenario_document_validate", Input(document))),
             _ => Reply(Text("Here is the plan."))));
         var session = await service.CreateSessionAsync(7, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
         var turn = await service.RunTurnAsync(session.Id, "Draft.", default);
         Assert.True(turn.CanImport);
         return (service, session.Id, turn.LatestDocument!.Hash);
@@ -971,6 +997,8 @@ public class ScenarioAuthoringServiceTests
         }));
 
         var session = await service.CreateSessionAsync(null, "other", null, default);
+
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
         await service.RunTurnAsync(session.Id, "Hi.", default);
 
         Assert.Equal("other", session.Model);
@@ -992,11 +1020,15 @@ public class ScenarioAuthoringServiceTests
         var service = Service(context, new ScriptedModel(_ => Reply(Text("unused"))), options);
 
         var picked = await service.CreateSessionAsync(3, null, null, default);
+
+        await service.ActAsAsync(picked.Id, "admin", [Roles.Administrator], default);
         Assert.Equal(("other", "low"), (picked.Model, picked.Effort));
         // A caller that names the model is not handed the scenario's effort, which belongs to the scenario's model.
         var named = await service.CreateSessionAsync(3, "scripted", null, default);
+        await service.ActAsAsync(named.Id, "admin", [Roles.Administrator], default);
         Assert.Equal(("scripted", null), (named.Model, named.Effort));
         var plain = await service.CreateSessionAsync(4, null, null, default);
+        await service.ActAsAsync(plain.Id, "admin", [Roles.Administrator], default);
         Assert.Equal(("scripted", null), (plain.Model, plain.Effort));
     }
 
@@ -1016,6 +1048,7 @@ public class ScenarioAuthoringServiceTests
         // Each scripted reply reports 100 in, 10 out, 5 cache read, 0 cache write.
         var service = Service(context, new ScriptedModel(_ => Reply(Text("One.")), _ => Reply(Text("Two."))), options);
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
         await service.RunTurnAsync(session.Id, "Hi.", default);
         await service.RunTurnAsync(session.Id, "Again.", default);
 
@@ -1032,6 +1065,7 @@ public class ScenarioAuthoringServiceTests
         var plain = Service(context, new ScriptedModel(_ => Reply(Text("One."))),
             new ScenarioAuthoringOptions { Model = "scripted", ValidatorTimeoutSeconds = 30 });
         var unpriced = await plain.CreateSessionAsync(null, null, null, default);
+        await plain.ActAsAsync(unpriced.Id, "admin", [Roles.Administrator], default);
         await plain.RunTurnAsync(unpriced.Id, "Hi.", default);
         var record = JsonNode.Parse(JsonSerializer.Serialize(await plain.GetSessionAsync(unpriced.Id, false, default)))!;
         Assert.Null(record["tokens"]!["estimatedCostUsd"]);
@@ -1075,12 +1109,15 @@ public class ScenarioAuthoringServiceTests
             r => { sent.Add(r); return Reply(Text("Two.")); }), options);
 
         var high = await service.CreateSessionAsync(null, null, "high", default);
+
+        await service.ActAsAsync(high.Id, "admin", [Roles.Administrator], default);
         Assert.Equal("high", high.Effort);
         await service.RunTurnAsync(high.Id, "Hi.", default);
         Assert.Equal("high", sent[0].AdditionalModelRequestFields.AsDictionary()["output_config"].AsDictionary()["effort"].AsString());
 
         // No effort: the model's default, and nothing extra on the request.
         var plain = await service.CreateSessionAsync(null, "plain", null, default);
+        await service.ActAsAsync(plain.Id, "admin", [Roles.Administrator], default);
         Assert.Null(plain.Effort);
         await service.RunTurnAsync(plain.Id, "Hi.", default);
         Assert.True(sent[1].AdditionalModelRequestFields.IsNull());
@@ -1106,6 +1143,8 @@ public class ScenarioAuthoringServiceTests
             r => { sent.Add(r); return Reply(Text("Two.")); }), options);
 
         var sol = await service.CreateSessionAsync(null, "us.openai.gpt-6.1-sol", "high", default);
+
+        await service.ActAsAsync(sol.Id, "admin", [Roles.Administrator], default);
         await service.RunTurnAsync(sol.Id, "Hi.", default);
         Assert.Equal("high", sent[0].AdditionalModelRequestFields.AsDictionary()["reasoning"].AsDictionary()["effort"].AsString());
         Assert.DoesNotContain(sent[0].System, b => b.CachePoint != null);
@@ -1114,6 +1153,7 @@ public class ScenarioAuthoringServiceTests
 
         // An Anthropic model keeps its cache points.
         var scripted = await service.CreateSessionAsync(null, "scripted", "high", default);
+        await service.ActAsAsync(scripted.Id, "admin", [Roles.Administrator], default);
         await service.RunTurnAsync(scripted.Id, "Hi.", default);
         Assert.Contains(sent[1].ToolConfig.Tools, t => t.CachePoint != null);
     }
@@ -1131,6 +1171,8 @@ public class ScenarioAuthoringServiceTests
             _ => throw new ServiceUnavailableException("Bedrock is unable to process your request.")), options);
 
         var before = await service.CreateSessionAsync(null, null, null, default);
+
+        await service.ActAsAsync(before.Id, "admin", [Roles.Administrator], default);
         Assert.Equal("primary-f4", before.Model);
         Assert.Equal("model error", (await service.RunTurnAsync(before.Id, "Draft.", default)).Failure?.Cause);
 
@@ -1152,6 +1194,7 @@ public class ScenarioAuthoringServiceTests
             r => { requests.Add(r); return Reply(Use("t1", "attack_technique_lookup", """{"query":"T1566.002"}""")); },
             r => { requests.Add(r); return Reply(Text("Found it.")); }));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         Assert.Null((await service.RunTurnAsync(session.Id, "Look it up.", default)).Failure);
 
@@ -1177,6 +1220,7 @@ public class ScenarioAuthoringServiceTests
         var options = new ScenarioAuthoringOptions { Model = "scripted", PromptCaching = false, ValidatorTimeoutSeconds = 30 };
         var service = Service(context, new ScriptedModel(r => { sent = r; return Reply(Text("Hello.")); }), options);
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         await service.RunTurnAsync(session.Id, "Hi.", default);
 
@@ -1196,6 +1240,7 @@ public class ScenarioAuthoringServiceTests
         await using var context = db();
         var service = Service(context, new ScriptedModel(_ => Reply(Text("Hello."))));
         var session = await service.CreateSessionAsync(null, null, null, default);
+        await service.ActAsAsync(session.Id, "admin", [Roles.Administrator], default);
 
         // Another instance's lease: a row this process never took.
         await using (var other = db())

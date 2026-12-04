@@ -9,6 +9,7 @@ using Ghosts.Api.Infrastructure.Models;
 using Ghosts.Api.Infrastructure.Services;
 using Microsoft.AspNetCore.Mvc;
 using NLog;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api
 {
@@ -18,6 +19,7 @@ namespace Ghosts.Api.Controllers.Api
     {
         private static readonly Logger _log = LogManager.GetCurrentClassLogger();
 
+        [Permission(Permission.ViewAttack)]
         [HttpGet("techniques")]
         public async Task<ActionResult> SearchTechniques([FromQuery] string q, [FromQuery] string tactic, CancellationToken ct)
         {
@@ -35,6 +37,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [Permission(Permission.ViewAttack)]
         [HttpGet("techniques/{id}")]
         public async Task<ActionResult> GetTechnique(string id, CancellationToken ct)
         {
@@ -52,6 +55,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [Permission(Permission.ViewAttack)]
         [HttpGet("groups")]
         public async Task<ActionResult> SearchGroups([FromQuery] string q, CancellationToken ct)
         {
@@ -69,6 +73,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [Permission(Permission.ViewAttack)]
         [HttpGet("groups/{id}")]
         public async Task<ActionResult> GetGroup(string id, CancellationToken ct)
         {
@@ -88,6 +93,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [Permission(Permission.ImportAttack)]
         [HttpPost("import")]
         public async Task<ActionResult> ImportAttackData(CancellationToken ct)
         {

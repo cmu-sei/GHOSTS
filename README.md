@@ -82,7 +82,7 @@ docker compose up -d
 
 Then [install a client](https://cmu-sei.github.io/GHOSTS/quickstart/#ghosts-clients) on each machine you want to simulate and point it at `http://YOUR-API-HOST:5000/api`.
 
-For full setup instructions see the [Quick Start Guide](https://cmu-sei.github.io/GHOSTS/quickstart/).
+For full setup instructions see the [Quick Start Guide](https://cmu-sei.github.io/GHOSTS/quickstart/). Sign-in is off by default; to turn it on (GHOSTS's own users or Keycloak) see [Sign-in, Roles and API Keys](https://cmu-sei.github.io/GHOSTS/core/authentication/).
 
 ---
 
@@ -113,7 +113,7 @@ For full setup instructions see the [Quick Start Guide](https://cmu-sei.github.i
 | Component | Description |
 |-----------|-------------|
 | **apphost** | .NET Aspire application host for local development orchestration. |
-| **PostgreSQL 16** | Primary data store for all machines, timelines, NPCs, activities, and survey data. |
+| **PostgreSQL 17** | Primary data store for all machines, timelines, NPCs, activities, and survey data. |
 
 ---
 

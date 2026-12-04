@@ -12,6 +12,7 @@ using Ghosts.Api.ViewModels;
 using Ghosts.Domain;
 using Microsoft.AspNetCore.Mvc;
 using Swashbuckle.AspNetCore.Annotations;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api
 {
@@ -48,6 +49,7 @@ namespace Ghosts.Api.Controllers.Api
         [ProducesResponseType(typeof(MachineTimeline), (int)HttpStatusCode.OK)]
         [ProducesResponseType(typeof(object), (int)HttpStatusCode.NotFound)]
         [SwaggerOperation(nameof(TimelinesGetByMachineId))]
+        [Permission(Permission.ViewTimelines)]
         [HttpGet("{machineId}")]
         public async Task<IActionResult> TimelinesGetByMachineId([FromRoute] Guid machineId, CancellationToken ct)
         {
@@ -66,6 +68,7 @@ namespace Ghosts.Api.Controllers.Api
         [ProducesResponseType(typeof(MachineTimeline), (int)HttpStatusCode.OK)]
         [ProducesResponseType(typeof(object), (int)HttpStatusCode.NotFound)]
         [SwaggerOperation(nameof(TimelinesGetByMachineIdAndTimelineId))]
+        [Permission(Permission.ViewTimelines)]
         [HttpGet("{machineId}/{timelineId}")]
         public async Task<IActionResult> TimelinesGetByMachineIdAndTimelineId([FromRoute] Guid machineId, [FromRoute] Guid timelineId, CancellationToken ct)
         {
@@ -79,6 +82,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="machineUpdate">The timeline update data.</param>
         /// <param name="ct">Cancellation token.</param>
         /// <returns>Success message if update is processed.</returns>
+        [Permission(Permission.ManageTimelines)]
         [HttpPost]
         [ProducesResponseType(typeof(object), (int)HttpStatusCode.OK)]
         [ProducesResponseType(typeof(object), (int)HttpStatusCode.BadRequest)]
@@ -96,6 +100,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="timelineId">The unique identifier of the timeline.</param>
         /// <param name="ct">Cancellation token.</param>
         /// <returns>Success message if the timeline is stopped, or an error message.</returns>
+        [Permission(Permission.ManageTimelines)]
         [HttpPost("{machineId}/{timelineId}/stop")]
         [ProducesResponseType(typeof(object), (int)HttpStatusCode.OK)]
         [ProducesResponseType(typeof(object), (int)HttpStatusCode.NotFound)]
@@ -115,6 +120,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="request">The shell (Bash, Command, or PowerShell) and the commands to run.</param>
         /// <param name="ct">Cancellation token.</param>
         /// <returns>The timeline id and whether it was pushed to the connected client or queued for its next poll.</returns>
+        [Permission(Permission.ManageTimelines)]
         [HttpPost("{machineId}/commands")]
         [ProducesResponseType(typeof(object), (int)HttpStatusCode.OK)]
         [ProducesResponseType(typeof(object), (int)HttpStatusCode.NotFound)]

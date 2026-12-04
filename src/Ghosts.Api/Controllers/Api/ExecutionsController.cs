@@ -12,6 +12,7 @@ using Ghosts.Api.Infrastructure.Data;
 using Ghosts.Api.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api;
 
@@ -23,14 +24,18 @@ public class ExecutionsController : ControllerBase
     private readonly ApplicationDbContext _dbContext;
     private readonly ILogger<ExecutionsController> _logger;
 
-    public ExecutionsController(IExecutionService executionService, ApplicationDbContext dbContext, ILogger<ExecutionsController> logger)
+    private readonly ScenarioAccess _access;
+
+    public ExecutionsController(IExecutionService executionService, ApplicationDbContext dbContext, ScenarioAccess access, ILogger<ExecutionsController> logger)
     {
+        _access = access;
         _executionService = executionService;
         _dbContext = dbContext;
         _logger = logger;
     }
 
     // GET: api/executions
+    [SignedIn]
     [HttpGet]
     public async Task<ActionResult<IEnumerable<ExecutionSummaryDto>>> GetExecutions(
         [FromQuery] int? scenarioId,
@@ -39,7 +44,15 @@ public class ExecutionsController : ControllerBase
         try
         {
             var executions = await _executionService.GetAllAsync(scenarioId, ct);
-            return Ok(executions);
+            // The executions of scenarios the caller is a member of; all of them for Range Operators and Administrators
+            var scenarios = await _access.ExecutionScenariosAsync(User, ct);
+            var ids = executions.Select(e => e.Id).ToList();
+            var scenarioOf = await _dbContext.Executions.AsNoTracking().Where(e => ids.Contains(e.Id))
+                .ToDictionaryAsync(e => e.Id, e => e.ScenarioId, ct);
+            var rights = await _access.RightsAsync(User, scenarioOf.Values, ct);
+            return Ok(executions
+                .Where(e => scenarioOf.TryGetValue(e.Id, out var s) && (scenarios == null || scenarios.Contains(s)))
+                .Select(e => e with { Rights = rights[scenarioOf[e.Id]] }));
         }
         catch (Exception ex)
         {
@@ -49,13 +62,14 @@ public class ExecutionsController : ControllerBase
     }
 
     // GET: api/executions/5
+    [ExecutionAccess(ScenarioRight.ViewExecutions)]
     [HttpGet("{id}")]
     public async Task<ActionResult<ExecutionDto>> GetExecution(int id, CancellationToken ct)
     {
         try
         {
             var execution = await _executionService.GetByIdAsync(id, ct);
-            return Ok(MapToDto(execution));
+            return Ok(await WithRights(MapToDto(execution)));
         }
         catch (InvalidOperationException)
         {
@@ -69,6 +83,7 @@ public class ExecutionsController : ControllerBase
     }
 
     // GET: api/executions/5/events
+    [ExecutionAccess(ScenarioRight.ViewExecutions)]
     [HttpGet("{id}/events")]
     public async Task<ActionResult<IEnumerable<ExecutionEventDto>>> GetExecutionEvents(
         int id,
@@ -97,6 +112,7 @@ public class ExecutionsController : ControllerBase
     }
 
     // GET: api/executions/5/metrics
+    [ExecutionAccess(ScenarioRight.ViewExecutions)]
     [HttpGet("{id}/metrics")]
     public async Task<ActionResult<IEnumerable<ExecutionMetricSnapshotDto>>> GetExecutionMetrics(
         int id,
@@ -122,13 +138,17 @@ public class ExecutionsController : ControllerBase
     }
 
     // POST: api/executions
+    [SignedIn]
     [HttpPost]
     public async Task<ActionResult<ExecutionDto>> CreateExecution(CreateExecutionDto dto, CancellationToken ct)
     {
+        // Running a scenario needs Owner or Deployer on it, or Range Operator
+        if (ScenarioAccess.Refusal(await _access.CheckScenarioAsync(User, dto.ScenarioId, ScenarioRight.Run, ct)) is { } refused)
+            return (ActionResult)refused;
         try
         {
             var execution = await _executionService.CreateAsync(dto, ct);
-            return CreatedAtAction(nameof(GetExecution), new { id = execution.Id }, MapToDto(execution));
+            return CreatedAtAction(nameof(GetExecution), new { id = execution.Id }, await WithRights(MapToDto(execution)));
         }
         catch (InvalidOperationException ex)
         {
@@ -142,6 +162,7 @@ public class ExecutionsController : ControllerBase
     }
 
     // PUT: api/executions/5
+    [ExecutionAccess(ScenarioRight.Run)]
     [HttpPut("{id}")]
     public async Task<IActionResult> UpdateExecution(int id, UpdateExecutionDto dto, CancellationToken ct)
     {
@@ -162,6 +183,7 @@ public class ExecutionsController : ControllerBase
     }
 
     // DELETE: api/executions/5
+    [ExecutionAccess(ScenarioRight.Run)]
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteExecution(int id, CancellationToken ct)
     {
@@ -187,13 +209,14 @@ public class ExecutionsController : ControllerBase
     }
 
     // POST: api/executions/5/start
+    [ExecutionAccess(ScenarioRight.Run)]
     [HttpPost("{id}/start")]
     public async Task<ActionResult<ExecutionDto>> StartExecution(int id, CancellationToken ct)
     {
         try
         {
             var execution = await _executionService.StartAsync(id, ct);
-            return Ok(MapToDto(execution));
+            return Ok(await WithRights(MapToDto(execution)));
         }
         catch (InvalidOperationException ex)
         {
@@ -211,13 +234,14 @@ public class ExecutionsController : ControllerBase
     }
 
     // POST: api/executions/5/pause
+    [ExecutionAccess(ScenarioRight.Run)]
     [HttpPost("{id}/pause")]
     public async Task<ActionResult<ExecutionDto>> PauseExecution(int id, CancellationToken ct)
     {
         try
         {
             var execution = await _executionService.PauseAsync(id, ct);
-            return Ok(MapToDto(execution));
+            return Ok(await WithRights(MapToDto(execution)));
         }
         catch (InvalidOperationException ex)
         {
@@ -235,13 +259,14 @@ public class ExecutionsController : ControllerBase
     }
 
     // POST: api/executions/5/stop
+    [ExecutionAccess(ScenarioRight.Run)]
     [HttpPost("{id}/stop")]
     public async Task<ActionResult<ExecutionDto>> StopExecution(int id, [FromQuery] bool failed = false, CancellationToken ct = default)
     {
         try
         {
             var execution = await _executionService.StopAsync(id, failed, ct);
-            return Ok(MapToDto(execution));
+            return Ok(await WithRights(MapToDto(execution)));
         }
         catch (InvalidOperationException ex)
         {
@@ -259,13 +284,14 @@ public class ExecutionsController : ControllerBase
     }
 
     // POST: api/executions/5/cancel
+    [ExecutionAccess(ScenarioRight.Run)]
     [HttpPost("{id}/cancel")]
     public async Task<ActionResult<ExecutionDto>> CancelExecution(int id, CancellationToken ct)
     {
         try
         {
             var execution = await _executionService.CancelAsync(id, ct);
-            return Ok(MapToDto(execution));
+            return Ok(await WithRights(MapToDto(execution)));
         }
         catch (InvalidOperationException ex)
         {
@@ -283,6 +309,7 @@ public class ExecutionsController : ControllerBase
     }
 
     // POST: api/executions/5/events
+    [ExecutionAccess(ScenarioRight.Run)]
     [HttpPost("{id}/events")]
     public async Task<ActionResult<ExecutionEventDto>> AddExecutionEvent(int id, CreateExecutionEventDto dto, CancellationToken ct)
     {
@@ -315,6 +342,7 @@ public class ExecutionsController : ControllerBase
     }
 
     // POST: api/executions/5/metrics
+    [ExecutionAccess(ScenarioRight.Run)]
     [HttpPost("{id}/metrics")]
     public async Task<ActionResult<ExecutionMetricSnapshotDto>> AddMetricSnapshot(int id, [FromBody] JsonElement metricsData, CancellationToken ct)
     {
@@ -345,6 +373,7 @@ public class ExecutionsController : ControllerBase
     }
 
     // PUT: api/executions/5/metrics (update current metrics in execution)
+    [ExecutionAccess(ScenarioRight.Run)]
     [HttpPut("{id}/metrics")]
     public async Task<IActionResult> UpdateExecutionMetrics(int id, [FromBody] JsonElement metricsData, CancellationToken ct)
     {
@@ -365,6 +394,7 @@ public class ExecutionsController : ControllerBase
     }
 
     // PUT: api/executions/5/error (set error details)
+    [ExecutionAccess(ScenarioRight.Run)]
     [HttpPut("{id}/error")]
     public async Task<IActionResult> SetExecutionError(int id, [FromBody] JsonElement errorData, CancellationToken ct)
     {
@@ -385,6 +415,7 @@ public class ExecutionsController : ControllerBase
     }
 
     // GET: api/executions/5/timeline-items
+    [ExecutionAccess(ScenarioRight.ViewExecutions)]
     [HttpGet("{id}/timeline-items")]
     public async Task<ActionResult<IEnumerable<ExecutionTimelineItemDto>>> GetTimelineItems(int id, CancellationToken ct)
     {
@@ -401,6 +432,7 @@ public class ExecutionsController : ControllerBase
     }
 
     // POST: api/executions/5/timeline-items/3/complete
+    [ExecutionAccess(ScenarioRight.Run)]
     [HttpPost("{id}/timeline-items/{itemId}/complete")]
     public async Task<ActionResult<ExecutionTimelineItemDto>> CompleteTimelineItem(
         int id, int itemId, CompleteTimelineItemDto dto, CancellationToken ct)
@@ -424,6 +456,7 @@ public class ExecutionsController : ControllerBase
     }
 
     // POST: api/executions/5/timeline-items/3/report
+    [ExecutionAccess(ScenarioRight.Run)]
     [HttpPost("{id}/timeline-items/{itemId}/report")]
     public async Task<ActionResult<ExecutionTimelineItemDto>> ReportTimelineItemResult(
         int id, int itemId, [FromBody] JsonElement resultData, CancellationToken ct)
@@ -447,6 +480,7 @@ public class ExecutionsController : ControllerBase
     }
 
     // GET: api/executions/5/beliefs
+    [ExecutionAccess(ScenarioRight.ViewExecutions)]
     [HttpGet("{id}/beliefs")]
     public async Task<IActionResult> GetExecutionBeliefs(
         int id,
@@ -493,6 +527,10 @@ public class ExecutionsController : ControllerBase
     }
 
     // Helper methods
+    /// <summary>The execution with the caller's rights on its scenario.</summary>
+    private async Task<ExecutionDto> WithRights(ExecutionDto dto) =>
+        dto with { Rights = (await _access.RightsAsync(User, [dto.ScenarioId], HttpContext?.RequestAborted ?? default))[dto.ScenarioId] };
+
     private static ExecutionDto MapToDto(Execution execution)
     {
         return new ExecutionDto(

@@ -19,10 +19,10 @@
 - Timelines are the core execution model: `Timeline -> TimeLineHandlers -> TimeLineEvents`.
 - New client behavior usually means adding/extending a handler in `Ghosts.Domain`.
 - New handlers must be registered in `HandlerType`.
-- API/server state lives in PostgreSQL and should change through migrations.
+- API/server state lives in PostgreSQL. EnsureCreated builds a new database; changes to an existing one are idempotent DDL (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`) in `DbInitializer`. There are no EF migrations.
 - Clients report execution results back through the reporting/queue path.
 - SignalR is used for real-time client/server communication.
-- Do not assume authentication is built in; deployment may rely on an auth proxy.
+- `Authorization:Mode` is `None` (default: every caller is an administrator, named by an auth proxy's `X-Forwarded-User`), `Local` (GHOSTS's own users) or `Keycloak`. Every endpoint needs a caller unless it is `[AllowAnonymous]`; NPC client endpoints and `ClientHub` stay open. Every new action names what it needs: `[Permission(...)]` (app-wide, mapped from roles in `Infrastructure/Auth/Permissions.cs`), `[ScenarioAccess(...)]`/`[ExecutionAccess(...)]` (memberships), or `[SignedIn]`; a test fails otherwise. Apps use API keys (`Authorization:ApiKeys`). See `docs/core/authentication.md`.
 
 ## Development
 - Simplicity, concision, and readability matter much more than flexibility, abstractions, hypothetical reuse, etc.
@@ -34,5 +34,5 @@ Before finishing:
 - Run the narrowest relevant build/test command.
 - For API changes: Run relevant .NET build/tests.
 - For frontend changes: Run `npm test` or `npm run build`.
-- For schema changes: Add an EF migration.
+- For schema changes: Add idempotent DDL in `DbInitializer`, matching what EnsureCreated builds from the model.
 - Report exactly what was run and what passed or failed.

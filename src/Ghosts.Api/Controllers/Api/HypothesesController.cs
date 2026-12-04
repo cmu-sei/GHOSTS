@@ -9,6 +9,7 @@ using Ghosts.Api.Infrastructure.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api;
 
@@ -16,6 +17,7 @@ namespace Ghosts.Api.Controllers.Api;
 [Route("api/[controller]")]
 public class HypothesesController(ApplicationDbContext context, ILogger<HypothesesController> logger) : ControllerBase
 {
+    [Permission(Permission.ViewObjectives)]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] bool? active, CancellationToken ct)
     {
@@ -34,6 +36,7 @@ public class HypothesesController(ApplicationDbContext context, ILogger<Hypothes
         }
     }
 
+    [Permission(Permission.ViewObjectives)]
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id, CancellationToken ct)
     {
@@ -50,6 +53,7 @@ public class HypothesesController(ApplicationDbContext context, ILogger<Hypothes
         }
     }
 
+    [Permission(Permission.EditObjectives)]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateHypothesisDto dto, CancellationToken ct)
     {
@@ -76,6 +80,7 @@ public class HypothesesController(ApplicationDbContext context, ILogger<Hypothes
         }
     }
 
+    [Permission(Permission.EditObjectives)]
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateHypothesisDto dto, CancellationToken ct)
     {
@@ -99,6 +104,7 @@ public class HypothesesController(ApplicationDbContext context, ILogger<Hypothes
         }
     }
 
+    [Permission(Permission.EditObjectives)]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {

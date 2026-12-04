@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Ghosts.Api.Infrastructure.Terrain;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Swashbuckle.AspNetCore.Annotations;
@@ -23,6 +24,7 @@ namespace Ghosts.Api.Controllers.Stubs;
 [ApiController]
 [Route("stubs/grayspace/api/v1")]
 [SwaggerTag("GraySpace Terrain API 1.3.0 (simulated). The calls GHOSTS makes, answered in memory.")]
+[AllowAnonymous] // open in every mode: see docs/core/authentication.md
 public class GraySpaceSimulatorController(GraySpaceSimulator sim, IOptions<TerrainProviderOptions> options) : ControllerBase
 {
     /// <summary>The deployed base and its health.</summary>

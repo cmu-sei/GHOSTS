@@ -19,12 +19,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using NLog;
 using UglyToad.PdfPig;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api
 {
     [Route("api/scenarios/{scenarioId}/builder")]
     [ApiController]
-    [ServiceFilter(typeof(ScenarioVisibilityFilter))] // J7: a scenario's sources and graph are shown to whoever the scenario is
+    // J7: a scenario's sources and graph are shown to whoever may see the scenario; each action names its right
     public class ScenarioBuilderController(
         IScenarioSourceService sourceService,
         IScenarioGraphService graphService,
@@ -50,6 +51,7 @@ namespace Ghosts.Api.Controllers.Api
         // ──────────────────────────────────────────────
 
         /// <summary>The model and effort level this scenario's Builder uses, and the configured models it may pick from.</summary>
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("model")]
         public async Task<ActionResult> GetModel(int scenarioId, CancellationToken ct)
         {
@@ -68,6 +70,7 @@ namespace Ghosts.Api.Controllers.Api
         /// Picks one of the configured models, and one of its effort levels or none, for this scenario. New sessions
         /// and extraction runs use them; a running session keeps its own.
         /// </summary>
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpPut("model")]
         public async Task<ActionResult> SetModel(int scenarioId, [FromBody] ModelRequest request, CancellationToken ct)
         {
@@ -92,6 +95,7 @@ namespace Ghosts.Api.Controllers.Api
         // Sources
         // ──────────────────────────────────────────────
 
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("sources")]
         public async Task<ActionResult> GetSources(int scenarioId, CancellationToken ct)
         {
@@ -107,6 +111,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("sources/{id}")]
         public async Task<ActionResult> GetSource(int scenarioId, int id, CancellationToken ct)
         {
@@ -132,6 +137,7 @@ namespace Ghosts.Api.Controllers.Api
             s.Chunks?.Count(c => c.ExtractionStatus == "Completed") ?? 0,
             s.Chunks?.Count(c => c.ExtractionStatus is "Pending" or "Failed") ?? 0);
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpPost("sources/text")]
         public async Task<ActionResult> AddTextSource(int scenarioId, [FromBody] CreateScenarioSourceTextDto dto, CancellationToken ct)
         {
@@ -149,6 +155,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpPost("sources/url")]
         public async Task<ActionResult> AddUrlSource(int scenarioId, [FromBody] CreateScenarioSourceUrlDto dto, CancellationToken ct)
         {
@@ -166,6 +173,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpPost("sources/file")]
         [Consumes("multipart/form-data")]
         public async Task<ActionResult> UploadFileSource(int scenarioId, IFormFile file, CancellationToken ct)
@@ -195,6 +203,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpDelete("sources/{id}")]
         public async Task<ActionResult> DeleteSource(int scenarioId, int id, CancellationToken ct)
         {
@@ -209,6 +218,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("sources/{sourceId}/chunks")]
         public async Task<ActionResult> GetChunks(int scenarioId, int sourceId, CancellationToken ct)
         {
@@ -232,6 +242,7 @@ namespace Ghosts.Api.Controllers.Api
         // Extraction
         // ──────────────────────────────────────────────
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpPost("extract")]
         public async Task<ActionResult> ExtractAll(int scenarioId, CancellationToken ct)
         {
@@ -247,6 +258,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpPost("extract/{chunkId}")]
         public async Task<ActionResult> ExtractChunk(int scenarioId, int chunkId, CancellationToken ct)
         {
@@ -266,6 +278,7 @@ namespace Ghosts.Api.Controllers.Api
         // Graph - Entities
         // ──────────────────────────────────────────────
 
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("graph")]
         public async Task<ActionResult> GetGraph(int scenarioId, CancellationToken ct)
         {
@@ -281,6 +294,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("graph/stats")]
         public async Task<ActionResult> GetGraphStats(int scenarioId, CancellationToken ct)
         {
@@ -296,6 +310,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("entities")]
         public async Task<ActionResult> GetEntities(int scenarioId, [FromQuery] string type, CancellationToken ct)
         {
@@ -315,6 +330,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("entities/{entityId}")]
         public async Task<ActionResult> GetEntity(int scenarioId, Guid entityId, CancellationToken ct)
         {
@@ -333,6 +349,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpPost("entities")]
         public async Task<ActionResult> CreateEntity(int scenarioId, [FromBody] CreateScenarioEntityDto dto, CancellationToken ct)
         {
@@ -352,6 +369,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpPut("entities/{entityId}")]
         public async Task<ActionResult> UpdateEntity(int scenarioId, Guid entityId, [FromBody] UpdateScenarioEntityDto dto, CancellationToken ct)
         {
@@ -369,6 +387,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpDelete("entities/{entityId}")]
         public async Task<ActionResult> DeleteEntity(int scenarioId, Guid entityId, CancellationToken ct)
         {
@@ -383,6 +402,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpPost("entities/{entityId}/merge/{otherId}")]
         public async Task<ActionResult> MergeEntities(int scenarioId, Guid entityId, Guid otherId, CancellationToken ct)
         {
@@ -404,6 +424,7 @@ namespace Ghosts.Api.Controllers.Api
         // Graph - Edges
         // ──────────────────────────────────────────────
 
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("edges")]
         public async Task<ActionResult> GetEdges(int scenarioId, [FromQuery] string type, CancellationToken ct)
         {
@@ -423,6 +444,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpPost("edges")]
         public async Task<ActionResult> CreateEdge(int scenarioId, [FromBody] CreateScenarioEdgeDto dto, CancellationToken ct)
         {
@@ -439,6 +461,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpDelete("edges/{edgeId}")]
         public async Task<ActionResult> DeleteEdge(int scenarioId, Guid edgeId, CancellationToken ct)
         {
@@ -457,6 +480,7 @@ namespace Ghosts.Api.Controllers.Api
         // Enrichments
         // ──────────────────────────────────────────────
 
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("enrichments")]
         public async Task<ActionResult> GetEnrichments(int scenarioId, CancellationToken ct)
         {
@@ -475,6 +499,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpPost("enrichments/technique")]
         public async Task<ActionResult> ApplyTechnique(int scenarioId, [FromBody] ApplyAttackEnrichmentDto dto, CancellationToken ct)
         {
@@ -491,6 +516,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpPost("enrichments/group")]
         public async Task<ActionResult> ApplyGroup(int scenarioId, [FromBody] ApplyGroupEnrichmentDto dto, CancellationToken ct)
         {
@@ -507,6 +533,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpDelete("enrichments/{enrichmentId}")]
         public async Task<ActionResult> DeleteEnrichment(int scenarioId, int enrichmentId, CancellationToken ct)
         {
@@ -525,6 +552,7 @@ namespace Ghosts.Api.Controllers.Api
         // Compilations
         // ──────────────────────────────────────────────
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpPost("compile")]
         public async Task<ActionResult> Compile(int scenarioId, [FromBody] CompileScenarioDto dto, CancellationToken ct)
         {
@@ -566,6 +594,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("compilations")]
         public async Task<ActionResult> GetCompilations(int scenarioId, CancellationToken ct)
         {
@@ -584,6 +613,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("compilations/{compilationId}")]
         public async Task<ActionResult> GetCompilation(int scenarioId, int compilationId, CancellationToken ct)
         {
@@ -600,6 +630,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("compilations/{compilationId}/package")]
         public async Task<ActionResult> GetCompilationPackage(int scenarioId, int compilationId, CancellationToken ct)
         {
@@ -614,6 +645,7 @@ namespace Ghosts.Api.Controllers.Api
             }
         }
 
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpDelete("compilations/{compilationId}")]
         public async Task<ActionResult> DeleteCompilation(int scenarioId, int compilationId, CancellationToken ct)
         {
@@ -635,6 +667,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <summary>
         /// List NPCs from a compilation alongside their current machine assignments.
         /// </summary>
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("compilations/{compilationId}/npcs")]
         public async Task<ActionResult> GetNpcsForAssignment(int scenarioId, int compilationId, CancellationToken ct)
         {
@@ -693,6 +726,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <summary>
         /// Assign a compiled NPC to a machine. Replaces any existing assignment for this NPC in this compilation.
         /// </summary>
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpPost("compilations/{compilationId}/assignments")]
         public async Task<ActionResult> CreateAssignment(
             int scenarioId, int compilationId,
@@ -749,6 +783,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <summary>
         /// Remove an NPC-to-machine assignment.
         /// </summary>
+        [ScenarioAccess(ScenarioRight.Edit, "scenarioId")]
         [HttpDelete("compilations/{compilationId}/assignments/{assignmentId}")]
         public async Task<ActionResult> DeleteAssignment(
             int scenarioId, int compilationId, int assignmentId, CancellationToken ct)
@@ -773,6 +808,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <summary>
         /// Returns deployment readiness: how many compiled NPCs have machines assigned.
         /// </summary>
+        [ScenarioAccess(ScenarioRight.View, "scenarioId")]
         [HttpGet("compilations/{compilationId}/readiness")]
         public async Task<ActionResult> GetDeploymentReadiness(int scenarioId, int compilationId, CancellationToken ct)
         {

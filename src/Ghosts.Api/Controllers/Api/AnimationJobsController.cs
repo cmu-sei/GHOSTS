@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using NLog;
 using Swashbuckle.AspNetCore.Annotations;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api;
 
@@ -22,6 +23,7 @@ public class AnimationJobsController(IServiceProvider serviceProvider) : Control
     private readonly AnimationsManager _animationsManager = serviceProvider.GetRequiredService<IManageableHostedService>() as AnimationsManager;
 
     [SwaggerOperation("AnimationJobsGet")]
+    [Permission(Permission.ManageAnimations)]
     [HttpGet("jobs")]
     public IEnumerable<JobInfo> Get(CancellationToken cancellationToken)
     {
@@ -29,6 +31,7 @@ public class AnimationJobsController(IServiceProvider serviceProvider) : Control
     }
 
     [SwaggerOperation("WorkflowsGet")]
+    [Permission(Permission.ManageAnimations)]
     [HttpGet("workflows")]
     public async Task<IActionResult> Workflows(CancellationToken cancellationToken)
     {
@@ -102,6 +105,7 @@ public class AnimationJobsController(IServiceProvider serviceProvider) : Control
     }
 
     [SwaggerOperation("WorkflowsControl")]
+    [Permission(Permission.ManageAnimations)]
     [HttpPost("workflows")]
     public async Task<IActionResult> WorkflowsControl([FromBody] WorkflowControl workflowControl, CancellationToken cancellationToken)
     {
@@ -126,6 +130,7 @@ public class AnimationJobsController(IServiceProvider serviceProvider) : Control
     }
 
     [SwaggerOperation("WorkflowsStop")]
+    [Permission(Permission.ManageAnimations)]
     [HttpPost("workflows/stop")]
     public async Task<IActionResult> WorkflowsStop([FromBody] WorkflowStop workflowStop, CancellationToken cancellationToken)
     {

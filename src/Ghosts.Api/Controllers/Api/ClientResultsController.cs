@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Ghosts.Api.Infrastructure.Services.ClientServices;
 using Ghosts.Domain;
 using Ghosts.Domain.Messages.MesssagesForServer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Swashbuckle.AspNetCore.Annotations;
 
@@ -17,6 +18,7 @@ namespace Ghosts.Api.Controllers.Api
     [ApiExplorerSettings(IgnoreApi = true)]
     [Produces("application/json")]
     [Route("api/[controller]")]
+    [AllowAnonymous] // open in every mode: see docs/core/authentication.md
     public class ClientResultsController(IClientResultsService clientResultsService) : Controller
     {
         /// <summary>

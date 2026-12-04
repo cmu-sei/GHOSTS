@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using Ghosts.Api.Infrastructure.Data;
 using Ghosts.Domain.Code;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NLog;
 using Swashbuckle.AspNetCore.Annotations;
@@ -11,6 +12,7 @@ using Swashbuckle.AspNetCore.Annotations;
 namespace Ghosts.Api.Controllers.Api
 {
     [Route("server")]
+    [AllowAnonymous] // open in every mode: see docs/core/authentication.md
     public class ServerStatusController(ApplicationDbContext context) : ControllerBase
     {
         private static readonly Logger _log = LogManager.GetCurrentClassLogger();

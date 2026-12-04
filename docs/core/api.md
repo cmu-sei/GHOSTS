@@ -12,7 +12,7 @@ The API stack runs as five Docker containers:
 |-----------|-------|------|---------|
 | `ghosts-api` | `dustinupdyke/ghosts` | 5000 | .NET 11 REST API + SignalR |
 | `ghosts-frontend` | `dustinupdyke/ghosts-frontend` | 4200 | Angular 22 management UI |
-| `ghosts-postgres` | `postgres:16.8` | 5432 | PostgreSQL 16 database |
+| `ghosts-postgres` | `postgres:17` | 5432 | PostgreSQL 17 database |
 | `ghosts-n8n` | `docker.n8n.io/n8nio/n8n` | 5678 | n8n workflow automation |
 | `ghosts-grafana` | `grafana/grafana` | 3000 | Activity dashboards |
 
@@ -74,6 +74,67 @@ Set these in a `.env` file alongside `docker-compose.yml` or directly in your co
 | `WEB_API_URL` | `http://localhost:5000/api` | GHOSTS API URL served to the frontend (must be reachable by the browser) |
 | `WEB_N8N_API_URL` | `http://localhost:5678` | n8n base URL served to the frontend (must be reachable by the browser) |
 | `POSTGRES_PASSWORD` | set_me | PostgreSQL password. **Change this** for any non-local deployment. |
+
+### Sign-in
+
+GHOSTS starts with sign-in off (`Authorization:Mode` `None`): everyone who reaches it is an administrator. To have
+people sign in, with GHOSTS's own users or with Keycloak, and to give Pandora, n8n and the MCP tool API keys, see
+[Sign-in, Roles and API Keys](authentication.md).
+
+### Running under a path
+
+Normally GHOSTS lives at the root of its own address: `https://ghosts.example.org/`. If several apps share one host,
+each gets a path instead, like `https://range.example.org/ghosts/`. The ingress (the reverse proxy in front) sends
+everything starting with `/ghosts` to GHOSTS.
+
+You set the path in two places, and they must match:
+
+| Part | Setting | Example |
+|---|---|---|
+| API | `PathBase` (environment: `PathBase=/ghosts`) | `/ghosts` |
+| UI image | `APP_BASEHREF` | `/ghosts` |
+
+`ghosts`, `/ghosts` and `/ghosts/` all mean the same. Leave both empty to run at `/`, as before. The same images
+work either way; nothing is rebuilt.
+
+```bash
+# API container
+PathBase=/ghosts
+# UI container
+APP_BASEHREF=/ghosts
+```
+
+**The ingress keeps the prefix.** It forwards `/ghosts/api/...` to the API as `/ghosts/api/...` (not `/api/...`), and
+`/ghosts/...` to the UI as `/ghosts/...`. Don't configure it to strip the path. The UI's `apiUrl` stays `api`
+(relative), so it follows the path by itself.
+
+What moves under the path:
+
+- the UI's pages, files and direct links: `https://range.example.org/ghosts/scenarios/3`;
+- the API: `/ghosts/api/...`, `/ghosts/server`, `/ghosts/swagger`;
+- the hubs: `/ghosts/api/hubs/...`, and the NPC clients' `/ghosts/clientHub` and `/ghosts/api/clientHub`;
+- the sign-in cookie and the Keycloak callbacks (see [Sign-in, Roles and API Keys](authentication.md#keycloak-checklist)).
+
+The API still answers outside the path too (`/api/...`, `/clientHub`), so health checks and machines that already
+know the old address keep working while you move them.
+
+**Point the callers at the path:**
+
+| Caller | Setting | Example |
+|---|---|---|
+| NPC clients (Universal, Windows, Lite) | `ApiRootUrl` in `application.json` | `http://range.example.org/ghosts/api` |
+| Pandora | `ApplicationConfiguration:Ghosts:ApiUrl` | `http://range.example.org/ghosts/api` |
+| n8n workflows | the GHOSTS address in their HTTP nodes | `http://range.example.org/ghosts/api/...` |
+| MCP tool | `GHOSTS_API_BASE_URL` | `http://range.example.org/ghosts` |
+| GraySpace terrain | `TerrainProvider:GhostsApiUrl` and `ClientUrl` | include `/ghosts` |
+
+The clients find their live connection from `ApiRootUrl`: Universal and Windows use `<ApiRootUrl>/clientHub`
+(`/ghosts/api/clientHub`), and Lite uses the address without `/api` (`/ghosts/clientHub`). GraySpace's addresses
+are configuration, not worked out by GHOSTS, so set them with the path.
+
+**In development**, `GHOSTS_BASE_PATH=/ghosts npm start` serves the UI at `http://localhost:4200/ghosts/` and forwards
+`/ghosts/api`, `/ghosts/server` and `/ghosts/swagger` to the API (`GHOSTS_API_PROXY_TARGET`, default
+`http://localhost:5000`), which you run with `PathBase=/ghosts`.
 
 ### appsettings.json (Advanced)
 

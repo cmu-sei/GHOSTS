@@ -9,6 +9,7 @@ using Ghosts.Api.Infrastructure.Models;
 using Ghosts.Api.Infrastructure.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api;
 
@@ -19,6 +20,7 @@ public class ObjectivesController(IObjectiveService objectiveService, ILogger<Ob
     private readonly IObjectiveService _objectiveService = objectiveService;
     private readonly ILogger<ObjectivesController> _logger = logger;
 
+    [Permission(Permission.ViewObjectives)]
     [HttpGet]
     public async Task<ActionResult<IEnumerable<ObjectiveDto>>> GetObjectives([FromQuery] int? scenarioId, CancellationToken ct)
     {
@@ -39,6 +41,7 @@ public class ObjectivesController(IObjectiveService objectiveService, ILogger<Ob
         }
     }
 
+    [Permission(Permission.ViewObjectives)]
     [HttpGet("{id}")]
     public async Task<ActionResult<ObjectiveDto>> GetObjective(int id, CancellationToken ct)
     {
@@ -58,6 +61,7 @@ public class ObjectivesController(IObjectiveService objectiveService, ILogger<Ob
         }
     }
 
+    [Permission(Permission.EditObjectives)]
     [HttpPost]
     public async Task<ActionResult<ObjectiveDto>> CreateObjective(CreateObjectiveDto dto, CancellationToken ct)
     {
@@ -73,6 +77,7 @@ public class ObjectivesController(IObjectiveService objectiveService, ILogger<Ob
         }
     }
 
+    [Permission(Permission.EditObjectives)]
     [HttpPut("{id}")]
     public async Task<ActionResult<ObjectiveDto>> UpdateObjective(int id, UpdateObjectiveDto dto, CancellationToken ct)
     {
@@ -92,6 +97,7 @@ public class ObjectivesController(IObjectiveService objectiveService, ILogger<Ob
         }
     }
 
+    [Permission(Permission.EditObjectives)]
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteObjective(int id, CancellationToken ct)
     {

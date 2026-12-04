@@ -8,6 +8,7 @@ using System.Text.Json.Serialization;
 using Ghosts.Api.Hubs;
 using Ghosts.Api.Infrastructure;
 using Ghosts.Api.Infrastructure.Animations;
+using Ghosts.Api.Infrastructure.Auth;
 using Ghosts.Api.Infrastructure.Data;
 using Ghosts.Api.Infrastructure.Extensions;
 using Ghosts.Api.Infrastructure.Filters;
@@ -19,6 +20,7 @@ using Ghosts.Api.Infrastructure.Services.ClientServices;
 using Ghosts.Domain.Code;
 using Ghosts.Domain.Code.Helpers;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -48,10 +50,20 @@ public class Program
         Console.WriteLine(msg);
         _log.Info(msg);
 
-        ApiDetails.LoadConfiguration();
         LoadDotEnv();
 
+        BuildApp(args).Run();
+    }
+
+    /// <summary>
+    /// The API, built and ready to run: services, database, middleware and endpoints. Main runs it; the tests' host
+    /// (WebApplicationFactory) builds it the same way and swaps the database and background services.
+    /// </summary>
+    public static WebApplication BuildApp(string[] args)
+    {
         var builder = WebApplication.CreateBuilder(args);
+        ApiDetails.LoadConfiguration(builder.Configuration);
+        var pathBase = Infrastructure.PathBase.Normalize(builder.Configuration[Infrastructure.PathBase.Setting]);
 
         // Set Npgsql legacy timestamp behavior
         AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
@@ -82,6 +94,14 @@ public class Program
         builder.Services.TryAddTransient<IHttpContextAccessor, HttpContextAccessor>();
         builder.Services.AddCors(options => options.UseConfiguredCors(builder.Configuration.GetSection("CorsPolicy")));
 
+        // Authorization:Mode (None, Local or Keycloak), API keys, and every endpoint needing a caller unless it says otherwise
+        // DataProtection:KeysPath keeps the keys that sign session cookies on disk (the container image sets it to a
+        // volume), so sign-ins survive a restart and are shared by every replica that mounts it.
+        if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+            builder.Services.AddDataProtection().PersistKeysToFileSystem(new System.IO.DirectoryInfo(keysPath));
+
+        var login = builder.AddLogin();
+
         // Configure Swagger
         builder.Services.AddSwaggerGen(c =>
         {
@@ -109,6 +129,8 @@ public class Program
             c.DocumentFilter<CustomDocumentFilter>();
             c.IncludeXmlComments(xmlPath);
             c.ExampleFilters();
+            if (login.ParsedMode == AuthMode.Keycloak)
+                c.AddKeycloakSecurity(login);
         });
         builder.Services.AddSwaggerGenNewtonsoftSupport();
         builder.Services.AddSwaggerExamplesFromAssemblies(Assembly.GetEntryAssembly());
@@ -162,9 +184,8 @@ public class Program
         builder.Services.AddSingleton<IAuthoringProgress, HubAuthoringProgress>();
         builder.Services.AddSingleton<ScenarioAuthoringRunner>();
 
-        // The user named by the auth proxy's header, for drafts and publishing, and the filter that hides drafts
+        // The signed-in user, for drafts and publishing, and the filter that hides drafts
         builder.Services.AddScoped<Ghosts.Api.Infrastructure.CurrentUser>();
-        builder.Services.AddScoped<Ghosts.Api.Infrastructure.ScenarioVisibilityFilter>();
 
         builder.Services.AddScoped<IClientResultsService, ClientResultsService>();
         builder.Services.AddScoped<IClientIdService, ClientIdService>();
@@ -204,7 +225,7 @@ public class Program
 
         var app = builder.Build();
 
-        // Initialize database
+        // Initialize database. Its DDL needs PostgreSQL; the tests' in-memory database is built by EnsureCreated alone.
         using (var scope = app.Services.CreateScope())
         {
             var services = scope.ServiceProvider;
@@ -213,7 +234,8 @@ public class Program
                 var context = services.GetRequiredService<ApplicationDbContext>();
                 var dbInitializerLogger = services.GetRequiredService<ILogger<DbInitializer>>();
 
-                DbInitializer.Initialize(context, dbInitializerLogger, services).GetAwaiter().GetResult();
+                if (context.Database.IsRelational())
+                    DbInitializer.Initialize(context, dbInitializerLogger, services).GetAwaiter().GetResult();
             }
             catch (InvalidOperationException ex)
             {
@@ -227,7 +249,19 @@ public class Program
             {
                 _log.Fatal(ex, "An I/O error occurred while seeding the GHOSTS database");
             }
+
+            // Each scenario's author becomes its Owner the first time this version starts (idempotent)
+            ScenarioAccess.BackfillOwnersAsync(services.GetRequiredService<ApplicationDbContext>()).GetAwaiter().GetResult();
+
+            // Local mode's first administrator; without one to create, startup stops here
+            if (login.ParsedMode == AuthMode.Local)
+                services.GetRequiredService<LocalUsers>().EnsureAdminAsync().GetAwaiter().GetResult();
         }
+
+        // PathBase (e.g. /ghosts) comes first: every route, the hubs, Swagger and the sign-in callbacks sit under it.
+        // A request outside it still works, so health checks and clients that knew / keep working while they move.
+        if (pathBase.Length > 0)
+            app.UsePathBase(pathBase);
 
         // Configure middleware pipeline
         if (app.Environment.IsDevelopment())
@@ -236,14 +270,32 @@ public class Program
         }
 
         app.UseWebSockets();   // the GraySpace simulator's /api/v1/events
+
+        // Swagger is open in every mode: the description holds no data, and the MCP tool reads it
+        // The document's server is the request's path base, so "Try it out" calls the API under it; the UI's document
+        // address is relative to /swagger/, so it works under the path too
+        app.UseSwagger(c => c.PreSerializeFilters.Add((document, request) =>
+        {
+            if (request.PathBase.HasValue)
+                document.Servers = [new OpenApiServer { Url = request.PathBase.Value }];
+        }));
+        app.UseSwaggerUI(c =>
+        {
+            c.SwaggerEndpoint($"v{ApiVersion}/swagger.json", $"GHOSTS API v{ApiVersion}");
+            if (login.ParsedMode == AuthMode.Keycloak)
+                c.UseKeycloakLogin(login);
+        });
+
         app.UseRouting();
         app.UseCors("default");
+        app.UseLogin();
 
         // Configure endpoints
         app.MapControllers();
 
-        app.MapHub<ClientHub>("/clientHub");
-        app.MapHub<ClientHub>("/api/clientHub");
+        // NPC clients send no credentials, so their hub stays open; the UI's hubs need a signed-in user
+        app.MapHub<ClientHub>("/clientHub").AllowAnonymous();
+        app.MapHub<ClientHub>("/api/clientHub").AllowAnonymous();
         app.MapHub<ActivityHub>("/hubs/activities");
         app.MapHub<ActivityHub>("/api/hubs/activities");
         app.MapHub<ScenarioBuilderHub>("/hubs/scenarioBuilder");
@@ -251,14 +303,7 @@ public class Program
         app.MapHub<ExecutionHub>("/hubs/execution");
         app.MapHub<ExecutionHub>("/api/hubs/execution");
 
-        // Configure Swagger
-        app.UseSwagger();
-        app.UseSwaggerUI(c =>
-        {
-            c.SwaggerEndpoint($"/swagger/v{ApiVersion}/swagger.json", $"GHOSTS API v{ApiVersion}");
-        });
-
-        app.Run();
+        return app;
     }
 
     private static void LoadDotEnv()

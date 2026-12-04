@@ -3,6 +3,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Ghosts.Api.Infrastructure.Services.ClientServices;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NLog;
 using Swashbuckle.AspNetCore.Annotations;
@@ -16,6 +17,7 @@ namespace Ghosts.Api.Controllers.Api
     [ApiExplorerSettings(IgnoreApi = true)]
     [Produces("application/json")]
     [Route("api/[controller]")]
+    [AllowAnonymous] // open in every mode: see docs/core/authentication.md
     public class ClientTimelineController(IClientTimelineService timelineService) : Controller
     {
         private static readonly Logger _log = LogManager.GetCurrentClassLogger();

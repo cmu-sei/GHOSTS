@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16
+    image: postgres:17
     environment:
       POSTGRES_DB: ${N8N_DB_NAME:-n8n}
       POSTGRES_USER: ${N8N_DB_USER:-n8n}

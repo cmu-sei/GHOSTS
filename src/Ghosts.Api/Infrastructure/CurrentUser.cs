@@ -1,17 +1,15 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
 
 namespace Ghosts.Api.Infrastructure
 {
     /// <summary>
-    /// The user making the request, as the deployment's authenticating proxy names them in a header
-    /// (Identity:UserHeader, X-Forwarded-User by default). GHOSTS has no sign-in of its own, so without a
-    /// proxy everyone is "anonymous" and shares one set of drafts. It decides what is shown, not what is
-    /// allowed: anyone who reaches the API directly can set the header.
+    /// The user making the request, as authentication named them (see Auth/Login): the session's user, the token's
+    /// or the API key's name, or in None mode the auth proxy's header or Authorization:DefaultUser. Work done outside
+    /// a request, like seeding, has no user and is "anonymous".
     /// </summary>
-    public class CurrentUser(IHttpContextAccessor accessor, IConfiguration configuration)
+    public class CurrentUser(IHttpContextAccessor accessor)
     {
         public const string Anonymous = "anonymous";
 
@@ -19,9 +17,11 @@ namespace Ghosts.Api.Infrastructure
         {
             get
             {
-                var header = configuration["Identity:UserHeader"] ?? "X-Forwarded-User";
-                var value = accessor.HttpContext?.Request.Headers[header].ToString();
-                return string.IsNullOrWhiteSpace(value) ? Anonymous : value.Trim();
+                var user = accessor.HttpContext?.User;
+                if (user?.Identity?.IsAuthenticated != true)
+                    return Anonymous;
+                var name = user.Identity.Name ?? user.FindFirst("sub")?.Value;
+                return string.IsNullOrWhiteSpace(name) ? Anonymous : name.Trim();
             }
         }
     }

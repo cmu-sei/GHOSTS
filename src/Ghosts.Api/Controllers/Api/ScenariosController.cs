@@ -12,11 +12,14 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Ghosts.Api.Infrastructure;
+using Ghosts.Api.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
 using Ghosts.Api.Infrastructure.Models;
 using Ghosts.Api.Infrastructure.ScenarioDocuments;
 using Ghosts.Api.Infrastructure.Services;
 using Microsoft.Extensions.Logging;
 using Swashbuckle.AspNetCore.Annotations;
+using Ghosts.Api.Infrastructure.Auth;
 
 namespace Ghosts.Api.Controllers.Api;
 
@@ -28,7 +31,8 @@ public class ScenariosController : ControllerBase
     private readonly INpcService _npcService;
     private readonly IScenarioDryRunService _dryRun;
     private readonly IHttpClientFactory _clients;
-    private readonly CurrentUser _user;
+    private readonly ScenarioAccess _access;
+    private readonly ApplicationDbContext _context;
     private readonly ILogger<ScenariosController> _logger;
 
     public ScenariosController(
@@ -36,26 +40,35 @@ public class ScenariosController : ControllerBase
         INpcService npcService,
         IScenarioDryRunService dryRun,
         IHttpClientFactory clients,
-        CurrentUser user,
+        ScenarioAccess access,
+        ApplicationDbContext context,
         ILogger<ScenariosController> logger)
     {
         _scenarioService = scenarioService;
         _npcService = npcService;
         _dryRun = dryRun;
         _clients = clients;
-        _user = user;
+        _access = access;
+        _context = context;
         _logger = logger;
     }
 
-    /// <summary>Every published scenario, and the caller's own drafts (I2).</summary>
+    /// <summary>
+    /// The scenarios the caller may see: those they're a member of, every one for Range Operators and Administrators,
+    /// and published ones for Content Developers. Each says the caller's membership and rights.
+    /// </summary>
     // GET: api/scenarios
+    [SignedIn]
     [HttpGet]
     public async Task<ActionResult<IEnumerable<ScenarioDto>>> GetScenarios(CancellationToken ct)
     {
         try
         {
             var scenarios = await _scenarioService.GetAllAsync(ct);
-            return Ok(scenarios.Where(s => s.IsVisibleTo(_user.Name)).Select(MapToDto));
+            var memberships = await _access.MembershipsAsync(User, ct);
+            return Ok(scenarios
+                .Where(s => ScenarioAccess.Allows(User, memberships.GetValueOrDefault(s.Id), s.PublishedAt != null, ScenarioRight.View))
+                .Select(s => ForCaller(s, memberships.GetValueOrDefault(s.Id))));
         }
         catch (Exception ex)
         {
@@ -65,14 +78,14 @@ public class ScenariosController : ControllerBase
     }
 
     // GET: api/scenarios/5
+    [ScenarioAccess(ScenarioRight.View)]
     [HttpGet("{id}")]
     public async Task<ActionResult<ScenarioDto>> GetScenario(int id, CancellationToken ct)
     {
         try
         {
             var scenario = await _scenarioService.GetByIdAsync(id, ct);
-            // A draft is shown to its author alone (I2), by id as in the list.
-            return scenario.IsVisibleTo(_user.Name) ? Ok(MapToDto(scenario)) : NotFound();
+            return Ok(ForCaller(scenario, await _access.MembershipAsync(User, id, ct)));
         }
         catch (InvalidOperationException)
         {
@@ -86,13 +99,14 @@ public class ScenariosController : ControllerBase
     }
 
     // POST: api/scenarios
+    [Permission(Permission.CreateScenarios)]
     [HttpPost]
     public async Task<ActionResult<ScenarioDto>> CreateScenario(CreateScenarioDto dto, CancellationToken ct)
     {
         try
         {
             var scenario = await _scenarioService.CreateAsync(dto, ct);
-            return CreatedAtAction(nameof(GetScenario), new { id = scenario.Id }, MapToDto(scenario));
+            return CreatedAtAction(nameof(GetScenario), new { id = scenario.Id }, ForCaller(scenario, MembershipRoles.Owner));
         }
         catch (Exception ex)
         {
@@ -110,13 +124,13 @@ public class ScenariosController : ControllerBase
     /// the derived form, which is how a difference between the two can be seen.
     /// </summary>
     // GET: api/scenarios/5/document
+    [ScenarioAccess(ScenarioRight.View)]
     [HttpGet("{id}/document")]
     [Produces("application/json")]
     public async Task<IActionResult> GetScenarioDocument(int id, [FromQuery] bool derived, CancellationToken ct)
     {
         try
         {
-            if (!await _scenarioService.IsVisibleAsync(id, _user.Name, ct)) return NotFound();
             return Content(await _scenarioService.ExportDocumentAsync(id, derived, ct), "application/json");
         }
         catch (InvalidOperationException)
@@ -136,13 +150,13 @@ public class ScenariosController : ControllerBase
     /// schema tool's render command produces.
     /// </summary>
     // GET: api/scenarios/5/document/plan
+    [ScenarioAccess(ScenarioRight.View)]
     [HttpGet("{id}/document/plan")]
     [Produces("text/markdown")]
     public async Task<IActionResult> GetScenarioPlan(int id, CancellationToken ct)
     {
         try
         {
-            if (!await _scenarioService.IsVisibleAsync(id, _user.Name, ct)) return NotFound();
             var text = await _scenarioService.ExportDocumentAsync(id, false, ct);
             var plan = ScenarioPlan.Render(JsonNode.Parse(text).AsObject(), $"scenario {id}'s document, hash `{ScenarioAuthoringTools.Hash(text)}`");
             return Content(plan, "text/markdown");
@@ -173,12 +187,12 @@ public class ScenariosController : ControllerBase
     /// edited since, and the change list of that edit. 404 when no document was ever imported.
     /// </summary>
     // GET: api/scenarios/5/document/approved
+    [ScenarioAccess(ScenarioRight.View)]
     [HttpGet("{id}/document/approved")]
     public async Task<IActionResult> GetApprovedDocument(int id, CancellationToken ct)
     {
         try
         {
-            if (!await _scenarioService.IsVisibleAsync(id, _user.Name, ct)) return NotFound();
             var approved = await _scenarioService.ApprovedDocumentAsync(id, ct);
             return approved == null ? NotFound(new { error = $"Scenario {id} was never imported from a document." }) : Ok(approved);
         }
@@ -189,11 +203,12 @@ public class ScenariosController : ControllerBase
     }
 
     /// <summary>
-    /// Publishes a draft: it becomes visible to everyone and can be deployed. Only its author may publish
-    /// it, and only when the scenario's document, as export returns it now, validates with 0 errors.
+    /// Publishes a draft: Content Developers can then see it, and it can be deployed. Only an Owner may
+    /// publish it, and only when the scenario's document, as export returns it now, validates with 0 errors.
     /// There is no way back to draft.
     /// </summary>
     // POST: api/scenarios/5/publish
+    [ScenarioAccess(ScenarioRight.Manage)]
     [HttpPost("{id}/publish")]
     public async Task<IActionResult> PublishScenario(int id, CancellationToken ct)
     {
@@ -209,8 +224,6 @@ public class ScenariosController : ControllerBase
 
         if (scenario.PublishedAt != null)
             return Conflict(new { error = $"Scenario {id} is already published." });
-        if (scenario.Author != _user.Name)
-            return StatusCode(403, new { error = $"Only the author of this draft, {scenario.Author}, can publish it." });
 
         var document = JsonNode.Parse(await _scenarioService.ExportDocumentAsync(id, false, ct)) as JsonObject;
         var result = await ScenarioDocumentValidator.ValidateAsync(document, _clients, ct);
@@ -221,7 +234,7 @@ public class ScenariosController : ControllerBase
                 validation = Findings(result.Findings)
             });
 
-        return Ok(MapToDto(await _scenarioService.PublishAsync(id, ct)));
+        return Ok(ForCaller(await _scenarioService.PublishAsync(id, ct), await _access.MembershipAsync(User, id, ct)));
     }
 
     /// <summary>
@@ -231,6 +244,7 @@ public class ScenariosController : ControllerBase
     /// that is always rolled back, so the findings include what loading it would actually do.
     /// </summary>
     // POST: api/scenarios/validate
+    [Permission(Permission.CreateScenarios)]
     [HttpPost("validate")]
     [Consumes("application/json")]
     public async Task<IActionResult> ValidateScenarioDocument([FromQuery] bool dryRun, CancellationToken ct)
@@ -262,6 +276,7 @@ public class ScenariosController : ControllerBase
     /// GET {id}/document returns what was imported.
     /// </summary>
     // POST: api/scenarios/import
+    [Permission(Permission.CreateScenarios)]
     [HttpPost("import")]
     [Consumes("application/json")]
     public async Task<IActionResult> ImportScenarioDocument(CancellationToken ct)
@@ -275,7 +290,7 @@ public class ScenariosController : ControllerBase
         try
         {
             var scenario = await _scenarioService.ImportDocumentAsync(document, result.Findings, ct);
-            var body = ImportedBody(MapToDto(scenario), result.Findings);
+            var body = ImportedBody(ForCaller(scenario, MembershipRoles.Owner), result.Findings);
             return CreatedAtAction(nameof(GetScenario), new { id = scenario.Id }, body);
         }
         catch (Exception ex)
@@ -305,6 +320,10 @@ public class ScenariosController : ControllerBase
         dto.GameMechanics,
         dto.Timeline,
         dto.BuilderStatus,
+        dto.Author,
+        dto.PublishedAt,
+        dto.Membership,
+        dto.Rights,
         findings = ScenarioDocumentValidator.Ordered(findings)
     };
 
@@ -336,6 +355,7 @@ public class ScenariosController : ControllerBase
     };
 
     // PUT: api/scenarios/5
+    [ScenarioAccess(ScenarioRight.Edit)]
     [HttpPut("{id}")]
     public async Task<IActionResult> UpdateScenario(int id, UpdateScenarioDto dto, CancellationToken ct)
     {
@@ -356,6 +376,7 @@ public class ScenariosController : ControllerBase
     }
 
     // DELETE: api/scenarios/5
+    [ScenarioAccess(ScenarioRight.Manage)]
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteScenario(int id, CancellationToken ct)
     {
@@ -383,6 +404,7 @@ public class ScenariosController : ControllerBase
     [ProducesResponseType(typeof(ActionResult<IEnumerable<NpcRecord>>), (int)HttpStatusCode.OK)]
     [SwaggerResponse((int)HttpStatusCode.OK, Type = typeof(ActionResult<IEnumerable<NpcRecord>>))]
     [SwaggerOperation("GetScenarioNpcs")]
+    [ScenarioAccess(ScenarioRight.View, "scenarioId")]
     [HttpGet("{scenarioId}/npcs")]
     public async Task<ActionResult<IEnumerable<NpcRecord>>> GetScenarioNpcs(int scenarioId)
     {
@@ -397,6 +419,66 @@ public class ScenariosController : ControllerBase
             return StatusCode(500, new { error = "Error retrieving scenario NPCs" });
         }
     }
+
+    /// <summary>The scenario's members. Owners and Administrators only.</summary>
+    // GET: api/scenarios/5/members
+    [ScenarioAccess(ScenarioRight.Manage)]
+    [HttpGet("{id}/members")]
+    public async Task<ActionResult<IEnumerable<ScenarioMemberDto>>> GetMembers(int id, CancellationToken ct) =>
+        Ok(await _context.ScenarioMemberships.AsNoTracking().Where(m => m.ScenarioId == id)
+            .OrderBy(m => m.Username).Select(m => new ScenarioMemberDto(m.Username, m.Role)).ToListAsync(ct));
+
+    /// <summary>Adds a member or changes their role. A scenario always keeps at least one Owner.</summary>
+    // PUT: api/scenarios/5/members/alice  {"role": "Editor"}
+    [ScenarioAccess(ScenarioRight.Manage)]
+    [HttpPut("{id}/members/{username}")]
+    public async Task<IActionResult> PutMember(int id, string username, [FromBody] ScenarioMemberDto body, CancellationToken ct)
+    {
+        var role = MembershipRoles.Normalize(body?.Role);
+        if (role == null)
+            return BadRequest(new { error = $"The role must be one of {string.Join(", ", MembershipRoles.All)}." });
+        if (string.IsNullOrWhiteSpace(username))
+            return BadRequest(new { error = "A member needs a username." });
+
+        var key = username.Trim().ToLower();
+        var member = await _context.ScenarioMemberships.FirstOrDefaultAsync(m => m.ScenarioId == id && m.Username.ToLower() == key, ct);
+        if (member == null)
+        {
+            member = new ScenarioMembership { ScenarioId = id, Username = username.Trim(), Role = role };
+            _context.ScenarioMemberships.Add(member);
+        }
+        else
+        {
+            if (member.Role == MembershipRoles.Owner && role != MembershipRoles.Owner && await LastOwner(id, ct))
+                return Conflict(new { error = "A scenario needs at least one Owner. Make someone else Owner first." });
+            member.Role = role;
+        }
+        await _context.SaveChangesAsync(ct);
+        return Ok(new ScenarioMemberDto(member.Username, member.Role));
+    }
+
+    /// <summary>Removes a member. The last Owner can't be removed.</summary>
+    // DELETE: api/scenarios/5/members/alice
+    [ScenarioAccess(ScenarioRight.Manage)]
+    [HttpDelete("{id}/members/{username}")]
+    public async Task<IActionResult> DeleteMember(int id, string username, CancellationToken ct)
+    {
+        var key = (username ?? "").Trim().ToLower();
+        var member = await _context.ScenarioMemberships.FirstOrDefaultAsync(m => m.ScenarioId == id && m.Username.ToLower() == key, ct);
+        if (member == null) return NotFound();
+        if (member.Role == MembershipRoles.Owner && await LastOwner(id, ct))
+            return Conflict(new { error = "A scenario needs at least one Owner. Make someone else Owner first." });
+        _context.ScenarioMemberships.Remove(member);
+        await _context.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    private async Task<bool> LastOwner(int id, CancellationToken ct) =>
+        await _context.ScenarioMemberships.CountAsync(m => m.ScenarioId == id && m.Role == MembershipRoles.Owner, ct) <= 1;
+
+    /// <summary>The scenario with the caller's membership and rights on it.</summary>
+    private ScenarioDto ForCaller(Scenario scenario, string membership) =>
+        MapToDto(scenario) with { Membership = membership, Rights = ScenarioAccess.RightsOf(User, membership, scenario.PublishedAt != null) };
 
     // Helper methods
     private static ScenarioDto MapToDto(Scenario scenario)

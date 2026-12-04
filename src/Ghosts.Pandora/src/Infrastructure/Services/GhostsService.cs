@@ -16,11 +16,21 @@ public interface IGhostsService
 public class GhostsService(ApplicationConfiguration applicationConfiguration, DataContext context) : IGhostsService
 {
     // Shared by every request: the service itself is scoped
-    private static readonly HttpClient HttpClient = new() { Timeout = TimeSpan.FromSeconds(5) };
+    private static readonly HttpClient HttpClient = NewClient();
     private static readonly MemoryCache NpcIds = new(new MemoryCacheOptions());
 
     // NPCs are created after their users first show up here, so a miss is only remembered briefly
     private static readonly TimeSpan NpcIdLifetime = TimeSpan.FromMinutes(2);
+
+    /// <summary>With GHOSTS_API_KEY set, every call carries it as a bearer API key (GHOSTS in Local or Keycloak mode).</summary>
+    private static HttpClient NewClient()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        var key = Environment.GetEnvironmentVariable("GHOSTS_API_KEY");
+        if (!string.IsNullOrWhiteSpace(key))
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key.Trim());
+        return client;
+    }
 
     public bool IsActive()
     {
