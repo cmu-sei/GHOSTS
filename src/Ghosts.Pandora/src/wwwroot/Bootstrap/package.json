@@ -140,7 +140,7 @@
     "shelljs": "^0.8.4",
     "stylelint": "^17.5.0",
     "stylelint-config-twbs-bootstrap": "^16.1.0",
-    "terser": "5.1.0",
+    "terser": "5.51.3",
     "vnu-jar": "26.2.1"
   },
   "files": [
