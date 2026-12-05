@@ -61,6 +61,33 @@ public class MachineMatchingTests
         Assert.Equal(existing.Id, match?.Id);
     }
 
+    [Theory]
+    [InlineData("name")]
+    [InlineData(null)]
+    public async Task The_same_name_in_another_domain_is_another_machine(string matchBy)
+    {
+        await using var context = TestDb.New("machines");
+        context.Machines.Add(Machine("ws3-1", "ws3-1.int.cb01.cb.crp"));
+        await context.SaveChangesAsync();
+
+        var match = await MachineService.FindMatchAsync(context.Machines, Incoming("ws3-1", "ws3-1.int.cb02.cb.crp"), matchBy, default);
+
+        Assert.Null(match);
+    }
+
+    [Fact]
+    public async Task The_same_name_matches_when_the_client_sent_no_fqdn()
+    {
+        await using var context = TestDb.New("machines");
+        var existing = Machine("ws3-1", "ws3-1.int.cb01.cb.crp");
+        context.Machines.Add(existing);
+        await context.SaveChangesAsync();
+
+        var match = await MachineService.FindMatchAsync(context.Machines, Incoming("ws3-1", ""), "name", default);
+
+        Assert.Equal(existing.Id, match?.Id);
+    }
+
     [Fact]
     public async Task The_id_the_client_sent_wins_over_a_more_recently_reported_duplicate()
     {

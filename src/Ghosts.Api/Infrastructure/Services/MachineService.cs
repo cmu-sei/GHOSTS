@@ -122,8 +122,9 @@ namespace Ghosts.Api.Infrastructure.Services
 
         /// <summary>
         /// The machine a checking-in client is, by exact value ignoring case: the setting's field, or with no setting
-        /// the first of name, FQDN, host and resolved host that the client sent. An empty value matches nothing, and
-        /// among duplicates the most recently reported wins.
+        /// the first of name, FQDN, host and resolved host that the client sent. An empty value matches nothing, a
+        /// record with a different FQDN than the client sent never matches, and among duplicates the most recently
+        /// reported wins.
         /// </summary>
         public static async Task<Machine> FindMatchAsync(IQueryable<Machine> machines, Machine machine, string matchBy, CancellationToken ct)
         {
@@ -137,6 +138,7 @@ namespace Ghosts.Api.Infrastructure.Services
                 _ => ["name"]
             };
 
+            var fqdn = machine.FQDN?.Trim().ToLower();
             foreach (var field in fields)
             {
                 var value = (field switch
@@ -155,6 +157,13 @@ namespace Ghosts.Api.Infrastructure.Services
                     "resolvedhost" => machines.Where(o => o.ResolvedHost.ToLower() == value),
                     _ => machines.Where(o => o.Name.ToLower() == value)
                 };
+                // Exercises repeat host names in every team (ws1-1.int.cb01, ws1-1.int.cb02): a record with another FQDN is another machine
+                // ponytail: a machine whose FQDN changes gets a new record unless it sends its stored ghosts-id
+                if (field != "fqdn" && !string.IsNullOrEmpty(fqdn))
+                {
+                    query = query.Where(o => o.FQDN == null || o.FQDN == "" || o.FQDN.ToLower() == fqdn);
+                }
+
                 var match = await query.OrderByDescending(o => o.LastReportedUtc).FirstOrDefaultAsync(ct);
                 if (match != null) return match;
             }
