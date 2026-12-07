@@ -95,7 +95,8 @@ namespace Ghosts.Api.Infrastructure.Data
 
         /// <summary>
         /// The Chronicle link's columns (which record and planned event an execution, item or thin scenario came from, and
-        /// what has been published back) and its cursors table, as EnsureCreated builds them from the model.
+        /// what has been published back), its cursors, the planned events it has matched to workflows, and the workflows a
+        /// model drafted, as EnsureCreated builds them from the model.
         /// </summary>
         private static async Task EnsureChronicleLinkSchema(ApplicationDbContext context, ILogger<DbInitializer> logger)
         {
@@ -118,12 +119,37 @@ namespace Ghosts.Api.Infrastructure.Data
                         sequence    BIGINT NOT NULL,
                         updatedat   TIMESTAMP WITHOUT TIME ZONE NOT NULL,
                         CONSTRAINT pk_chronicle_cursors PRIMARY KEY (chronicleid)
+                    );
+                    ALTER TABLE chronicle_cursors ADD COLUMN IF NOT EXISTS matchedsequence BIGINT NOT NULL DEFAULT 0;
+                    CREATE TABLE IF NOT EXISTS chronicle_matches (
+                        chronicleid    TEXT NOT NULL,
+                        plannedeventid TEXT NOT NULL,
+                        fingerprint    TEXT,
+                        matchedat      TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+                        CONSTRAINT pk_chronicle_matches PRIMARY KEY (chronicleid, plannedeventid)
+                    );
+                    CREATE TABLE IF NOT EXISTS workflow_drafts (
+                        id             UUID NOT NULL,
+                        chronicleid    TEXT,
+                        plannedeventid TEXT,
+                        eventtitle     TEXT,
+                        assignmentid   TEXT,
+                        ref            TEXT,
+                        name           TEXT,
+                        workflow       TEXT,
+                        catalog        TEXT,
+                        status         TEXT,
+                        n8nid          TEXT,
+                        createdat      TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+                        decidedat      TIMESTAMP WITHOUT TIME ZONE,
+                        decidedby      TEXT,
+                        CONSTRAINT pk_workflow_drafts PRIMARY KEY (id)
                     );";
                 await cmd.ExecuteNonQueryAsync();
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Could not verify/add the Chronicle link's columns and chronicle_cursors table");
+                logger.LogWarning(ex, "Could not verify/add the Chronicle link's columns and its chronicle_cursors, chronicle_matches and workflow_drafts tables");
             }
         }
 

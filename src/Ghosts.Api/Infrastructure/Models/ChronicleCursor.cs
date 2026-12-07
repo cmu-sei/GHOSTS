@@ -15,5 +15,8 @@ public class ChronicleCursor
 
     public long Sequence { get; set; }
 
+    /// <summary>The last entry GHOSTS had seen when it last matched the record's planned events to workflows.</summary>
+    public long MatchedSequence { get; set; }
+
     public DateTime UpdatedAt { get; set; }
 }
