@@ -22,9 +22,7 @@ doesn't answer at all.
 |---|---|
 | `GET /api/v1/base` | Check a base is deployed, and that it is the one the scenario names |
 | `GET /api/v1/capabilities` | Pick images and roles for hosts, and check GraySpace can run jobs |
-| `GET /api/v1/slices` | List stored enclaves for the authoring agent |
 | `PUT /api/v1/slices/{slug}` | Store the scenario's enclave. It returns a version and findings |
-| `POST /api/v1/slices/{slug}/validate` | Check a draft's terrain while authoring. Nothing is stored |
 | `POST /api/v1/instances` | Build the enclave for an execution: `{slice, version, prefix: "g{id}"}` returns a job |
 | `GET /api/v1/jobs/{id}`, `/jobs/{id}/log` | Follow the build's stages and log |
 | `POST /api/v1/jobs/{id}/retry` | Resume a failed build from the stage that failed |
@@ -88,10 +86,6 @@ NPCs bind to the manifest's `ghosts-client` hosts by the hostname they report: t
 
 The execution map draws the layer and applies GraySpace's `feature.update` and `guest.update` events live. GHOSTS
 relays every event from `/api/v1/events` to the frontend as `TerrainEvent` on the execution hub.
-
-The authoring agent has two read-only tools:
-- `terrain_capabilities` returns the base, the images, roles and ISPs, and the stored enclaves.
-- `terrain_validate` checks a validated draft's terrain as GraySpace would build it.
 
 ## Settings
 

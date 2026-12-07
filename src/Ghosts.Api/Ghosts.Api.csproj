@@ -59,23 +59,8 @@
     <ProjectReference Include="..\Ghosts.Domain\Ghosts.Domain.csproj" />
   </ItemGroup>
 
-  <!-- The scenario-document schema and the ATT&CK index are embedded, not copied: the shipped
-       image is aspnet:10.0 with no repository tree, and a validator that cannot find its schema
-       is a validator that does not run. -->
-  <ItemGroup>
-    <EmbeddedResource Include="..\..\schemas\scenario-document\v1\scenario-document.schema.json">
-      <LogicalName>Ghosts.Api.ScenarioDocuments.scenario-document.schema.json</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="..\..\schemas\scenario-document\corpus\attack-index.json">
-      <LogicalName>Ghosts.Api.ScenarioDocuments.attack-index.json</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="..\..\schemas\scenario-document\corpus\attack-groups.json">
-      <LogicalName>Ghosts.Api.ScenarioDocuments.attack-groups.json</LogicalName>
-    </EmbeddedResource>
-  </ItemGroup>
-
-  <!-- The workflow catalog: the description beside each shipped n8n workflow, embedded for the same reason, and the
-       workflows themselves, which a model drafting a new one is shown as examples. -->
+  <!-- The workflow catalog: the description beside each shipped n8n workflow, embedded because the shipped image has
+       no repository tree, and the workflows themselves, which a model drafting a new one is shown as examples. -->
   <ItemGroup>
     <EmbeddedResource Include="..\..\configuration\n8n-workflows\*.catalog.json">
       <LogicalName>Ghosts.Api.WorkflowCatalog.%(Filename)%(Extension)</LogicalName>

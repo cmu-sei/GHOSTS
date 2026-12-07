@@ -9,9 +9,9 @@ namespace Ghosts.Api.Infrastructure.Models;
 /// <summary>
 /// What a scenario document says about a row that none of its columns hold, kept in the row's extras
 /// (jsonb) in the document's own shape: import stores an item's leftover keys as they are, export merges
-/// them back, and the scenario screens edit them. The records mirror schemas/scenario-document/v1 —
-/// their camelCase names are the document's keys. Typed rather than raw JSON because PUT reads with
-/// Newtonsoft and the hub with System.Text.Json, and neither reads the other's JSON object type.
+/// them back. Scenarios are no longer authored in GHOSTS; executions still read these, and the Chronicle link
+/// writes an item's event details here. The records mirror scenario-document v1, whose camelCase names are
+/// the document's keys.
 /// </summary>
 public static class ScenarioExtras
 {

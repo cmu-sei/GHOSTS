@@ -1,6 +1,6 @@
 # Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-# Build context is the repo root: Ghosts.Api embeds files from schemas/, outside src/.
+# Build context is the repo root: Ghosts.Api embeds files from configuration/, outside src/.
 
 # multi-stage target: dev
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS dev
@@ -8,9 +8,6 @@ FROM mcr.microsoft.com/dotnet/sdk:11.0 AS dev
 COPY src/Ghosts.Api/. /app/Ghosts.Api
 COPY src/Ghosts.Domain/. /app/Ghosts.Domain
 COPY src/Ghosts.Animator/. /app/Ghosts.Animator
-# Embedded by Ghosts.Api.csproj as ../../schemas/scenario-document/...
-COPY schemas/scenario-document/v1 /schemas/scenario-document/v1
-COPY schemas/scenario-document/corpus /schemas/scenario-document/corpus
 # Embedded by Ghosts.Api.csproj as ../../configuration/n8n-workflows/*.catalog.json
 COPY configuration/n8n-workflows /configuration/n8n-workflows
 

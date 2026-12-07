@@ -176,26 +176,16 @@ public class Program
         builder.Services.AddHttpClient<N8nClient>();
         builder.Services.AddHostedService<Infrastructure.Chronicle.ChronicleLink>();
 
-        // Scenario Builder services
-        builder.Services.AddScoped<IScenarioSourceService, ScenarioSourceService>();
-        builder.Services.AddScoped<IScenarioGraphService, ScenarioGraphService>();
-        builder.Services.AddScoped<IScenarioExtractionService, ScenarioExtractionService>();
-        builder.Services.AddSingleton<ScenarioExtractionRunner>(); // J9: extraction runs when a source is added
-        builder.Services.AddScoped<IScenarioEnrichmentService, ScenarioEnrichmentService>();
-        builder.Services.AddScoped<IScenarioCompilerService, ScenarioCompilerService>();
+        // ATT&CK data: the import at startup and the lookups under api/attack
+        builder.Services.AddScoped<IAttackDataService, AttackDataService>();
         builder.Services.AddScoped<IEvidenceProcessor, EvidenceProcessorService>();
-        builder.Services.AddScoped<Ghosts.Api.Infrastructure.ScenarioDocuments.IScenarioDryRunService,
-            Ghosts.Api.Infrastructure.ScenarioDocuments.ScenarioDryRunService>();
 
-        // Scenario authoring: the agent loop, its model, and its configuration
+        // The model matching and drafting ask (the ScenarioAuthoring section, named for what it used to serve)
         builder.Services.Configure<Ghosts.Api.Infrastructure.Models.ScenarioAuthoringOptions>(
             builder.Configuration.GetSection("ScenarioAuthoring"));
         builder.Services.AddScoped<IAuthoringModel, BedrockAuthoringModel>();
-        builder.Services.AddScoped<IScenarioAuthoringService, ScenarioAuthoringService>();
-        builder.Services.AddSingleton<IAuthoringProgress, HubAuthoringProgress>();
-        builder.Services.AddSingleton<ScenarioAuthoringRunner>();
 
-        // The signed-in user, for drafts and publishing, and the filter that hides drafts
+        // The signed-in user, who approves or rejects a drafted workflow
         builder.Services.AddScoped<Ghosts.Api.Infrastructure.CurrentUser>();
 
         builder.Services.AddScoped<IClientResultsService, ClientResultsService>();
@@ -309,8 +299,6 @@ public class Program
         app.MapHub<ClientHub>("/api/clientHub").AllowAnonymous();
         app.MapHub<ActivityHub>("/hubs/activities");
         app.MapHub<ActivityHub>("/api/hubs/activities");
-        app.MapHub<ScenarioBuilderHub>("/hubs/scenarioBuilder");
-        app.MapHub<ScenarioBuilderHub>("/api/hubs/scenarioBuilder");
         app.MapHub<ExecutionHub>("/hubs/execution");
         app.MapHub<ExecutionHub>("/api/hubs/execution");
 

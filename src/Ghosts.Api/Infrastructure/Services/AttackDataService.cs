@@ -14,21 +14,17 @@ using NLog;
 
 namespace Ghosts.Api.Infrastructure.Services
 {
-    public interface IScenarioEnrichmentService
+    /// <summary>MITRE ATT&amp;CK: importing its STIX bundle into the database, and looking techniques and groups up.</summary>
+    public interface IAttackDataService
     {
         Task ImportAttackDataAsync(string stixJsonPath, CancellationToken ct);
         Task<List<AttackTechnique>> SearchTechniquesAsync(string query, string tactic, CancellationToken ct);
         Task<List<AttackGroup>> SearchGroupsAsync(string query, CancellationToken ct);
         Task<AttackTechnique> GetTechniqueAsync(string techniqueId, CancellationToken ct);
         Task<AttackGroup> GetGroupAsync(string groupId, CancellationToken ct);
-        Task<List<AttackTechniqueSummaryDto>> GetTechniquesForGroupAsync(string groupId, CancellationToken ct);
-        Task<ScenarioEnrichment> ApplyTechniqueAsync(int scenarioId, ApplyAttackEnrichmentDto dto, CancellationToken ct);
-        Task<ScenarioEnrichment> ApplyGroupAsync(int scenarioId, ApplyGroupEnrichmentDto dto, CancellationToken ct);
-        Task<List<ScenarioEnrichment>> GetEnrichmentsAsync(int scenarioId, CancellationToken ct);
-        Task DeleteEnrichmentAsync(int enrichmentId, CancellationToken ct);
     }
 
-    public class ScenarioEnrichmentService(ApplicationDbContext context) : IScenarioEnrichmentService
+    public class AttackDataService(ApplicationDbContext context) : IAttackDataService
     {
         private static readonly Logger _log = LogManager.GetCurrentClassLogger();
         private readonly ApplicationDbContext _context = context;
@@ -229,144 +225,6 @@ namespace Ghosts.Api.Infrastructure.Services
             }
 
             return group;
-        }
-
-        public async Task<List<AttackTechniqueSummaryDto>> GetTechniquesForGroupAsync(string groupId, CancellationToken ct)
-        {
-            var group = await _context.AttackGroups
-                .Include(g => g.TechniqueUsages)
-                    .ThenInclude(tu => tu.Technique)
-                .FirstOrDefaultAsync(g => g.Id == groupId, ct);
-
-            if (group == null)
-            {
-                _log.Warn($"Group not found: {groupId}");
-                throw new InvalidOperationException($"Group not found: {groupId}");
-            }
-
-            return group.TechniqueUsages
-                .Select(tu => new AttackTechniqueSummaryDto(
-                    tu.Technique.Id,
-                    tu.Technique.Name,
-                    tu.Technique.Tactics,
-                    tu.Technique.IsSubtechnique))
-                .ToList();
-        }
-
-        public async Task<ScenarioEnrichment> ApplyTechniqueAsync(int scenarioId, ApplyAttackEnrichmentDto dto, CancellationToken ct)
-        {
-            var scenario = await _context.Scenarios.FindAsync(scenarioId);
-            if (scenario == null)
-            {
-                _log.Error($"Scenario not found: {scenarioId}");
-                throw new InvalidOperationException("Scenario not found");
-            }
-
-            var technique = await GetTechniqueAsync(dto.TechniqueId, ct);
-
-            var techniqueData = new
-            {
-                technique.Id,
-                technique.Name,
-                technique.Description,
-                technique.Tactics,
-                technique.Platforms,
-                technique.DataSources,
-                technique.Detection,
-                technique.Url,
-                technique.IsSubtechnique,
-                technique.ParentId
-            };
-
-            var enrichment = new ScenarioEnrichment
-            {
-                ScenarioId = scenarioId,
-                EntityId = dto.EntityId,
-                EnrichmentType = "AttackTechnique",
-                ExternalId = technique.Id,
-                Name = technique.Name,
-                Description = technique.Description,
-                Data = JsonSerializer.Serialize(techniqueData),
-                Source = "MitreAttack",
-                CreatedAt = DateTime.UtcNow
-            };
-
-            _context.ScenarioEnrichments.Add(enrichment);
-            await _context.SaveChangesAsync(ct);
-
-            _log.Info($"Applied technique {technique.Id} to scenario {scenarioId}");
-
-            return enrichment;
-        }
-
-        public async Task<ScenarioEnrichment> ApplyGroupAsync(int scenarioId, ApplyGroupEnrichmentDto dto, CancellationToken ct)
-        {
-            var scenario = await _context.Scenarios.FindAsync(scenarioId);
-            if (scenario == null)
-            {
-                _log.Error($"Scenario not found: {scenarioId}");
-                throw new InvalidOperationException("Scenario not found");
-            }
-
-            var group = await GetGroupAsync(dto.GroupId, ct);
-
-            var groupData = new
-            {
-                group.Id,
-                group.Name,
-                group.Aliases,
-                group.Description,
-                group.Url,
-                Techniques = group.TechniqueUsages.Select(tu => new
-                {
-                    tu.Technique.Id,
-                    tu.Technique.Name,
-                    tu.Use
-                }).ToList()
-            };
-
-            var enrichment = new ScenarioEnrichment
-            {
-                ScenarioId = scenarioId,
-                EntityId = dto.EntityId,
-                EnrichmentType = "AttackGroup",
-                ExternalId = group.Id,
-                Name = group.Name,
-                Description = group.Description,
-                Data = JsonSerializer.Serialize(groupData),
-                Source = "MitreAttack",
-                CreatedAt = DateTime.UtcNow
-            };
-
-            _context.ScenarioEnrichments.Add(enrichment);
-            await _context.SaveChangesAsync(ct);
-
-            _log.Info($"Applied group {group.Id} to scenario {scenarioId}");
-
-            return enrichment;
-        }
-
-        public async Task<List<ScenarioEnrichment>> GetEnrichmentsAsync(int scenarioId, CancellationToken ct)
-        {
-            return await _context.ScenarioEnrichments
-                .Where(e => e.ScenarioId == scenarioId)
-                .OrderBy(e => e.CreatedAt)
-                .ToListAsync(ct);
-        }
-
-        public async Task DeleteEnrichmentAsync(int enrichmentId, CancellationToken ct)
-        {
-            var enrichment = await _context.ScenarioEnrichments.FindAsync(enrichmentId);
-            if (enrichment == null)
-            {
-                _log.Error($"Enrichment not found: {enrichmentId}");
-                throw new InvalidOperationException("Enrichment not found");
-            }
-
-            _context.ScenarioEnrichments.Remove(enrichment);
-            await _context.SaveChangesAsync(ct);
-
-            _log.Info($"Deleted enrichment: {enrichmentId}");
         }
 
         // Helper methods for STIX parsing

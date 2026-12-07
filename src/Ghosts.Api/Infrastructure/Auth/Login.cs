@@ -230,7 +230,7 @@ namespace Ghosts.Api.Infrastructure.Auth
         public static void AddRoles(ClaimsIdentity identity, IEnumerable<string> roles)
         {
             // Only GHOSTS's own roles: Keycloak's built-ins (default-roles-*, offline_access, ...) mean nothing here,
-            // as in Chronicle and Scenario Builder.
+            // as in Chronicle and Mission Control.
             foreach (var role in roles.Select(Roles.Normalize).Where(r => Roles.All.Contains(r)).Distinct())
                 if (!identity.HasClaim(identity.RoleClaimType, role))
                     identity.AddClaim(new Claim(identity.RoleClaimType, role));

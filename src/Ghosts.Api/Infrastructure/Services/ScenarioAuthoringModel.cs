@@ -13,8 +13,8 @@ using Microsoft.Extensions.Options;
 namespace Ghosts.Api.Infrastructure.Services
 {
     /// <summary>
-    /// The one model call scenario authoring makes. It takes and returns the Converse types as they are, so
-    /// that every content block of a reply, reasoning included, reaches the service whole. A test scripts it.
+    /// The one model call GHOSTS makes when matching planned events to workflows and drafting new ones. It takes and
+    /// returns the Converse types as they are. A test scripts it.
     /// </summary>
     public interface IAuthoringModel
     {
@@ -24,7 +24,7 @@ namespace Ghosts.Api.Infrastructure.Services
     /// <summary>
     /// Bedrock's Converse API. Credentials as BedrockChatService takes them: explicit keys from the
     /// environment, otherwise the default credential chain. Never from configuration, never to the browser.
-    /// The SDK's own retries are off: the service retries a 503 once and records each attempt (F4, H1).
+    /// The SDK's own retries are off.
     /// </summary>
     public class BedrockAuthoringModel(IOptions<ScenarioAuthoringOptions> options) : IAuthoringModel
     {

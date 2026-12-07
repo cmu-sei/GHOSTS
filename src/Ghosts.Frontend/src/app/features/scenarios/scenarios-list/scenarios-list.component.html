@@ -1,23 +1,12 @@
 <div class="page-header">
   <h1>Scenarios</h1>
-  @if (canCreate()) {
-  <button mat-raised-button color="primary" [matMenuTriggerFor]="newScenarioMenu">
-    <i class="fas fa-plus"></i>
-    New Scenario
-    <i class="fas fa-caret-down" style="margin-left:6px;margin-right:0"></i>
-  </button>
-  }
-  <mat-menu #newScenarioMenu="matMenu">
-    <button mat-menu-item (click)="createNewScenario()">
-      <i class="fas fa-project-diagram"></i>
-      <span>Use Scenario Builder</span>
-    </button>
-    <button mat-menu-item (click)="createNewScenarioManual()">
-      <i class="fas fa-edit"></i>
-      <span>Manual Entry</span>
-    </button>
-  </mat-menu>
 </div>
+
+<p class="built-elsewhere" role="note">
+  <i class="fas fa-info-circle"></i>
+  Scenarios are built in Mission Control. The ones listed here can be viewed, and those made in GHOSTS before can
+  still be executed; to change a scenario, build it in Mission Control.
+</p>
 
 <div class="search-container">
   <app-search-bar (searchChange)="onSearchChange($event)"></app-search-bar>
@@ -53,14 +42,7 @@
 <div class="empty-state">
   <i class="fas fa-folder-open"></i>
   <h2>No scenarios yet</h2>
-  <p>Create your first cyber exercise scenario to get started</p>
-  @if (canCreate()) {
-  <button mat-raised-button color="primary" [matMenuTriggerFor]="newScenarioMenu">
-    <i class="fas fa-plus"></i>
-    New Scenario
-    <i class="fas fa-caret-down" style="margin-left:6px;margin-right:0"></i>
-  </button>
-  }
+  <p>Build a scenario in Mission Control. When it is executed, GHOSTS picks the execution up.</p>
 </div>
 }
 
@@ -68,18 +50,17 @@
 @if (!loading() && !error() && scenarios().length > 0) {
 <div class="scenarios-grid">
   @for (scenario of filteredScenarios(); track scenario.id) {
-  <mat-card class="scenario-card" (click)="editScenario(scenario.id)">
+  <mat-card class="scenario-card" (click)="viewScenario(scenario.id)">
     <mat-card-header>
       <mat-card-title>
         {{ scenario.name }}
-        @if (!scenario.publishedAt) {
-        <span class="draft-badge" title="Visible only to its author; cannot be run until published">
-          <i class="fas fa-pencil"></i> Draft
+        @if (fromMissionControl(scenario)) {
+        <span class="source-badge" [title]="'Chronicle record ' + scenario.chronicleId">
+          <i class="fas fa-satellite-dish"></i> Mission Control
         </span>
-        }
-        @if (scenario.builderStatus && scenario.builderStatus !== 'None') {
-        <span class="builder-badge" [title]="'Builder status: ' + scenario.builderStatus">
-          <i class="fas fa-project-diagram"></i> {{ scenario.builderStatus }}
+        } @else if (!scenario.publishedAt) {
+        <span class="draft-badge" title="Visible only to its members; a draft cannot be executed">
+          <i class="fas fa-pencil"></i> Draft
         </span>
         }
       </mat-card-title>
@@ -107,64 +88,28 @@
           <span>{{ scenario.timeline.events.length }} Events</span>
         </div>
         }
-        @if (scenario.simulationMechanics) {
+        @if (scenario.gameMechanics) {
         <div class="stat-item">
           <i class="fas fa-clock"></i>
-          <span>{{ scenario.simulationMechanics.durationHours }}h Duration</span>
+          <span>{{ scenario.gameMechanics.durationHours }}h Duration</span>
         </div>
         }
       </div>
     </mat-card-content>
     <mat-card-actions>
-      <button mat-button color="primary" (click)="editScenario(scenario.id); $event.stopPropagation()">
-        <i class="fas {{ has(scenario, 'edit') ? 'fa-edit' : 'fa-eye' }}"></i>
-        {{ has(scenario, 'edit') ? 'Edit' : 'View' }}
+      <button mat-button color="primary" (click)="viewScenario(scenario.id); $event.stopPropagation()">
+        <i class="fas fa-eye"></i>
+        View
       </button>
-      @if (has(scenario, 'edit')) {
-      <button
-        mat-button
-        color="accent"
-        (click)="openBuilder(scenario.id, $event)">
-        <i class="fas fa-project-diagram"></i>
-        Builder
-      </button>
-      }
-      @if (!scenario.publishedAt && has(scenario, 'manage')) {
-      <button
-        mat-button
-        color="accent"
-        (click)="publishScenario(scenario, $event)">
-        <i class="fas fa-check-circle"></i>
-        Publish
-      </button>
-      }
-      @if (has(scenario, 'run')) {
+      @if (has(scenario, 'run') && !fromMissionControl(scenario)) {
       <button
         mat-button
         color="accent"
         [disabled]="!scenario.publishedAt"
-        [title]="scenario.publishedAt ? '' : 'Publish this draft before running it'"
+        [title]="scenario.publishedAt ? '' : 'A draft cannot be executed'"
         (click)="executeScenario(scenario, $event)">
         <i class="fas fa-play"></i>
         Execute
-      </button>
-      }
-      <button
-        mat-button
-        color="accent"
-        [matMenuTriggerFor]="exportMenu"
-        (click)="$event.stopPropagation()">
-        <i class="fas fa-file-export"></i>
-        Export
-      </button>
-      <mat-menu #exportMenu="matMenu">
-        <button mat-menu-item (click)="exportScenario(scenario, $event)">Scenario document (.json)</button>
-        <button mat-menu-item (click)="exportPlan(scenario, $event)">Exercise plan (.md)</button>
-      </mat-menu>
-      @if (has(scenario, 'manage')) {
-      <button mat-button color="warn" (click)="deleteScenario(scenario, $event)">
-        <i class="fas fa-trash"></i>
-        Delete
       </button>
       }
     </mat-card-actions>

@@ -36,20 +36,8 @@ public class Scenario
     public ICollection<Execution> Executions { get; set; } = new List<Execution>();
     public virtual ICollection<NpcRecord> Npcs { get; set; } = new List<NpcRecord>();
 
-    // Scenario Builder navigation properties
-    public string BuilderStatus { get; set; } = "None"; // None, Sources, Extracted, Enriched, Compiled
-
-    /// <summary>The model the Scenario Builder uses for this scenario, for extraction and the conversation alike; null for the default.</summary>
-    [System.ComponentModel.DataAnnotations.MaxLength(200)]
-    public string BuilderModel { get; set; }
-
-    /// <summary>The model's effort level for this scenario's conversations (H3); null for the model's default.</summary>
-    [System.ComponentModel.DataAnnotations.MaxLength(20)]
-    public string BuilderEffort { get; set; }
-    public ICollection<ScenarioSource> Sources { get; set; } = new List<ScenarioSource>();
-    public ICollection<ScenarioEntity> Entities { get; set; } = new List<ScenarioEntity>();
-    public ICollection<ScenarioEdge> Edges { get; set; } = new List<ScenarioEdge>();
-    public ICollection<ScenarioEnrichment> Enrichments { get; set; } = new List<ScenarioEnrichment>();
+    /// <summary>How far the former scenario builder got with it; kept for the scenarios it built.</summary>
+    public string BuilderStatus { get; set; } = "None";
     public ICollection<ScenarioCompilation> Compilations { get; set; } = new List<ScenarioCompilation>();
     public ICollection<Objective> Objectives { get; set; } = new List<Objective>();
 }
@@ -275,74 +263,9 @@ public record ScenarioDto(
     ScenarioExtrasDto Extras = null,
     // The caller's membership role (Owner, Editor, Deployer, Participant or null) and rights, so the UI can decide what to show
     string Membership = null,
-    string[] Rights = null
-);
-
-public record CreateScenarioDto(
-    string Name,
-    string Description,
-    ScenarioParametersDto ScenarioParameters,
-    TechnicalEnvironmentDto TechnicalEnvironment,
-    GameMechanicsDto GameMechanics,
-    TimelineDto Timeline,
-    List<ScenarioEntityImportDto> Entities = null,
-    List<ScenarioEdgeImportDto> Edges = null,
-    List<ScenarioObjectiveImportDto> Objectives = null,
-    ScenarioExtrasDto Extras = null
-);
-
-/// <summary>An entity created with the scenario. <see cref="Id"/> is document-local; edges refer to it.</summary>
-public record ScenarioEntityImportDto(
-    string Id,
-    string Name,
-    string Type,
-    string Description,
-    string Properties,
-    string ExternalId,
-    string Origin,
-    decimal Confidence,
-    bool IsReviewed
-);
-
-/// <summary>An edge created with the scenario, between two document-local entity ids.</summary>
-public record ScenarioEdgeImportDto(
-    string From,
-    string To,
-    string Type,
-    string Label,
-    decimal Weight,
-    string Properties,
-    string Origin,
-    decimal Confidence,
-    bool IsReviewed
-);
-
-/// <summary>
-/// An objective created with the scenario. <see cref="Id"/> is document-local: timeline events
-/// refer to it, and create rewrites those references to the database ids it assigns.
-/// </summary>
-public record ScenarioObjectiveImportDto(
-    int Id,
-    int? ParentId,
-    string Name,
-    string Description,
-    string Type,
-    int Priority,
-    string SuccessCriteria,
-    string Assigned,
-    int SortOrder,
-    ObjectiveExtrasDto Extras = null
-);
-
-public record UpdateScenarioDto(
-    string Name,
-    string Description,
-    ScenarioParametersDto ScenarioParameters,
-    TechnicalEnvironmentDto TechnicalEnvironment,
-    GameMechanicsDto GameMechanics,
-    TimelineDto Timeline,
-    string BuilderStatus = null,
-    ScenarioExtrasDto Extras = null
+    string[] Rights = null,
+    // The Chronicle scenario record this is the thin row for; null for a scenario made in GHOSTS
+    string ChronicleId = null
 );
 
 public record ScenarioParametersDto(

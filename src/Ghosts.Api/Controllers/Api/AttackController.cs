@@ -15,7 +15,7 @@ namespace Ghosts.Api.Controllers.Api
 {
     [Route("api/attack")]
     [ApiController]
-    public class AttackController(IScenarioEnrichmentService enrichmentService) : ControllerBase
+    public class AttackController(IAttackDataService attackData) : ControllerBase
     {
         private static readonly Logger _log = LogManager.GetCurrentClassLogger();
 
@@ -25,7 +25,7 @@ namespace Ghosts.Api.Controllers.Api
         {
             try
             {
-                var techniques = await enrichmentService.SearchTechniquesAsync(q, tactic, ct);
+                var techniques = await attackData.SearchTechniquesAsync(q, tactic, ct);
                 var dtos = techniques.Select(t => new AttackTechniqueSummaryDto(
                     t.Id, t.Name, t.Tactics, t.IsSubtechnique)).ToList();
                 return Ok(dtos);
@@ -43,7 +43,7 @@ namespace Ghosts.Api.Controllers.Api
         {
             try
             {
-                var technique = await enrichmentService.GetTechniqueAsync(id, ct);
+                var technique = await attackData.GetTechniqueAsync(id, ct);
                 return Ok(new AttackTechniqueDto(
                     technique.Id, technique.Name, technique.Description,
                     technique.Tactics, technique.Platforms, technique.Url,
@@ -61,7 +61,7 @@ namespace Ghosts.Api.Controllers.Api
         {
             try
             {
-                var groups = await enrichmentService.SearchGroupsAsync(q, ct);
+                var groups = await attackData.SearchGroupsAsync(q, ct);
                 var dtos = groups.Select(g => new AttackGroupSummaryDto(
                     g.Id, g.Name, g.Aliases, g.TechniqueUsages?.Count ?? 0)).ToList();
                 return Ok(dtos);
@@ -79,7 +79,7 @@ namespace Ghosts.Api.Controllers.Api
         {
             try
             {
-                var group = await enrichmentService.GetGroupAsync(id, ct);
+                var group = await attackData.GetGroupAsync(id, ct);
                 var techniques = group.TechniqueUsages?.Select(tu =>
                     new AttackTechniqueSummaryDto(tu.Technique.Id, tu.Technique.Name,
                         tu.Technique.Tactics, tu.Technique.IsSubtechnique)).ToList();
@@ -105,7 +105,7 @@ namespace Ghosts.Api.Controllers.Api
                     return BadRequest($"ATT&CK data file not found at {stixPath}");
                 }
 
-                await enrichmentService.ImportAttackDataAsync(stixPath, ct);
+                await attackData.ImportAttackDataAsync(stixPath, ct);
                 return Ok(new { message = "ATT&CK data imported successfully" });
             }
             catch (Exception ex)

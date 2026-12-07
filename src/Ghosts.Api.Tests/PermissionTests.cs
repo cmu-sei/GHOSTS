@@ -130,16 +130,11 @@ public class PermissionTests
         { "GET", "/api/social", "cd", "int" },
         { "GET", "/api/npcchat/config", "ro", "int" },
         // ATT&CK: any signed-in user reads, Administrator imports
-        { "GET", "/api/attack/index/techniques?q=phish", "none", "" },
+        { "GET", "/api/attack/techniques?q=phish", "none", "" },
         { "POST", "/api/attack/import", "admin", "cd" },
         // Objectives and hypotheses: Content Developer
         { "GET", "/api/objectives", "cd", "ro" },
         { "POST", "/api/hypotheses", "cd", "ro" },
-        // Scenarios: create, validate and import are Content Developer
-        { "POST", "/api/scenarios", "cd", "ro" },
-        { "POST", "/api/scenarios/validate", "cd", "int" },
-        // AI authoring: Content Developer
-        { "GET", "/api/scenario-authoring/models", "cd", "ro" },
         // n8n animations: Range Operator
         { "GET", "/api/animations/jobs", "ro", "cd" },
         { "GET", "/api/animations/workflows/catalog", "ro", "cd" },
@@ -177,7 +172,7 @@ public class PermissionTests
         Assert.Equal(["ViewAttack"], await Of("none"));
         Assert.Contains("ManageMachines", await Of("ro"));
         Assert.DoesNotContain("ManageMachines", await Of("cd"));
-        Assert.Contains("CreateScenarios", await Of("cd"));
+        Assert.Contains("EditNpcs", await Of("cd"));
     }
 
     [Fact]
@@ -220,18 +215,8 @@ public class PermissionTests
         { "GET", "/api/scenarios/1", "outsider", HttpStatusCode.NotFound },
         { "GET", "/api/scenarios/1", "cd", HttpStatusCode.NotFound },
         { "GET", "/api/scenarios/2", "cd", null },
-        { "GET", "/api/scenarios/1/builder/sources", "deployer", null },
-        // Edit: Owner and Editor
-        { "PUT", "/api/scenarios/1", "editor", null },
-        { "PUT", "/api/scenarios/1", "owner", null },
-        { "PUT", "/api/scenarios/1", "deployer", HttpStatusCode.Forbidden },
-        { "PUT", "/api/scenarios/1", "participant", HttpStatusCode.Forbidden },
-        { "PUT", "/api/scenarios/1", "ro", HttpStatusCode.Forbidden },
-        { "POST", "/api/scenarios/1/builder/sources/text", "editor", null },
-        { "POST", "/api/scenarios/1/builder/sources/text", "participant", HttpStatusCode.Forbidden },
-        // Publish, delete, members: Owner
-        { "POST", "/api/scenarios/1/publish", "owner", null },
-        { "POST", "/api/scenarios/1/publish", "editor", HttpStatusCode.Forbidden },
+        { "GET", "/api/scenarios/1/npcs", "deployer", null },
+        // Delete, members: Owner
         { "DELETE", "/api/scenarios/1", "editor", HttpStatusCode.Forbidden },
         { "GET", "/api/scenarios/1/members", "owner", null },
         { "GET", "/api/scenarios/1/members", "editor", HttpStatusCode.Forbidden },
@@ -350,19 +335,6 @@ public class PermissionTests
     }
 
     [Fact]
-    public async Task Creating_a_scenario_makes_the_creator_its_owner()
-    {
-        using var api = await WithScenarios();
-        var created = await As(api, "cd").PostAsJsonAsync("/api/scenarios", new { name = "Mine", description = "d" });
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var body = JsonNode.Parse(await created.Content.ReadAsStringAsync())!;
-        Assert.Equal("Owner", (string)body["membership"]!);
-        var id = (int)body["id"]!;
-        Assert.Equal(HttpStatusCode.OK, (await As(api, "cd").GetAsync($"/api/scenarios/{id}/members")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await As(api, "outsider").GetAsync($"/api/scenarios/{id}")).StatusCode);
-    }
-
-    [Fact]
     public async Task Each_authors_scenario_becomes_theirs_on_start_once()
     {
         var api = new GhostsApi(Settings());
@@ -382,42 +354,6 @@ public class PermissionTests
             var rows = await db.ScenarioMemberships.OrderBy(m => m.ScenarioId).Select(m => $"{m.ScenarioId}:{m.Username}:{m.Role}").ToListAsync();
             Assert.Equal(["7:alice:Owner", "8:carol:Owner"], rows);
         }
-    }
-
-    [Fact]
-    public async Task An_authoring_session_is_its_creators()
-    {
-        using var api = await WithScenarios();
-        var created = await As(api, "cd").PostAsJsonAsync("/api/scenario-authoring/sessions", new { });
-        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
-        var id = (string)JsonNode.Parse(await created.Content.ReadAsStringAsync())!["id"]!;
-
-        Assert.Equal(HttpStatusCode.OK, (await As(api, "cd").GetAsync($"/api/scenario-authoring/sessions/{id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await As(api, "cd2").GetAsync($"/api/scenario-authoring/sessions/{id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await As(api, "cd2").PostAsJsonAsync($"/api/scenario-authoring/sessions/{id}/turns", new { message = "hi" })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await As(api, "admin").GetAsync($"/api/scenario-authoring/sessions/{id}")).StatusCode);
-
-        await using var db = api.Db();
-        var session = db.AuthoringSessions.Single();
-        Assert.Equal(("cd", "Content Developer"), (session.CreatedBy, session.CreatedByRoles));
-    }
-
-    [Fact]
-    public async Task A_session_from_before_sign_in_belongs_to_its_scenarios_owners()
-    {
-        using var api = await WithScenarios();
-        await using (var db = api.Db())
-        {
-            db.AuthoringSessions.Add(new AuthoringSession { Id = Guid.Parse("11111111-1111-1111-1111-111111111111"), Model = "m", ScenarioId = 1 });
-            // Two Content Developers on the scenario: cd2 an Owner, cd an Editor
-            db.ScenarioMemberships.AddRange(
-                new ScenarioMembership { ScenarioId = 1, Username = "cd2", Role = MembershipRoles.Owner },
-                new ScenarioMembership { ScenarioId = 1, Username = "cd", Role = MembershipRoles.Editor });
-            await db.SaveChangesAsync();
-        }
-        const string path = "/api/scenario-authoring/sessions/11111111-1111-1111-1111-111111111111";
-        Assert.Equal(HttpStatusCode.NotFound, (await As(api, "cd").GetAsync(path)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await As(api, "cd2").GetAsync(path)).StatusCode);
     }
 
     // ===== Users (Local mode) =====
@@ -564,9 +500,6 @@ public class PermissionTests
     [InlineData("/api/hubs/execution?executionId=1", "participant", true)]
     [InlineData("/api/hubs/execution?executionId=1", "outsider", false)]
     [InlineData("/api/hubs/execution?executionId=1", "cd", false)]
-    [InlineData("/api/hubs/scenarioBuilder?scenarioId=1", "editor", true)]
-    [InlineData("/api/hubs/scenarioBuilder?scenarioId=1", "outsider", false)]
-    [InlineData("/api/hubs/scenarioBuilder", "owner", false)]
     public async Task Hubs_check_the_caller_when_they_connect(string path, string key, bool kept)
     {
         using var api = await WithScenarios();

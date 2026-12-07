@@ -7,10 +7,10 @@ export const SCENARIOS_ROUTES: Routes = [
   },
   {
     path: ':id/:tab',
-    loadComponent: () => import('./scenarios-planner/scenarios-planner.component').then(m => m.ScenariosPlannerComponent)
+    redirectTo: ':id'
   },
   {
     path: ':id',
-    loadComponent: () => import('./scenarios-planner/scenarios-planner.component').then(m => m.ScenariosPlannerComponent)
+    loadComponent: () => import('./scenario-view/scenario-view.component').then(m => m.ScenarioViewComponent)
   }
 ];

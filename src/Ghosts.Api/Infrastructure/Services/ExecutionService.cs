@@ -9,7 +9,6 @@ using System.Threading.Tasks;
 using Ghosts.Animator;
 using Ghosts.Api.Hubs;
 using Ghosts.Api.Infrastructure.Models;
-using Ghosts.Api.Infrastructure.ScenarioDocuments;
 using Ghosts.Api.Infrastructure.Services.ClientServices;
 using Ghosts.Domain;
 using Microsoft.AspNetCore.SignalR;
@@ -202,7 +201,7 @@ namespace Ghosts.Api.Infrastructure.Services
             foreach (var inject in injects)
             {
                 var extras = ScenarioExtras.Read<EventExtrasDto>(inject.Extras);
-                var assigned = string.IsNullOrEmpty(extras?.Owner) ? "White Cell" : ScenarioDocumentMapper.CellName(extras.Owner);
+                var assigned = string.IsNullOrEmpty(extras?.Owner) ? "White Cell" : CellName(extras.Owner);
                 var mode = Enum.TryParse<ExecutionType>(extras?.Execution?.Mode, true, out var parsed) ? parsed : ExecutionType.Manual;
                 execution.TimelineItems.Add(new ExecutionTimelineItem
                 {
@@ -454,7 +453,7 @@ namespace Ghosts.Api.Infrastructure.Services
         public static int ParseTimeOffsetMs(string time)
         {
             if (string.IsNullOrWhiteSpace(time)) return 0;
-            if (ScenarioDocumentMapper.TryOffsetMinutes(time.Trim(), out var minutes)) return minutes * 60_000;
+            if (TryOffsetMinutes(time.Trim(), out var minutes)) return minutes * 60_000;
             var m = Regex.Match(time, @"T\+(\d+)m", RegexOptions.IgnoreCase);
             if (!m.Success) return 0;
             return int.Parse(m.Groups[1].Value) * 60_000;
@@ -464,10 +463,36 @@ namespace Ghosts.Api.Infrastructure.Services
         public static long ParseTimeOffsetMinutes(string time)
         {
             if (string.IsNullOrWhiteSpace(time)) return 0;
-            if (ScenarioDocumentMapper.TryOffsetMinutes(time.Trim(), out var minutes)) return minutes;
+            if (TryOffsetMinutes(time.Trim(), out var minutes)) return minutes;
             var m = Regex.Match(time, @"T\+(\d+)m", RegexOptions.IgnoreCase);
             return m.Success && long.TryParse(m.Groups[1].Value, out var legacy) ? legacy : 0;
         }
+
+        private static readonly Regex Offset = new("^T\\+(?=\\d)([0-9]+d)?([0-9]+h)?([0-9]+m)?$", RegexOptions.Compiled);
+
+        /// <summary>An offset in minutes from T+0, or false if it is not one. "T+3h" is 180, "T+1d2h30m" 1590.</summary>
+        internal static bool TryOffsetMinutes(string offset, out int minutes)
+        {
+            minutes = 0;
+            if (string.IsNullOrEmpty(offset) || !Offset.IsMatch(offset)) return false;
+            var m = Offset.Match(offset);
+            minutes = Part(m.Groups[1], 1440) + Part(m.Groups[2], 60) + Part(m.Groups[3], 1);
+            return true;
+        }
+
+        private static int Part(System.Text.RegularExpressions.Group g, int scale) =>
+            g.Success ? int.Parse(g.Value[..^1], System.Globalization.CultureInfo.InvariantCulture) * scale : 0;
+
+        /// <summary>The cell an inject's owner names ("red-team" is Red Team), or empty for one that names no cell.</summary>
+        internal static string CellName(string owner) => owner switch
+        {
+            "white-cell" => "White Cell",
+            "red-team" => "Red Team",
+            "blue-team" => "Blue Team",
+            "green-cell" => "Green Cell",
+            "unassigned" => "None",
+            _ => string.Empty
+        };
 
         public async Task<Execution> PauseAsync(int id, CancellationToken ct)
         {

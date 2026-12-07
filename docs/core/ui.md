@@ -99,7 +99,12 @@ Manage generated NPC personas:
 
 ### Scenarios
 
-Plan training and exercise scenarios. Each scenario has tabs for Scenario Parameters, Technical Environment, Simulation Mechanics, Timeline, Document, and Entities & Graph. Scenarios can also be authored with the [Scenario Builder](scenario-builder.md).
+Scenarios are built in Mission Control, not here. The Scenarios page lists the scenarios GHOSTS holds, read-only:
+
+- A scenario made in GHOSTS before can be viewed (its timeline, parameters and technical environment) and still executed.
+- A scenario from Mission Control is the thin row GHOSTS keeps for its executions. It is marked **Mission Control**,
+  names its Chronicle record, and has no Execute button: its executions are created and controlled in Mission Control.
+- An Owner manages the scenario's members on its **Members** tab.
 
 ### Executions
 
@@ -145,7 +150,7 @@ The frontend maintains a SignalR WebSocket connection to `/api/hubs/activities` 
 - Workflow execution results from the scheduler
 - Machine connectivity events
 
-The execution pages connect to `/api/hubs/execution?executionId=…`, and the Scenario Builder connects to `/api/hubs/scenarioBuilder?scenarioId=…`.
+The execution pages connect to `/api/hubs/execution?executionId=…`.
 
 ---
 

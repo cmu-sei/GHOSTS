@@ -9,8 +9,8 @@ One setting controls everything: `Authorization:Mode`. The API reads it once, wh
 ## Which mode do I want?
 
 **None (the default).** Nobody signs in. Everyone who can reach GHOSTS is an administrator and can do everything.
-If an auth proxy in front of GHOSTS sends an `X-Forwarded-User` header, GHOSTS uses it as the person's name, so
-their drafts stay theirs. Without the header, everyone is named `admin`. Pick this for one person on a laptop, or
+If an auth proxy in front of GHOSTS sends an `X-Forwarded-User` header, GHOSTS uses it as the person's name, for
+example as who approved a drafted workflow. Without the header, everyone is named `admin`. Pick this for one person on a laptop, or
 when something in front of GHOSTS (a VPN, an auth proxy) already decides who gets in. **None is not a security
 boundary.** Anyone who reaches the API can do anything, and anyone can set the header.
 
@@ -207,31 +207,33 @@ Local mode an Administrator sets them on the Users page. API keys have the roles
 | Role | For | Can | Can't |
 |---|---|---|---|
 | `Administrator` | Whoever runs GHOSTS | Everything: users, webhooks, ATT&CK import, every scenario and execution | — |
-| `Content Developer` | Scenario authors | Create and import scenarios, edit the ones they are an Owner or Editor of, see published scenarios, use AI authoring, manage NPCs, objectives, hypotheses and saved timelines, see machines and timelines | Change machines, send timelines to machines, manage n8n animations, run a scenario they aren't an Owner or Deployer of |
-| `Range Operator` | Whoever runs exercises | See every scenario and execution, start, pause, stop and steer any execution, manage machines, machine groups, timelines sent to machines and n8n animations, see NPCs | Edit scenarios (unless they're an Owner or Editor of it), change NPCs, manage users |
+| `Content Developer` | Content authors | See published scenarios, manage NPCs, objectives, hypotheses and saved timelines, see machines and timelines | Change machines, send timelines to machines, manage n8n animations and drafted workflows, run a scenario they aren't an Owner or Deployer of |
+| `Range Operator` | Whoever runs exercises | See every scenario and execution, start, pause, stop and steer any execution, manage machines, machine groups, timelines sent to machines, n8n animations and drafted workflows, see NPCs | Change NPCs, manage users |
 | `Integration` | Other apps (Pandora, n8n) | Look up NPCs, read one NPC and its activity, connections, beliefs, preferences and knowledge, and record those | Create or delete NPCs, see machines, see scenarios |
 
 Everyone who is signed in, with or without a role, can read the ATT&CK data. In None mode everyone is an
 Administrator, so they can do everything, including seeing every draft.
 
+Scenarios are built in Mission Control, not in GHOSTS, so no role creates or edits one here. Scenarios that were
+made in GHOSTS before stay listed and can still be run.
+
 ### Scenario members
 
 A scenario has members. Each member has one role on that scenario:
 
-| Member role | See it | Change it | Run it | Take part | Publish, delete, manage members |
-|---|---|---|---|---|---|
-| `Owner` | yes | yes | yes | yes | yes |
-| `Editor` | yes | yes | | yes | |
-| `Deployer` | yes | | yes | yes | |
-| `Participant` | yes | | | yes | |
+| Member role | See it | Run it | Take part | Delete it, manage members |
+|---|---|---|---|---|
+| `Owner` | yes | yes | yes | yes |
+| `Editor` | yes | | yes | |
+| `Deployer` | yes | yes | yes | |
+| `Participant` | yes | | yes | |
 
-"Take part" means seeing the scenario's executions and answering their timeline items.
+"Take part" means seeing the scenario's executions and answering their timeline items. Editors could change a
+scenario when GHOSTS still authored them; the role is kept for the memberships that have it.
 
-An AI authoring session belongs to whoever started it; nobody else but an Administrator can open it. The assistant
-works as that person: it only sees and changes the scenarios they could.
-
-- Whoever creates a scenario is its Owner. Scenarios that existed before this version get their author as Owner the
-  first time GHOSTS starts.
+- A scenario's author is its Owner. Scenarios that existed before memberships get their author as Owner the first
+  time GHOSTS starts. The thin scenarios GHOSTS keeps for executions from Mission Control have no members, so only
+  Range Operators and Administrators see them.
 - An Owner adds members on the scenario's page (the **Members** panel), by username. They can add someone before
   that person has ever signed in.
 - A scenario always keeps at least one Owner. To leave, make someone else Owner first.

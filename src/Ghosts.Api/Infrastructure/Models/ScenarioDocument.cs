@@ -11,7 +11,8 @@ namespace Ghosts.Api.Infrastructure.Models;
 // ──────────────────────────────────────────────
 
 /// <summary>
-/// One scenario document as it was imported, beside the rows it was mapped onto. The rows are what
+/// One scenario document as it was imported, beside the rows it was mapped onto. GHOSTS no longer imports
+/// documents; the rows stay, and an execution reads its objectives' conditions from the newest one. The rows are what
 /// GHOSTS runs; the document is what a person wrote, byte for byte. One row per import, so a scenario
 /// keeps its history: the current document is the newest row.
 /// </summary>
@@ -20,7 +21,7 @@ public class ScenarioDocument
 {
     public const string Imported = "import";
     public const string Backfilled = "backfill";
-    /// <summary>Derived from the rows the Scenario Builder's compile wrote, validated with 0 errors before they were kept.</summary>
+    /// <summary>Derived from the rows the former scenario builder's compile wrote, validated with 0 errors before they were kept.</summary>
     public const string Compiled = "compile";
 
     public int Id { get; set; }

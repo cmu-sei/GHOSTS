@@ -33,7 +33,7 @@ namespace Ghosts.Api.Infrastructure.Auth
 
     /// <summary>
     /// The <c>Authorization</c> section. <c>Mode</c> is None (the default), Local or Keycloak; the Keycloak keys are the
-    /// ones Chronicle and Scenario Builder already have.
+    /// ones Chronicle and Mission Control already have.
     /// </summary>
     public class LoginOptions
     {
