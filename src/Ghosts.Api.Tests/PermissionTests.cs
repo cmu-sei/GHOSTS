@@ -142,6 +142,7 @@ public class PermissionTests
         { "GET", "/api/scenario-authoring/models", "cd", "ro" },
         // n8n animations: Range Operator
         { "GET", "/api/animations/jobs", "ro", "cd" },
+        { "GET", "/api/animations/workflows/catalog", "ro", "cd" },
         // Execution map features not tied to an execution in the route: Range Operator
         { "DELETE", "/api/executionmap/features/1", "ro", "cd" },
         // Users: Administrator

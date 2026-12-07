@@ -1,0 +1,18 @@
+{
+  "ref": "super-looper",
+  "name": "Everyday social media posts",
+  "handles": [
+    {
+      "channel": "social",
+      "action": "generate-posts"
+    }
+  ],
+  "inputs": [
+    {
+      "name": "executionId",
+      "required": true,
+      "description": "The execution, from the query string. Its NPCs are the ones the workflow acts for."
+    }
+  ],
+  "description": "Has each of the execution's NPCs write a short post about itself with a language model, publishes it on Pandora and records it on the NPC. Background activity on a schedule; for a post an event dictates, use Post to social media."
+}

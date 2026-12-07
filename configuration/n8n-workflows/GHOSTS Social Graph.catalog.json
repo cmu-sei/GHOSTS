@@ -1,0 +1,18 @@
+{
+  "ref": "social_graph",
+  "name": "Grow the social graph",
+  "handles": [
+    {
+      "channel": null,
+      "action": "update-social-graph"
+    }
+  ],
+  "inputs": [
+    {
+      "name": "executionId",
+      "required": true,
+      "description": "The execution, from the query string. Its NPCs are the ones the workflow acts for."
+    }
+  ],
+  "description": "Picks up to ten of the execution's NPCs at random, connects each to others in the execution if it has no connections yet, and has it learn a topic from some of its connections. Runs on a schedule during an execution, not for a single event."
+}

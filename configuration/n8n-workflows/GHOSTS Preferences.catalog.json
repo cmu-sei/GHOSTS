@@ -1,0 +1,18 @@
+{
+  "ref": "94358d00-953d-4e63-b050-47ffbb67e15f",
+  "name": "Infer preferences",
+  "handles": [
+    {
+      "channel": null,
+      "action": "infer-preferences"
+    }
+  ],
+  "inputs": [
+    {
+      "name": "executionId",
+      "required": true,
+      "description": "The execution, from the query string. Its NPCs are the ones the workflow acts for."
+    }
+  ],
+  "description": "Has a language model read each of the execution's NPC profiles, infer one specific preference and its strength, and saves it on the NPC through the GHOSTS API."
+}

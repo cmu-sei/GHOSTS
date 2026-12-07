@@ -1,0 +1,7 @@
+{
+  "ref": null,
+  "name": "Real-time chat",
+  "handles": [],
+  "inputs": [],
+  "description": "A chatbot that answers from documents loaded into a vector store and posts its replies to Pandora as direct messages. Started from n8n's chat and form, not by scenario events, and shipped inactive."
+}

@@ -74,6 +74,13 @@
     </EmbeddedResource>
   </ItemGroup>
 
+  <!-- The workflow catalog: the description beside each shipped n8n workflow, embedded for the same reason. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\configuration\n8n-workflows\*.catalog.json">
+      <LogicalName>Ghosts.Api.WorkflowCatalog.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
   <ItemGroup>
     <Content Update="nlog.config">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>

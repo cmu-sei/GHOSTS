@@ -1,0 +1,7 @@
+{
+  "ref": null,
+  "name": "Chat with an NPC",
+  "handles": [],
+  "inputs": [],
+  "description": "A person chats with one NPC, by id, from npc-chat.html; the NPC answers in character from its GHOSTS profile. Started from n8n's chat, not by scenario events."
+}

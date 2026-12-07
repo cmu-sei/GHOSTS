@@ -14,7 +14,8 @@ public class N8nWorkflowTests
     public static TheoryData<string> Workflows()
     {
         var data = new TheoryData<string>();
-        foreach (var f in Directory.GetFiles(WorkflowDir(), "*.json").Order()) data.Add(Path.GetFileName(f));
+        foreach (var f in Directory.GetFiles(WorkflowDir(), "*.json").Where(f => !f.EndsWith(".catalog.json")).Order())
+            data.Add(Path.GetFileName(f));
         return data;
     }
 
@@ -192,7 +193,7 @@ public class N8nWorkflowTests
         return list.EnumerateArray().Select(h => h.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "").ToList();
     }
 
-    private static string WorkflowDir()
+    internal static string WorkflowDir()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
         {

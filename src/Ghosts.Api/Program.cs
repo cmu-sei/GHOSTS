@@ -152,6 +152,7 @@ public class Program
         builder.Services.AddScoped<IExecutionDispatcher, ExecutionDispatcher>();
         builder.Services.AddScoped<IExecutionStateService, ExecutionStateService>();
         builder.Services.AddScoped<IExecutionBindingService, ExecutionBindingService>();
+        builder.Services.AddSingleton<WorkflowCatalog>();
 
         // Terrain provider (GraySpace Terrain API 1.3.0). Unset by default; the Aspire AppHost points BaseUrl at GHOSTS's own simulator (/stubs/grayspace).
         builder.Services.Configure<TerrainProviderOptions>(builder.Configuration.GetSection(TerrainProviderOptions.Section));

@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Ghosts.Api.Infrastructure.Animations;
+using Ghosts.Api.Infrastructure.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using NLog;
@@ -103,6 +104,12 @@ public class AnimationJobsController(IServiceProvider serviceProvider) : Control
 
         return Content(json, "application/json");
     }
+
+    /// <summary>The workflow catalog: what each shipped workflow handles, the inputs it takes and what it does.</summary>
+    [SwaggerOperation("WorkflowsCatalog")]
+    [Permission(Permission.ManageAnimations)]
+    [HttpGet("workflows/catalog")]
+    public IEnumerable<WorkflowCatalogEntry> Catalog([FromServices] WorkflowCatalog catalog) => catalog.Entries;
 
     [SwaggerOperation("WorkflowsControl")]
     [Permission(Permission.ManageAnimations)]

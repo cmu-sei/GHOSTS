@@ -1,0 +1,18 @@
+{
+  "ref": "2ce0663c-5402-4f5b-b405-04bdcd72c9d4",
+  "name": "Add connections",
+  "handles": [
+    {
+      "channel": null,
+      "action": "add-connections"
+    }
+  ],
+  "inputs": [
+    {
+      "name": "executionId",
+      "required": true,
+      "description": "The execution, from the query string. Its NPCs are the ones the workflow acts for."
+    }
+  ],
+  "description": "Gives each of the execution's NPCs a new connection to another NPC in the execution, with a near-neutral relationship, through the GHOSTS API."
+}

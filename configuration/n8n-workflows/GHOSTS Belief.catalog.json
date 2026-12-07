@@ -1,0 +1,18 @@
+{
+  "ref": "beliefs",
+  "name": "Update beliefs",
+  "handles": [
+    {
+      "channel": null,
+      "action": "update-beliefs"
+    }
+  ],
+  "inputs": [
+    {
+      "name": "executionId",
+      "required": true,
+      "description": "The execution, from the query string. Its NPCs are the ones the workflow acts for."
+    }
+  ],
+  "description": "Picks up to ten of the execution's NPCs at random and moves each one's belief in a security or voting statement a step, saving it through the GHOSTS API. Runs on a schedule during an execution, not for a single event."
+}
