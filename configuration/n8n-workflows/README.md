@@ -124,6 +124,10 @@ The API embeds the entries at build time (`Ghosts.Api.csproj`) and lists them at
 `src/Ghosts.Api.Tests/WorkflowCatalogTests.cs` fails when a workflow has none, when an entry's ref isn't its
 workflow's webhook path, or when an event workflow lists an input it never reads.
 
+The endpoint also lists the workflows a person approved from a model's drafts; their `workflow` is `null`, because they
+live only in n8n and the database. The API embeds the workflow files too: a model drafting a new workflow is shown the
+event workflows (those with a POST webhook) and their entries as examples. See `docs/core/api/chronicle.md`.
+
 ## Importing by Hand
 
 To add a workflow to an n8n that was provisioned before the workflow shipped: in n8n, Workflows, Import from File,

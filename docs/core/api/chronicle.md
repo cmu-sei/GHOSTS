@@ -24,11 +24,56 @@ and `Chronicle__ApiKey`.
 - **`GET /api/chronicles/{id}/entries/stream?audience=excon&after={n}`:** each record's entries. GHOSTS keeps the last
   entry it handled in `chronicle_cursors`, so after a restart it carries on from there. An entry it hears twice changes
   nothing.
-- **`GET /api/chronicles/{id}?audience=excon`:** the whole record, when GHOSTS builds an execution or brings its timeline
-  up to date.
+- **`GET /api/chronicles/{id}?audience=excon`:** the whole record, when GHOSTS decides how to carry out its events,
+  builds an execution or brings its timeline up to date.
 
-Scenario records are only followed for now. Matching their events to workflows, and publishing assignments for them,
-comes later.
+## Deciding how GHOSTS carries out events
+
+For each record's planned events, GHOSTS decides which are NPC activity and how it will carry each out. It publishes
+each decision into the same record as an As Built `assignment` with `by: ghosts` (id `as-ghosts-{plannedEventId}`).
+It does this when it first follows a record, and again whenever a planned event is added or changed.
+
+- **Whose event it is.** An event whose actor (`inject.from`, or `influence.actorId`) is a persona or persona pool of the
+  record, by id or name, is NPC activity. An event from anyone else is left alone: it gets no assignment from GHOSTS. A
+  cyber event with no actor is left to other apps.
+- **Pass one: the structured fields.** An NPC event's channel and action (the influence action, or the channel's usual
+  action: email send, chat post, social post, document or file drop) are matched against the workflow catalog
+  (`GET /api/animations/workflows/catalog`). A match is published as `state: confirmed`, with `how` "{workflow name}
+  workflow" and the workflow's ref as `reference`. An event on the `web` channel is something NPCs do on their machines:
+  its reference is `npc:BrowserFirefox`, and the execution sends it to its NPCs.
+- **Pass two: a model, for prose.** An event that names no actor is only prose. When a model is configured
+  (`ScenarioAuthoring:Model`, called through Bedrock), the model decides whether it is NPC activity and chooses a
+  workflow from the catalog. Its choice is published as `state: proposed`. With no model configured, the event is left
+  unassigned.
+- **Drafting.** When an NPC event fits nothing in the catalog, and a model is configured, the model drafts an n8n
+  workflow and its catalog entry, using the shipped event workflows as examples. GHOSTS checks the draft: one POST
+  webhook whose path is the entry's ref, a ref nobody else has, connections between nodes that exist, and an entry that
+  says what it handles and does. It stores a draft that passes in `workflow_drafts` and publishes the assignment as
+  `state: needsApproval`. A draft that fails the checks is not kept, and the event stays unassigned.
+
+GHOSTS keeps a fingerprint of what it decided from in `chronicle_matches`. That is the event's title, inject,
+influence, cyber event and expected response, not its time or phase. An event is decided again only when these change.
+A changed decision revises the one assignment, and an event that is removed has its assignment retracted. An assignment
+of GHOSTS's that a person has confirmed is kept as the person left it.
+
+An execution record carries the assignments copied from its scenario, and its execution uses those: only
+`state: confirmed` ones become items. Events the scenario record already decided are not decided again. An event added
+during the execution is decided in the execution's record.
+
+### Drafts wait for a person
+
+Nothing a model drafted reaches n8n or runs until a person approves it. Its assignment is `needsApproval`, which an
+execution doesn't carry out, and it isn't in the catalog. The endpoints, each needing `ManageAnimations`:
+
+| Endpoint | What |
+|---|---|
+| `GET /api/animations/workflows/drafts` | The drafts, newest first, without their workflows |
+| `GET /api/animations/workflows/drafts/{id}` | One draft, with its workflow |
+| `POST /api/animations/workflows/drafts/{id}/approve` | Imports the workflow into n8n through its API (`N8N_API_URL`, `N8N_API_KEY`) and activates it. The draft joins the catalog, and its assignment is revised to `confirmed` |
+| `POST /api/animations/workflows/drafts/{id}/reject` | Sets the draft aside and retracts its assignment |
+
+Approving the same draft again doesn't import it a second time. It only publishes the assignment again, in case that
+failed the first time.
 
 ## An execution record
 
