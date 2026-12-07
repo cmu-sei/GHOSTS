@@ -14,6 +14,10 @@ export interface Execution {
   configuration: string;
   metrics: string;
   errorDetails: string;
+  /** For an execution from Mission Control: its Chronicle execution record; null for one made in GHOSTS. */
+  chronicleId?: string | null;
+  /** The Chronicle scenario record it was executed from. */
+  scenarioChronicleId?: string | null;
 }
 
 export type ExecutionStatus =
@@ -36,6 +40,40 @@ export interface ExecutionSummary {
   scenarioName: string;
   eventCount: number;
   snapshotCount: number;
+  chronicleId?: string | null;
+  scenarioChronicleId?: string | null;
+}
+
+/** Whether Mission Control controls the execution: one from a Chronicle record is started, paused and ended there. */
+export function fromMissionControl(execution: { chronicleId?: string | null } | null | undefined): boolean {
+  return !!execution?.chronicleId;
+}
+
+/** How GHOSTS carries out a planned event: by a workflow, by an NPC action, or not at all (another app's or a person's). */
+export type ChronicleCarrier = 'workflow' | 'npcAction' | 'notGhosts';
+
+/** One planned event of an execution's Chronicle record, as GET api/executions/{id}/chronicle maps it. */
+export interface ChronicleEventMapping {
+  plannedEventId: string;
+  title: string;
+  phase?: string | null;
+  time?: string | null;
+  carrier: ChronicleCarrier;
+  /** GHOSTS's assignment: confirmed, proposed (a model's match, waiting for a person) or needsApproval (a drafted workflow). */
+  state?: string | null;
+  how?: string | null;
+  reference?: string | null;
+  itemId?: number | null;
+  itemStatus?: string | null;
+}
+
+export interface ExecutionChronicle {
+  chronicleId: string;
+  scenarioChronicleId?: string | null;
+  /** False when Chronicle couldn't be read: events are then only the ones GHOSTS made items for. */
+  recordRead: boolean;
+  error?: string | null;
+  events: ChronicleEventMapping[];
 }
 
 export interface ExecutionEvent {
@@ -100,6 +138,8 @@ export interface ExecutionTimelineItem {
   lastFiredAt?: string;
   fireCount: number;
   extras?: string;
+  /** The Chronicle planned event the item carries out, for an execution from Mission Control. */
+  chroniclePlannedEventId?: string | null;
 }
 
 export type TimelineItemStatus =

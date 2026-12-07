@@ -226,6 +226,7 @@ public class PermissionTests
         { "GET", "/api/executions/1", "ro", null },
         { "GET", "/api/executions/1", "outsider", HttpStatusCode.NotFound },
         { "GET", "/api/executions/1/state", "editor", null },
+        { "GET", "/api/executions/1/chronicle", "outsider", HttpStatusCode.NotFound },
         // Run: Owner, Deployer and Range Operators (on a scenario they aren't a member of)
         { "POST", "/api/executions/1/pause", "deployer", null },
         { "POST", "/api/executions/1/pause", "ro", null },

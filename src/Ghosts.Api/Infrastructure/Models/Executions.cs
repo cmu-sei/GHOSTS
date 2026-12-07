@@ -284,7 +284,10 @@ public record ExecutionDto(
     string Metrics,
     string ErrorDetails,
     // The caller's rights on the execution's scenario (viewExecutions, run, takePart...), so the UI can decide what to show
-    string[] Rights = null
+    string[] Rights = null,
+    // Where an execution from Mission Control came from: its Chronicle execution record and scenario record; null for one made in GHOSTS
+    string ChronicleId = null,
+    string ScenarioChronicleId = null
 );
 
 public record CreateExecutionDto(
@@ -339,7 +342,9 @@ public record ExecutionSummaryDto(
     string ScenarioName,
     int EventCount,
     int SnapshotCount,
-    string[] Rights = null
+    string[] Rights = null,
+    string ChronicleId = null,
+    string ScenarioChronicleId = null
 );
 
 public record ExecutionTimelineItemDto(
@@ -363,7 +368,9 @@ public record ExecutionTimelineItemDto(
     string? TriggerCondition,
     DateTime? LastFiredAt,
     int FireCount,
-    string? Extras
+    string? Extras,
+    // The Chronicle planned event the item carries out, for an execution from Mission Control
+    string? ChroniclePlannedEventId = null
 );
 
 public record CompleteTimelineItemDto(

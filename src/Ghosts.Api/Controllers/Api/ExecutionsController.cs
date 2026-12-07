@@ -13,6 +13,8 @@ using Ghosts.Api.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Ghosts.Api.Infrastructure.Auth;
+using Ghosts.Api.Infrastructure.Chronicle;
+using Microsoft.Extensions.Options;
 
 namespace Ghosts.Api.Controllers.Api;
 
@@ -431,6 +433,42 @@ public class ExecutionsController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// For an execution from Mission Control: its Chronicle record and scenario, and how each planned event maps in
+    /// GHOSTS (a workflow, an NPC action, or not GHOSTS'), with GHOSTS's assignment state and its item's state. The
+    /// record is read from Chronicle; when that fails, the events are those GHOSTS made items for. 404 for an execution
+    /// made in GHOSTS.
+    /// </summary>
+    // GET: api/executions/5/chronicle
+    [ExecutionAccess(ScenarioRight.ViewExecutions)]
+    [HttpGet("{id}/chronicle")]
+    public async Task<ActionResult<ExecutionChronicleDto>> GetChronicle(int id, [FromServices] ChronicleClient chronicle,
+        [FromServices] IOptions<ChronicleOptions> options, CancellationToken ct)
+    {
+        var execution = await _dbContext.Executions.AsNoTracking().Include(e => e.Scenario).FirstOrDefaultAsync(e => e.Id == id, ct);
+        if (execution?.ChronicleId == null)
+            return NotFound();
+
+        var items = await _dbContext.ExecutionTimelineItems.AsNoTracking().Where(i => i.ExecutionId == id).ToListAsync(ct);
+        string error;
+        if (!options.Value.Enabled)
+            error = "The Chronicle link is off (Chronicle:Url is empty).";
+        else
+        {
+            try
+            {
+                var view = await chronicle.GetRecordAsync(execution.ChronicleId, ct);
+                return new ExecutionChronicleDto(execution.ChronicleId, execution.Scenario?.ChronicleId, true, null, ChronicleEventMap.FromRecord(view, items));
+            }
+            catch (Exception ex) when (ex is ChronicleException or System.Net.Http.HttpRequestException or TaskCanceledException or JsonException)
+            {
+                _logger.LogWarning(ex, "Could not read Chronicle record {ChronicleId} for execution {ExecutionId}", execution.ChronicleId, id);
+                error = $"Chronicle could not be read: {ex.Message}";
+            }
+        }
+        return new ExecutionChronicleDto(execution.ChronicleId, execution.Scenario?.ChronicleId, false, error, ChronicleEventMap.FromItems(items));
+    }
+
     // POST: api/executions/5/timeline-items/3/complete
     [ExecutionAccess(ScenarioRight.Run)]
     [HttpPost("{id}/timeline-items/{itemId}/complete")]
@@ -546,7 +584,9 @@ public class ExecutionsController : ControllerBase
             execution.ParameterOverrides,
             execution.Configuration,
             execution.Metrics,
-            execution.ErrorDetails
+            execution.ErrorDetails,
+            ChronicleId: execution.ChronicleId,
+            ScenarioChronicleId: execution.Scenario.ChronicleId
         );
     }
 
@@ -573,7 +613,8 @@ public class ExecutionsController : ControllerBase
             item.TriggerCondition,
             item.LastFiredAt,
             item.FireCount,
-            item.Extras
+            item.Extras,
+            item.ChroniclePlannedEventId
         );
     }
 }

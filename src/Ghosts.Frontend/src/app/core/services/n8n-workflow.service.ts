@@ -7,7 +7,9 @@ import {
   N8nWorkflowListResponse,
   N8nWorkflowRunResponse,
   WorkflowControl,
-  WorkflowTriggerType
+  WorkflowTriggerType,
+  WorkflowCatalogEntry,
+  WorkflowDraft
 } from '../models';
 import { ConfigService } from './config.service';
 
@@ -47,6 +49,31 @@ export class N8nWorkflowService {
         this.activeWorkflowsCache = workflows;
       })
     );
+  }
+
+  /** The workflow catalog: the shipped workflows and the approved drafts. */
+  getCatalog(): Observable<WorkflowCatalogEntry[]> {
+    return this.http.get<WorkflowCatalogEntry[]>(`${this.apiUrl}/catalog`);
+  }
+
+  /** Every drafted workflow, newest first as the API lists them, without its workflow body. */
+  getDrafts(): Observable<WorkflowDraft[]> {
+    return this.http.get<WorkflowDraft[]>(`${this.apiUrl}/drafts`);
+  }
+
+  /** One draft, with its n8n workflow. */
+  getDraft(id: string): Observable<WorkflowDraft> {
+    return this.http.get<WorkflowDraft>(`${this.apiUrl}/drafts/${id}`);
+  }
+
+  /** Imports the draft into n8n, adds it to the catalog and confirms GHOSTS's assignment of its event. */
+  approveDraft(id: string): Observable<WorkflowDraft> {
+    return this.http.post<WorkflowDraft>(`${this.apiUrl}/drafts/${id}/approve`, {});
+  }
+
+  /** Sets the draft aside and withdraws GHOSTS's assignment of its event. */
+  rejectDraft(id: string): Observable<WorkflowDraft> {
+    return this.http.post<WorkflowDraft>(`${this.apiUrl}/drafts/${id}/reject`, {});
   }
 
   runWorkflow(workflowId: string | number, cronSchedule: string, webhookUrl: string): Observable<N8nWorkflowRunResponse> {

@@ -98,7 +98,9 @@ namespace Ghosts.Api.Infrastructure.Services
                     durationSeconds,
                     execution.Scenario?.Name ?? "Unknown",
                     execution.Events.Count,
-                    execution.MetricSnapshots.Count
+                    execution.MetricSnapshots.Count,
+                    ChronicleId: execution.ChronicleId,
+                    ScenarioChronicleId: execution.Scenario?.ChronicleId
                 );
             }).ToList();
         }

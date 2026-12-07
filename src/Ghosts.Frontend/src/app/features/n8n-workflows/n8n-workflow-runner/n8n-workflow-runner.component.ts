@@ -13,6 +13,7 @@ import * as signalR from '@microsoft/signalr';
 import { N8nWorkflowService } from '../../../core/services';
 import { N8nWorkflow } from '../../../core/models';
 import { ConfigService } from '../../../core/services/config.service';
+import { WorkflowCatalogComponent } from '../workflow-catalog/workflow-catalog.component';
 
 const CRON_EXPRESSION = /^(@(yearly|annually|monthly|weekly|daily|hourly|reboot))|((\S+\s+){4,5}\S+)$/i;
 const MAX_LOG_ENTRIES = 50;
@@ -30,6 +31,7 @@ interface WorkflowExecution {
   selector: 'app-n8n-workflow-runner',
   standalone: true,
   imports: [
+    WorkflowCatalogComponent,
     CommonModule,
     ReactiveFormsModule,
     MatCardModule,

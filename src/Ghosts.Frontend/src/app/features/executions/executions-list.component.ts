@@ -8,7 +8,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatChipsModule } from '@angular/material/chips';
 import { ChangeDetectionStrategy } from '@angular/core';
 import { ExecutionService } from '../../core/services/execution.service';
-import { ExecutionSummary } from '../../core/models/execution.model';
+import { ExecutionSummary, fromMissionControl } from '../../core/models/execution.model';
 import { SearchBarComponent } from '../../shared/components/search-bar/search-bar.component';
 
 @Component({
@@ -57,6 +57,9 @@ export class ExecutionsListComponent implements OnInit {
 
 
   /** Whether the caller has this right on the execution's scenario. The API decides; this only hides. */
+  /** An execution from Mission Control is started, paused and ended there, so it has no controls here. */
+  protected readonly fromMissionControl = fromMissionControl;
+
   protected may(execution: { rights?: string[] | null }, right: string): boolean {
     return !execution.rights || execution.rights.includes(right);
   }
