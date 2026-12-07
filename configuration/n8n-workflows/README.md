@@ -127,8 +127,7 @@ workflow's webhook path, or when an event workflow lists an input it never reads
 ## Importing by Hand
 
 To add a workflow to an n8n that was provisioned before the workflow shipped: in n8n, Workflows, Import from File,
-choose the `.json` file, then activate it. Once imported, later changes to the file reach n8n through the sync on the
-next boot.
+choose the `.json` file, then activate it.
 
 ## License
 
