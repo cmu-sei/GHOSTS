@@ -22,6 +22,10 @@ public class NpcActivity
         SocialMediaComment = 2,
         SocialMediaFollow = 3,
         SocialMediaDirectMessage = 5,
-        NextAction = 10
+        NextAction = 10,
+        /// <summary>An email the NPC sent; recorded by the Send Email workflow, which has no mail server to deliver through.</summary>
+        EmailSent = 20,
+        /// <summary>A file the NPC dropped where the audience can find it (the Drop File workflow).</summary>
+        FileDropped = 21
     }
 }
