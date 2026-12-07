@@ -67,7 +67,7 @@
         <tr><th>Workflow</th><th>Handles</th><th>Inputs</th><th>What it does</th></tr>
       </thead>
       <tbody>
-        @for (entry of catalog(); track entry.ref) {
+        @for (entry of catalog(); track entry.name) {
         <tr>
           <td><strong>{{ entry.name }}</strong><div class="muted"><code>{{ entry.ref }}</code>{{ entry.workflow ? '' : ' · approved draft' }}</div></td>
           <td>{{ handles(entry) }}</td>

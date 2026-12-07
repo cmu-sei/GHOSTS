@@ -49,7 +49,7 @@ export type WorkflowTriggerType = 'webhook' | 'chat' | 'form';
 /** One workflow's catalog entry: what it handles, the inputs it takes and what it does. Workflow is null for an approved draft. */
 export interface WorkflowCatalogEntry {
   workflow?: string | null;
-  ref: string;
+  ref: string | null;
   name: string;
   handles: { channel?: string | null; action?: string | null }[];
   inputs: { name: string; required: boolean; description: string }[];

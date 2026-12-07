@@ -44,6 +44,20 @@ describe('WorkflowCatalogComponent', () => {
     expect(el.querySelector('.decided')!.textContent).toContain('Rejected');
   });
 
+  it('lists the workflows no event starts, which have no ref, each once', () => {
+    const warn = spyOn(console, 'warn');
+    catalog.push(
+      { workflow: 'GHOSTS NPC Chat.json', ref: null, name: 'NPC Chat', description: 'Chat with an NPC.', handles: [], inputs: [] },
+      { workflow: 'GHOSTS Real-time Chat.json', ref: null, name: 'Real-time Chat', description: 'Chat live.', handles: [], inputs: [] });
+    try {
+      const el = render([]).nativeElement as HTMLElement;
+      expect(el.querySelectorAll('.catalog tbody tr').length).toBe(3);
+      expect(warn).not.toHaveBeenCalledWith(jasmine.stringMatching('NG0955'));
+    } finally {
+      catalog.splice(1);
+    }
+  });
+
   it('approves a draft and reloads the catalog it joins', () => {
     const fixture = render([draft('d1', 'Pending')]);
     button(fixture.nativeElement, 'Approve').click();
