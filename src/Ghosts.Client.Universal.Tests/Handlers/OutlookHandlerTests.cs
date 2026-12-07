@@ -5,6 +5,9 @@ using System.Collections.Generic;
 using System.Threading;
 using Ghosts.Client.Universal.Handlers;
 using Ghosts.Domain;
+using NLog;
+using NLog.Config;
+using NLog.Targets;
 using Xunit;
 
 namespace Ghosts.Client.Universal.Tests.Handlers;
@@ -115,6 +118,25 @@ public class OutlookHandlerTests
 
         // Should get OperationCanceledException (wrapped or direct)
         Assert.True(ex == null || ex is OperationCanceledException);
+    }
+
+    // A failed send shows in ISA like a failed Word or PowerPoint run, not only in the workstation's app.log.
+    [Fact]
+    public void Outlook_Run_ReportsAFailedSendToTheServer()
+    {
+        var target = new MemoryTarget("outlook-errors") { Layout = "${message}" };
+        var config = LogManager.Configuration ?? new LoggingConfiguration();
+        config.AddRuleForAllLevels(target, "TIMELINE");
+        LogManager.Configuration = config;
+        var smtpHost = $"mail-{Guid.NewGuid():N}.example";
+        var handler = CreateHandler(new Dictionary<string, object> { ["smtp-host"] = smtpHost });
+
+        new Outlook(CreateTimeline(), handler, CancellationToken.None).Run();
+
+        var line = Assert.Single(target.Logs, l => l.StartsWith("ERROR|") && l.Contains(smtpHost));
+        Assert.Contains("\"Handler\":\"Outlook\"", line);
+        Assert.Contains("\"Code\":\"HandlerCrashed\"", line);
+        Assert.Contains("\"Message\":\"send: ", line);
     }
 
     [Theory]

@@ -5,9 +5,11 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Ghosts.Client.Universal.Infrastructure;
 using Ghosts.Client.Universal.Infrastructure.Email;
 using Ghosts.Domain;
 using Ghosts.Domain.Code;
+using Ghosts.Domain.Messages.MesssagesForServer;
 using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Net.Smtp;
@@ -27,7 +29,7 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
         if (!Handler.HandlerArgs.TryGetValue("smtp-host", out var smtpHostObj) ||
             string.IsNullOrWhiteSpace(smtpHostObj?.ToString()))
         {
-            _log.Error("Outlook handler: smtp-host not configured in HandlerArgs, cannot proceed");
+            ReportError(Handler.HandlerType.ToString(), ErrorCode.HandlerCrashed, "smtp-host is not set in the timeline's handlerArgs");
             return;
         }
 
@@ -96,6 +98,8 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
             catch (Exception e)
             {
                 _log.Error($"Outlook handler error during {timelineEvent.Command}: {e}");
+                ReportError(Handler.HandlerType.ToString(), ErrorClassifier.FromException(e, ErrorCode.HandlerCrashed),
+                    $"{timelineEvent.Command}: {e.Message}", smtpHost);
             }
 
             if (timelineEvent.DelayAfterActual > 0)
