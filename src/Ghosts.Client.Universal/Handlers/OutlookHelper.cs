@@ -308,7 +308,7 @@ public abstract class OutlookHelper : BrowserHelper
     /// </summary>
     /// <param name="handler"></param>
     /// <returns></returns>
-    public bool DoReply(TimelineHandler handler)
+    public bool DoReply(TimelineHandler handler, string from)
     {
         try
         {
@@ -350,6 +350,9 @@ public abstract class OutlookHelper : BrowserHelper
 
             //compose the message and send
             var emailReply = new EmailReplyManager(); //this has the reply
+            // Same footer as created mail and native Outlook replies.
+            var footer = EmailConfiguration.GetFooter(from, Guid.NewGuid());
+            var replyText = footer.Length > 0 ? emailReply.Reply + "\n\n" + footer : emailReply.Reply;
 
             if (version == "2013")
             {
@@ -368,7 +371,7 @@ public abstract class OutlookHelper : BrowserHelper
                     if (token.WaitHandle.WaitOne(300)) token.ThrowIfCancellationRequested();
                 }
 
-                targetElement.SendKeys(emailReply.Reply);
+                targetElement.SendKeys(replyText);
                 if (token.WaitHandle.WaitOne(500)) token.ThrowIfCancellationRequested();
                 //switch back to parent frame
                 Driver.SwitchTo().DefaultContent();
@@ -394,7 +397,7 @@ public abstract class OutlookHelper : BrowserHelper
                     return false;
                 }
 
-                targetElement.SendKeys(emailReply.Reply);
+                targetElement.SendKeys(replyText);
                 if (token.WaitHandle.WaitOne(500)) token.ThrowIfCancellationRequested();
                 targetElement = Driver.FindElement(By.XPath(EmailReplySendXpath));
                 if (targetElement == null)
@@ -1876,7 +1879,7 @@ public abstract class OutlookHelper : BrowserHelper
 
                     if (action == "reply")
                     {
-                        success = DoReply(handler);
+                        success = DoReply(handler, timelineEvent.CommandArgs.FirstOrDefault()?.ToString() ?? string.Empty);
                     }
 
                     if (success)
