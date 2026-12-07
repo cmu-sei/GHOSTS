@@ -290,7 +290,9 @@ public class ChronicleLinkTests
         Assert.Equal("observation", (string)failed["kind"]!);
         Assert.Equal("ghosts", (string)failed["by"]!);
         Assert.Contains("Workflow inactive", (string)failed["text"]!);
-        Assert.Equal("pe-phish", (string)failed["plannedEventId"]!);
+        // About the event, but not naming it by plannedEventId, which Mission Control reads as the event having happened.
+        Assert.Null(failed["plannedEventId"]);
+        Assert.Equal(["pe-phish"], failed["about"]!.AsArray().Select(a => (string)a!));
         var scan = _chronicle.Posted.Single(p => (string)p["itemId"]! == "ghosts-result-pe-scan")["item"]!;
         Assert.Equal("cyberActivity", (string)scan["kind"]!);
         Assert.Equal("Scan", (string)scan["event"]!["class"]!);
@@ -308,6 +310,41 @@ public class ChronicleLinkTests
 
         await Results(context).PublishAsync(default);
 
+        Assert.NotNull(item.ChroniclePublishedAt);
+    }
+
+    [Fact]
+    public async Task A_result_chronicle_refuses_for_good_is_given_up_on_and_does_not_hold_up_the_rest()
+    {
+        await using var context = TestDb.New("chronicle");
+        _chronicle.Record["asBuilt"]!.AsArray().Add(Assignment("pe-news", "ghosts", "confirmed"));
+        await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+        foreach (var item in context.ExecutionTimelineItems)
+            item.Status = "Completed";
+        await context.SaveChangesAsync();
+        _chronicle.Refused.Add("ghosts-result-pe-phish");
+
+        await Results(context).PublishAsync(default);
+
+        Assert.Equal("ghosts-result-pe-news", (string)Assert.Single(_chronicle.Posted)["itemId"]!);
+        Assert.All(context.ExecutionTimelineItems, i => Assert.NotNull(i.ChroniclePublishedAt));
+    }
+
+    [Fact]
+    public async Task Results_wait_while_chronicle_does_not_answer_and_are_published_when_it_does()
+    {
+        await using var context = TestDb.New("chronicle");
+        await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+        var item = context.ExecutionTimelineItems.Single();
+        item.Status = "Completed";
+        await context.SaveChangesAsync();
+
+        _chronicle.Down = true;
+        Assert.Equal(0, await Results(context).PublishAsync(default));
+        Assert.Null(item.ChroniclePublishedAt);
+
+        _chronicle.Down = false;
+        Assert.Equal(1, await Results(context).PublishAsync(default));
         Assert.NotNull(item.ChroniclePublishedAt);
     }
 
@@ -526,10 +563,18 @@ public class ChronicleLinkTests
         public List<JsonNode> Posted { get; } = [];
         public HashSet<string> Taken { get; } = [];
 
+        /// <summary>Item ids whose entries are refused with 422, as an entry breaking a rule is.</summary>
+        public HashSet<string> Refused { get; } = [];
+
+        /// <summary>While true, nothing answers.</summary>
+        public bool Down { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.AbsolutePath;
             lock (Requests) Requests.Add((request.Method.Method, path, request.RequestUri.Query, request.Headers.Authorization?.ToString()));
+            if (Down)
+                throw new HttpRequestException("Connection refused");
 
             if (Streams.TryGetValue(path, out var events))
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new OpenStream(Encoding.UTF8.GetBytes(events))) };
@@ -537,6 +582,8 @@ public class ChronicleLinkTests
             if (request.Method == HttpMethod.Post && path.EndsWith("/entries"))
             {
                 var entry = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!;
+                if (Refused.Contains((string)entry["itemId"]!))
+                    return Json(HttpStatusCode.UnprocessableEntity, """{"status":422,"code":"UNRESOLVED_REFERENCE"}""");
                 if (!Taken.Add((string)entry["itemId"]!))
                     return Json(HttpStatusCode.Conflict, """{"status":409,"code":"ID_TAKEN"}""");
                 Posted.Add(entry);

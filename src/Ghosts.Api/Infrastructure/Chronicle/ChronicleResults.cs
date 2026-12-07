@@ -43,15 +43,23 @@ public class ChronicleResults(DbContext context, ChronicleClient chronicle)
         var sent = 0;
         foreach (var group in items.GroupBy(i => i.Execution.ChronicleId))
         {
-            var planned = (await chronicle.GetRecordAsync(group.Key, ct)).PlannedEvents
-                .Where(e => e.Id != null).GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
-            foreach (var item in group)
+            // One record Chronicle can't take results for now must not hold up the others'.
+            try
             {
-                await chronicle.PublishAsync(group.Key, Entry(group.Key, Result(item, planned.GetValueOrDefault(item.ChroniclePlannedEventId)),
-                    $"GHOSTS carried out timeline item #{item.Number}."), ct);
-                item.ChroniclePublishedAt = DateTime.UtcNow;
-                await context.SaveChangesAsync(ct);
-                sent++;
+                var planned = (await chronicle.GetRecordAsync(group.Key, ct)).PlannedEvents
+                    .Where(e => e.Id != null).GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
+                foreach (var item in group)
+                {
+                    if (await PublishOrGiveUpAsync(group.Key, Entry(group.Key, Result(item, planned.GetValueOrDefault(item.ChroniclePlannedEventId)),
+                            $"GHOSTS carried out timeline item #{item.Number}."), ct))
+                        sent++;
+                    item.ChroniclePublishedAt = DateTime.UtcNow;
+                    await context.SaveChangesAsync(ct);
+                }
+            }
+            catch (ChronicleException ex)
+            {
+                _log.Warn($"Publishing results to Chronicle record '{group.Key}': {ex.Message}; trying again later");
             }
         }
         return sent;
@@ -59,7 +67,7 @@ public class ChronicleResults(DbContext context, ChronicleClient chronicle)
 
     /// <summary>
     /// A completed item's result: cyberActivity for a cyber event, influenceActivity for influence activity, and
-    /// injectDelivery otherwise. A failed item is an observation saying so.
+    /// injectDelivery otherwise, each with plannedEventId. A failed item is an observation saying so, about the event.
     /// </summary>
     private static Item Result(ExecutionTimelineItem item, PlannedEventItem planned)
     {
@@ -67,10 +75,11 @@ public class ChronicleResults(DbContext context, ChronicleClient chronicle)
         var at = Utc(item.CompletedAt ?? DateTime.UtcNow);
         var plannedEventId = item.ChroniclePlannedEventId;
 
+        // Not a result: Mission Control takes any As Run item naming the event by plannedEventId as its having happened.
         if (item.Status == "Failed")
             return new Item("observation", id, new
             {
-                kind = "observation", id, at, plannedEventId, by = ChronicleWire.App,
+                kind = "observation", id, at, by = ChronicleWire.App,
                 text = Clip($"GHOSTS could not carry out '{item.Description}': {item.ResultData}"),
                 about = new[] { plannedEventId }
             });
@@ -106,22 +115,48 @@ public class ChronicleResults(DbContext context, ChronicleClient chronicle)
                 .Take(100)
                 .ToListAsync(ct);
 
-            foreach (var row in activities)
+            try
             {
-                var id = $"ghosts-activity-{row.Activity.Id}";
-                var npc = row.NpcProfile?.Name?.ToString() ?? row.Activity.NpcId.ToString();
-                await chronicle.PublishAsync(execution.ChronicleId, Entry(execution.ChronicleId, new Item("observation", id, new
+                foreach (var row in activities)
                 {
-                    kind = "observation", id, at = Utc(row.Activity.CreatedUtc), by = ChronicleWire.App,
-                    text = Clip($"{npc} ({row.Activity.ActivityType}): {row.Activity.Detail}")
-                }), "What a GHOSTS NPC did."), ct);
-                execution.ChronicleActivityId = row.Activity.Id;
-                await context.SaveChangesAsync(ct);
-                sent++;
+                    var id = $"ghosts-activity-{row.Activity.Id}";
+                    var npc = row.NpcProfile?.Name?.ToString() ?? row.Activity.NpcId.ToString();
+                    if (await PublishOrGiveUpAsync(execution.ChronicleId, Entry(execution.ChronicleId, new Item("observation", id, new
+                        {
+                            kind = "observation", id, at = Utc(row.Activity.CreatedUtc), by = ChronicleWire.App,
+                            text = Clip($"{npc} ({row.Activity.ActivityType}): {row.Activity.Detail}")
+                        }), "What a GHOSTS NPC did."), ct))
+                        sent++;
+                    execution.ChronicleActivityId = row.Activity.Id;
+                    await context.SaveChangesAsync(ct);
+                }
+            }
+            catch (ChronicleException ex)
+            {
+                _log.Warn($"Publishing NPC activity to Chronicle record '{execution.ChronicleId}': {ex.Message}; trying again later");
             }
         }
         if (sent > 0) _log.Info($"Published {sent} NPC activity observation(s) to Chronicle");
         return sent;
+    }
+
+    /// <summary>
+    /// Publishes an entry. False when Chronicle refused it for a rule it will always break (422), which is logged and
+    /// given up on so it doesn't hold up everything after it; a conflict (409 other than ID_TAKEN), a refusal of the
+    /// key, or no answer throws, to be tried again.
+    /// </summary>
+    private async Task<bool> PublishOrGiveUpAsync(string chronicleId, object entry, CancellationToken ct)
+    {
+        try
+        {
+            await chronicle.PublishAsync(chronicleId, entry, ct);
+            return true;
+        }
+        catch (ChronicleException ex) when (ex.Status == 422)
+        {
+            _log.Error($"Chronicle record '{chronicleId}' refused an entry GHOSTS published, which is given up on: {ex.Message}");
+            return false;
+        }
     }
 
     private record Item(string Kind, string Id, object Body);
