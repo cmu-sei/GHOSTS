@@ -2,8 +2,13 @@
 
 ## Version 9.8
 
+- **Mission Control**: scenarios are now built in Mission Control, and GHOSTS' own scenario builder and its AI
+  authoring are removed. Scenarios already in GHOSTS stay listed, viewable and runnable, but can't be changed here.
+  GHOSTS follows Mission Control's executions through [Chronicle](core/api/chronicle.md), shows how each of their
+  events maps, and holds drafted workflows for approval on the Workflows page. The `ScenarioAuthoring` section now
+  only names the model used to match events and draft workflows (`Region`, `Model`, `RequestTimeoutSeconds`).
 - **Platform**: the API, Pandora, and the Universal client target .NET 11; the frontend is on Angular 22.
-- **Frontend look**: restyled to match GraySpace and the Scenario Builder, with light and dark themes and a toggle in the top bar. See [Frontend UI](core/ui.md#appearance).
+- **Frontend look**: restyled to match GraySpace and Mission Control, with light and dark themes and a toggle in the top bar. See [Frontend UI](core/ui.md#appearance).
 - **Workflows**: the "RangerAI" menu item is now "Workflows".
 - **Demo data**: set `ApplicationSettings__SeedDemoData=false` to start with an empty database instead of the demo scenarios, machines, NPCs and map. See [Configuration](core/api.md#appsettingsjson-advanced).
 

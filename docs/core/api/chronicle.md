@@ -13,6 +13,7 @@ can't see the Ranger repo, so it doesn't use `Chronicle.Client`.
 |---|---|
 | `Chronicle:Url` | The Chronicle API, for example `http://localhost:5285`. When it is empty, the link is off and nothing else changes |
 | `Chronicle:ApiKey` | A key from Chronicle's `Authorization:ApiKeys`, sent as `Authorization: Bearer`. Name it `ghosts` and give it the Integration role, so it can read every record and is the author of what GHOSTS publishes |
+| `ScenarioAuthoring:Model` | The Bedrock model that matches prose events and drafts workflows (default `us.anthropic.claude-sonnet-5-5`). Empty: no model is asked. The section keeps its old name; it also takes `Region` (`us-east-1`) and `RequestTimeoutSeconds` (`300`). Credentials come from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` or the default AWS credential chain |
 
 Under Aspire, `src/apphost` passes `Chronicle:Url` and the `ChronicleApiKey` parameter to the API as `Chronicle__Url`
 and `Chronicle__ApiKey`.
@@ -92,6 +93,14 @@ The first entry GHOSTS hears of an execution record (`role: execution`) makes a 
   enough NPCs to make up its count. Their team is the pool's name.
 
 If the record has already ended by the time GHOSTS hears of it, GHOSTS builds nothing.
+
+`GET /api/executions` and `GET /api/executions/{id}` give such an execution's `chronicleId` and `scenarioChronicleId`,
+and each timeline item its `chroniclePlannedEventId`. `GET /api/executions/{id}/chronicle` (needs the right to see the
+scenario's executions; 404 for an execution made in GHOSTS) reads the record and lists every planned event with how it
+maps: `carrier` is `workflow`, `npcAction` or `notGhosts`, with GHOSTS's assignment `state`, `how` and `reference`, and
+the item's id and status when there is one. When Chronicle can't be read, `recordRead` is false, `error` says why, and
+the events are only those GHOSTS has items for. The frontend shows this on the execution's **Planned events** tab, and
+has no start, pause or end buttons for these executions.
 
 While the execution runs, a planned event or assignment that is added or changed brings the timeline up to date. A new
 assigned event becomes a new item. A changed event updates its item, as long as the item hasn't been carried out yet.
