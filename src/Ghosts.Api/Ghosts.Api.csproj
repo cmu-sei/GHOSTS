@@ -74,10 +74,14 @@
     </EmbeddedResource>
   </ItemGroup>
 
-  <!-- The workflow catalog: the description beside each shipped n8n workflow, embedded for the same reason. -->
+  <!-- The workflow catalog: the description beside each shipped n8n workflow, embedded for the same reason, and the
+       workflows themselves, which a model drafting a new one is shown as examples. -->
   <ItemGroup>
     <EmbeddedResource Include="..\..\configuration\n8n-workflows\*.catalog.json">
       <LogicalName>Ghosts.Api.WorkflowCatalog.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\configuration\n8n-workflows\*.json" Exclude="..\..\configuration\n8n-workflows\*.catalog.json">
+      <LogicalName>Ghosts.Api.Workflows.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
 

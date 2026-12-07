@@ -1,0 +1,537 @@
+// Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
+
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Amazon.BedrockRuntime;
+using Amazon.BedrockRuntime.Model;
+using Ghosts.Api.Hubs;
+using Ghosts.Api.Infrastructure.Chronicle;
+using Ghosts.Api.Infrastructure.Models;
+using Ghosts.Api.Infrastructure.Services;
+using Ghosts.Api.Infrastructure.Services.ClientServices;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Moq;
+
+namespace Ghosts.Api.Tests;
+
+/// <summary>
+/// GHOSTS decides how it will carry out a scenario's events and publishes each decision as an assignment by ghosts: an
+/// NPC event with a channel the catalog handles is confirmed; an event from anyone else is left alone; a prose event is
+/// proposed by a model, or left unassigned with none; when nothing fits, a model drafts a workflow that waits for a
+/// person's approval before it can run or reach n8n. A changed event is decided again, without a second assignment.
+/// </summary>
+// Building an execution generates NPCs, and Npc.Generate builds the profile in a static
+[Collection("Npc.Generate")]
+public class ChronicleMatchingTests
+{
+    private const string ScenarioId = "harbor-ttx";
+    private static readonly ChronicleSummary Scenario = new(ScenarioId, "Harbor TTX");
+
+    private readonly FakeChronicle _chronicle = new();
+    private readonly FakeModel _model = new();
+    private readonly FakeN8n _n8n = new();
+
+    public ChronicleMatchingTests()
+    {
+        _chronicle.NewRecord(ScenarioId);
+        _chronicle.Add(ScenarioId, "world", """{"kind":"personaPool","id":"pool-office","name":"Office staff","count":3}""");
+        _chronicle.Add(ScenarioId, "world", """{"kind":"persona","id":"p-harbor-master","name":"Harbor Master","poolId":"pool-office"}""");
+    }
+
+    // ── pass one: structured fields ───────────────────────────────────────
+
+    [Fact]
+    public async Task An_npc_event_with_a_channel_the_catalog_handles_is_confirmed_without_the_model()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-phish","title":"Phishing email","inject":{"channel":"email","from":"p-harbor-master","to":["soc"],"content":"Open the schedule."}}""");
+        Event("""{"kind":"plannedEvent","id":"pe-post","title":"Rumour","influence":{"action":"post","actorId":"pool-office","text":"The port is closed"}}""");
+
+        await Matching(context).MatchAsync(Scenario, default);
+
+        var phish = Assignment("pe-phish")!;
+        Assert.Equal("as-ghosts-pe-phish", (string)phish["id"]!);
+        Assert.Equal("ghosts", (string)phish["by"]!);
+        Assert.Equal("confirmed", (string)phish["state"]!);
+        Assert.Equal("ghosts-send-email", (string)phish["reference"]!);
+        Assert.Equal("Send an email workflow", (string)phish["how"]!);
+        Assert.Equal("ghosts-social-post", (string)Assignment("pe-post")!["reference"]!);
+        Assert.All(_chronicle.Posted, p =>
+        {
+            Assert.Equal("asBuilt", (string)p["part"]!);
+            Assert.Equal("add", (string)p["op"]!);
+            Assert.Equal("ghosts", (string)p["author"]!["app"]!);
+        });
+        Assert.Empty(_model.Requests);
+    }
+
+    [Fact]
+    public async Task An_npc_event_on_the_web_is_an_npc_action_which_the_execution_sends_to_its_npcs()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-browse","title":"Staff read the news site","inject":{"channel":"web","from":"Office staff","content":"news.example"}}""");
+
+        await Matching(context).MatchAsync(Scenario, default);
+        Assert.Equal("npc:BrowserFirefox", (string)Assignment("pe-browse")!["reference"]!);
+
+        var execution = ExecutionRecord("harbor-ttx-x1");
+        await Executions(context).HandleAsync(execution, Entry(execution.Id, 1, "world", "personaPool"), null, default);
+
+        var item = Assert.Single(context.ExecutionTimelineItems);
+        Assert.Equal("MachineUpdate", item.AutomationKind);
+        Assert.Null(item.WorkflowId);
+        Assert.Equal("BrowserFirefox", ScenarioExtras.Read<EventExtrasDto>(item.Extras).Execution.Action.Handler);
+    }
+
+    [Fact]
+    public async Task An_event_from_someone_who_is_not_a_persona_or_pool_is_left_alone()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-call","title":"The SOC lead calls the harbor","inject":{"channel":"phone","from":"SOC lead","content":"Status?"}}""");
+        Event("""{"kind":"plannedEvent","id":"pe-scan","title":"Port scan","cyber":{"class":"Scan"}}""");
+
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Empty(_chronicle.Posted);
+        Assert.Empty(_model.Requests);
+    }
+
+    // ── pass two: a model, for prose ──────────────────────────────────────
+
+    [Fact]
+    public async Task A_prose_event_is_proposed_when_a_model_is_configured()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour online that the port is closed"}""");
+        _model.Replies.Enqueue("""Here it is: {"npc": true, "ref": "ghosts-social-post"}""");
+
+        await Matching(context).MatchAsync(Scenario, default);
+
+        var assignment = Assignment("pe-rumour")!;
+        Assert.Equal("proposed", (string)assignment["state"]!);
+        Assert.Equal("ghosts-social-post", (string)assignment["reference"]!);
+        var request = Assert.Single(_model.Requests);
+        Assert.Equal("test-model", request.ModelId);
+        var prompt = request.Messages.Single().Content.Single().Text;
+        Assert.Contains("ghosts-send-email", prompt);
+        Assert.Contains("Office staff spread a rumour", prompt);
+    }
+
+    [Fact]
+    public async Task A_prose_event_is_left_unassigned_with_no_model()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour online"}""");
+
+        await Matching(context, model: "").MatchAsync(Scenario, default);
+
+        Assert.Empty(_chronicle.Posted);
+        Assert.Empty(_model.Requests);
+    }
+
+    [Fact]
+    public async Task A_prose_event_the_model_says_is_not_npc_activity_is_left_alone_and_a_failed_call_is_tried_on_the_next_change()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-brief","title":"The facilitator briefs the players"}""");
+        _model.Replies.Enqueue("""{"npc": false, "ref": null}""");
+        await Matching(context).MatchAsync(Scenario, default);
+        Assert.Empty(_chronicle.Posted);
+
+        Event("""{"kind":"plannedEvent","id":"pe-other","title":"Something happens"}""");
+        _model.Replies.Enqueue("not json at all");
+        await Matching(context).MatchAsync(Scenario, default);
+        Assert.Empty(_chronicle.Posted);
+        Assert.Single(context.ChronicleMatches, m => m.PlannedEventId == "pe-brief");
+        Assert.DoesNotContain(context.ChronicleMatches, m => m.PlannedEventId == "pe-other");
+    }
+
+    // ── drafting ──────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task A_drafted_workflow_cannot_run_or_reach_n8n_until_a_person_approves_it_and_then_it_does()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail from the harbor master","inject":{"channel":"phone","from":"Harbor Master","to":["soc"],"content":"Call me back."}}""");
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+
+        await Matching(context).MatchAsync(Scenario, default);
+
+        var draft = Assert.Single(context.WorkflowDrafts);
+        Assert.Equal(WorkflowDraft.Pending, draft.Status);
+        Assert.Equal("ghosts-voicemail", draft.Ref);
+        Assert.Equal("pe-voicemail", draft.PlannedEventId);
+        var assignment = Assignment("pe-voicemail")!;
+        Assert.Equal("needsApproval", (string)assignment["state"]!);
+        Assert.Equal("ghosts-voicemail", (string)assignment["reference"]!);
+        Assert.Contains("Leave a voicemail", (string)assignment["how"]!);
+        // The model was shown the shipped event workflows as examples.
+        Assert.Contains("ghosts-send-email", _model.Requests.Single().Messages.Single().Content.Single().Text);
+
+        // Before approval: not in the catalog, not in n8n, and an execution of the scenario gets no item for it.
+        Assert.DoesNotContain(await Drafts(context).CatalogAsync(default), c => c.Ref == "ghosts-voicemail");
+        Assert.Empty(_n8n.Requests);
+        var before = ExecutionRecord("harbor-ttx-x1");
+        await Executions(context).HandleAsync(before, Entry(before.Id, 1, "world", "personaPool"), null, default);
+        Assert.Empty(context.ExecutionTimelineItems);
+
+        await Drafts(context).ApproveAsync(draft.Id, "range-operator", default);
+
+        Assert.Equal(WorkflowDraft.Approved, draft.Status);
+        Assert.Equal("range-operator", draft.DecidedBy);
+        Assert.Equal("wf-1", draft.N8nId);
+        var import = _n8n.Requests[0];
+        Assert.Equal(("POST", "/api/v1/workflows"), (import.Method, import.Path));
+        Assert.Equal(["name", "nodes", "connections", "settings"], JsonNode.Parse(import.Body!)!.AsObject().Select(p => p.Key));
+        Assert.Equal("k-n8n", import.Key);
+        Assert.Equal(("POST", "/api/v1/workflows/wf-1/activate"), (_n8n.Requests[1].Method, _n8n.Requests[1].Path));
+        var confirmed = Assignment("pe-voicemail")!;
+        Assert.Equal("confirmed", (string)confirmed["state"]!);
+        Assert.Equal("ghosts-voicemail", (string)confirmed["reference"]!);
+        Assert.Equal("revise", (string)_chronicle.Posted.Last()["op"]!);
+        Assert.Contains(await Drafts(context).CatalogAsync(default), c => c.Ref == "ghosts-voicemail" && c.Workflow == null);
+
+        // After approval, an execution of the scenario carries it out with the new workflow.
+        var after = ExecutionRecord("harbor-ttx-x2");
+        await Executions(context).HandleAsync(after, Entry(after.Id, 1, "world", "personaPool"), null, default);
+        var item = Assert.Single(context.ExecutionTimelineItems, i => i.Execution.ChronicleId == "harbor-ttx-x2");
+        Assert.Equal("ghosts-voicemail", item.WorkflowId);
+
+        // Approving again imports nothing more.
+        await Drafts(context).ApproveAsync(draft.Id, "range-operator", default);
+        Assert.Equal(2, _n8n.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Rejecting_a_draft_retracts_its_assignment_and_it_never_reaches_n8n()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","inject":{"channel":"phone","from":"p-harbor-master","content":"Call me back."}}""");
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+        await Matching(context).MatchAsync(Scenario, default);
+        var draft = context.WorkflowDrafts.Single();
+
+        await Drafts(context).RejectAsync(draft.Id, "range-operator", default);
+
+        Assert.Equal(WorkflowDraft.Rejected, draft.Status);
+        Assert.Null(Assignment("pe-voicemail"));
+        Assert.Equal("retract", (string)_chronicle.Posted.Last()["op"]!);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Drafts(context).ApproveAsync(draft.Id, "range-operator", default));
+        Assert.Empty(_n8n.Requests);
+
+        // Unchanged, the event is not drafted again.
+        await Matching(context).MatchAsync(Scenario, default);
+        Assert.Single(_model.Requests);
+    }
+
+    [Fact]
+    public async Task A_draft_that_does_not_pass_the_checks_is_not_kept_and_the_event_stays_unassigned()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","inject":{"channel":"phone","from":"p-harbor-master","content":"Call me back."}}""");
+        _model.Replies.Enqueue(Draft("ghosts-send-email"));
+
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Empty(context.WorkflowDrafts);
+        Assert.Empty(_chronicle.Posted);
+    }
+
+    [Fact]
+    public void A_draft_is_checked_for_one_post_webhook_its_ref_connections_and_catalog_entry()
+    {
+        var taken = new HashSet<string> { "ghosts-send-email" };
+        Assert.Empty(WorkflowDrafts.Validate(JsonNode.Parse(Draft("ghosts-voicemail")[Draft("ghosts-voicemail").IndexOf('{')..])!.AsObject(), taken));
+
+        string Broken(Action<JsonObject> breakIt)
+        {
+            var reply = JsonNode.Parse(Draft("ghosts-voicemail")[Draft("ghosts-voicemail").IndexOf('{')..])!.AsObject();
+            breakIt(reply);
+            return string.Join("; ", WorkflowDrafts.Validate(reply, taken));
+        }
+
+        Assert.Contains("taken", Broken(r => { r["catalog"]!["ref"] = "ghosts-send-email"; r["workflow"]!["nodes"]![0]!["parameters"]!["path"] = "ghosts-send-email"; }));
+        Assert.Contains("not the webhook's path", Broken(r => r["catalog"]!["ref"] = "ghosts-other"));
+        Assert.Contains("does not take POST", Broken(r => r["workflow"]!["nodes"]![0]!["parameters"]!["httpMethod"] = "GET"));
+        Assert.Contains("0 webhooks", Broken(r => r["workflow"]!["nodes"]![0]!["type"] = "n8n-nodes-base.code"));
+        Assert.Contains("which is not a node", Broken(r => r["workflow"]!["connections"]!["Webhook"]!["main"]![0]![0]!["node"] = "Nowhere"));
+        Assert.Contains("does not say what it handles", Broken(r => r["catalog"]!["handles"] = new JsonArray()));
+        Assert.Contains("no workflow", Broken(r => r.Remove("workflow")));
+    }
+
+    // ── changes ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task A_changed_event_is_matched_again_without_a_second_assignment()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-phish","title":"Phishing email","inject":{"channel":"email","from":"p-harbor-master","content":"Open it."}}""");
+        await Matching(context).MatchAsync(Scenario, default);
+
+        // Unchanged, or only moved in time: nothing is published.
+        await Matching(context).MatchAsync(Scenario, default);
+        _chronicle.Revise(ScenarioId, "intent", """{"kind":"plannedEvent","id":"pe-phish","title":"Phishing email","offset":"00:30:00","inject":{"channel":"email","from":"p-harbor-master","content":"Open it."}}""");
+        await Matching(context).MatchAsync(Scenario, default);
+        Assert.Single(_chronicle.Posted);
+
+        // Sent by chat now: the one assignment is revised.
+        _chronicle.Revise(ScenarioId, "intent", """{"kind":"plannedEvent","id":"pe-phish","title":"Phishing message","inject":{"channel":"chat","from":"p-harbor-master","content":"Open it."}}""");
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Equal(["add", "revise"], _chronicle.Posted.Select(p => (string)p["op"]!));
+        var assignments = _chronicle.Part(ScenarioId, "asBuilt");
+        var assignment = Assert.Single(assignments);
+        Assert.Equal("ghosts-chat-message", (string)assignment!["reference"]!);
+    }
+
+    [Fact]
+    public async Task An_entry_triggers_matching_only_for_planned_events_not_matched_since()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-phish","title":"Phishing email","inject":{"channel":"email","from":"p-harbor-master","content":"Open it."}}""");
+        var matching = Matching(context);
+
+        await matching.HandleAsync(Scenario, Entry(ScenarioId, 2, "world", "persona"), default);
+        Assert.Empty(_chronicle.Requests);
+
+        await matching.HandleAsync(Scenario, Entry(ScenarioId, 3, "intent", "plannedEvent"), default);
+        Assert.Single(_chronicle.Posted);
+        Assert.Equal(3, context.ChronicleCursors.Single().MatchedSequence);
+
+        _chronicle.Requests.Clear();
+        await matching.HandleAsync(Scenario, Entry(ScenarioId, 3, "intent", "plannedEvent"), default);
+        Assert.Empty(_chronicle.Requests);
+    }
+
+    [Fact]
+    public async Task An_assignment_a_person_confirmed_is_kept_and_the_execution_carries_it_out()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour online"}""");
+        _model.Replies.Enqueue("""{"npc": true, "ref": "ghosts-social-post"}""");
+        await Matching(context).MatchAsync(Scenario, default);
+
+        // Proposed: an execution doesn't carry it out.
+        var proposed = ExecutionRecord("harbor-ttx-x1");
+        await Executions(context).HandleAsync(proposed, Entry(proposed.Id, 1, "world", "personaPool"), null, default);
+        Assert.Empty(context.ExecutionTimelineItems);
+
+        // A person confirms it, choosing the chat workflow; then the event changes. GHOSTS keeps the person's choice.
+        _chronicle.Revise(ScenarioId, "asBuilt", """{"kind":"assignment","id":"as-ghosts-pe-rumour","of":"pe-rumour","by":"ghosts","how":"Chat it","reference":"ghosts-chat-message","state":"confirmed"}""");
+        _chronicle.Revise(ScenarioId, "intent", """{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour in chat"}""");
+        var posted = _chronicle.Posted.Count;
+        await Matching(context).MatchAsync(Scenario, default);
+        Assert.Equal(posted, _chronicle.Posted.Count);
+        Assert.Single(_model.Requests);
+
+        var confirmed = ExecutionRecord("harbor-ttx-x2");
+        await Executions(context).HandleAsync(confirmed, Entry(confirmed.Id, 1, "world", "personaPool"), null, default);
+        Assert.Equal("ghosts-chat-message", context.ExecutionTimelineItems.Single().WorkflowId);
+    }
+
+    [Fact]
+    public async Task An_assignment_of_an_event_that_is_gone_is_retracted()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-phish","title":"Phishing email","inject":{"channel":"email","from":"p-harbor-master","content":"Open it."}}""");
+        await Matching(context).MatchAsync(Scenario, default);
+
+        _chronicle.Retract(ScenarioId, "intent", "pe-phish");
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Equal("retract", (string)_chronicle.Posted.Last()["op"]!);
+        Assert.Empty(_chronicle.Part(ScenarioId, "asBuilt"));
+    }
+
+    [Fact]
+    public async Task In_an_execution_record_copied_events_keep_their_copied_assignments_and_an_added_one_is_matched()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-phish","title":"Phishing email","inject":{"channel":"email","from":"p-harbor-master","content":"Open it."}}""");
+        await Matching(context).MatchAsync(Scenario, default);
+        var record = ExecutionRecord("harbor-ttx-x1");
+        _chronicle.Add(record.Id, "intent", """{"kind":"plannedEvent","id":"pe-added","title":"Harbor master posts an update","inject":{"channel":"social","from":"p-harbor-master","content":"All clear."}}""");
+        _chronicle.Posted.Clear();
+
+        await Matching(context).MatchAsync(record, default);
+
+        var posted = Assert.Single(_chronicle.Posted);
+        Assert.Equal(record.Id, (string)posted["chronicleId"]!);
+        Assert.Equal("as-ghosts-pe-added", (string)posted["itemId"]!);
+    }
+
+    // ── helpers ──────────────────────────────────────────────────────────
+
+    private ChronicleClient Client() =>
+        new(new HttpClient(_chronicle), Options.Create(new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" }));
+
+    private WorkflowDrafts Drafts(DbContext context, string model = "test-model") =>
+        new(context, Client(), new WorkflowCatalog(), new N8nClient(new HttpClient(_n8n)) { ApiUrl = "http://n8n/api/v1/workflows", ApiKey = "k-n8n" },
+            _model, Options.Create(new ScenarioAuthoringOptions { Model = model }));
+
+    private ChronicleMatching Matching(DbContext context, string model = "test-model") =>
+        new(context, Client(), Drafts(context, model), _model, Options.Create(new ScenarioAuthoringOptions { Model = model }));
+
+    private ChronicleExecutions Executions(DbContext context) =>
+        new(context, new ExecutionService(context, new Mock<IClientHubService>().Object, new Mock<IHubContext<ExecutionHub>>().Object), Client());
+
+    private void Event(string json) => _chronicle.Add(ScenarioId, "intent", json);
+
+    private JsonNode? Assignment(string of) => _chronicle.Part(ScenarioId, "asBuilt").FirstOrDefault(a => (string)a!["of"]! == of && (string)a["by"]! == "ghosts");
+
+    /// <summary>An execution record of the scenario as it stands, as Chronicle makes one: its World, Intent and assignments, copied with their authors.</summary>
+    private ChronicleSummary ExecutionRecord(string id)
+    {
+        _chronicle.CopyRecord(ScenarioId, id);
+        return new ChronicleSummary(id, id, "execution", [ScenarioId]);
+    }
+
+    private static ChronicleEntry Entry(string chronicleId, long sequence, string part, string kind) => new JsonObject
+    {
+        ["id"] = Guid.NewGuid().ToString(), ["chronicleId"] = chronicleId, ["sequence"] = sequence, ["recordedAt"] = DateTimeOffset.UtcNow.ToString("O"),
+        ["part"] = part, ["kind"] = kind, ["op"] = "add", ["itemId"] = $"{kind}-{sequence}"
+    }.Deserialize<ChronicleEntry>(ChronicleWire.Options)!;
+
+    /// <summary>What a model drafts: a webhook and a code node, and its catalog entry.</summary>
+    private static string Draft(string reference) => """
+        Here is the workflow.
+        {"workflow": {"name": "GHOSTS Leave Voicemail", "nodes": [
+            {"name": "Webhook", "type": "n8n-nodes-base.webhook", "typeVersion": 2.1, "position": [0, 0], "parameters": {"httpMethod": "POST", "path": "REF", "options": {}}},
+            {"name": "Record voicemail", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [220, 0], "parameters": {"jsCode": "return [{ json: { from: $json.body.from } }];"}}],
+          "connections": {"Webhook": {"main": [[{"node": "Record voicemail", "type": "main", "index": 0}]]}},
+          "settings": {"executionOrder": "v1"}, "active": true, "id": "should-not-be-sent"},
+         "catalog": {"ref": "REF", "name": "Leave a voicemail", "handles": [{"channel": "phone", "action": "call"}],
+           "inputs": [{"name": "from", "required": true, "description": "Who calls."}], "description": "Records a voicemail from the calling NPC."}}
+        """.Replace("REF", reference);
+
+    private sealed class FakeModel : IAuthoringModel
+    {
+        public Queue<string> Replies { get; } = new();
+        public List<ConverseRequest> Requests { get; } = [];
+
+        public Task<ConverseResponse> ConverseAsync(ConverseRequest request, CancellationToken ct)
+        {
+            Requests.Add(request);
+            var reply = Replies.Count > 0 ? Replies.Dequeue() : throw new InvalidOperationException("The test gave the model no reply");
+            return Task.FromResult(new ConverseResponse
+            {
+                Output = new ConverseOutput { Message = new Message { Role = ConversationRole.Assistant, Content = [new ContentBlock { Text = reply }] } },
+                StopReason = StopReason.End_turn
+            });
+        }
+    }
+
+    private sealed class FakeN8n : HttpMessageHandler
+    {
+        public List<(string Method, string Path, string? Body, string? Key)> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Requests.Add((request.Method.Method, request.RequestUri!.AbsolutePath, request.Content == null ? null : await request.Content.ReadAsStringAsync(ct),
+                request.Headers.TryGetValues("X-N8N-API-KEY", out var key) ? key.Single() : null));
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"id":"wf-1","active":true}""", Encoding.UTF8, "application/json") };
+        }
+    }
+
+    /// <summary>
+    /// Chronicle's records, faked as its projection keeps them: an add appends an item, a revise replaces it and a
+    /// retract removes it, each only as Chronicle allows (an add of a current id is ID_TAKEN; a revise or retract must
+    /// name the item's last entry, or it is STALE), and each entry goes on the record's history.
+    /// </summary>
+    private sealed class FakeChronicle : HttpMessageHandler
+    {
+        private readonly Dictionary<string, JsonObject> _records = new();
+        public List<JsonNode> Posted { get; } = [];
+        public List<string> Requests { get; } = [];
+
+        public void NewRecord(string id, string role = "scenario") =>
+            _records[id] = new JsonObject
+            {
+                ["id"] = id, ["name"] = id, ["role"] = role, ["world"] = new JsonArray(), ["intent"] = new JsonArray(),
+                ["asBuilt"] = new JsonArray(), ["asRun"] = new JsonArray(), ["history"] = new JsonArray()
+            };
+
+        public void CopyRecord(string from, string to)
+        {
+            NewRecord(to, "execution");
+            _records[to]["seededFrom"] = new JsonArray(from);
+            foreach (var part in new[] { "world", "intent", "asBuilt" })
+                foreach (var item in Part(from, part))
+                {
+                    var last = History(from).Last(h => (string)h!["itemId"]! == (string)item!["id"]!)!;
+                    Apply(to, Entry(to, part, "add", item!.DeepClone(), null, last["author"]!.DeepClone()));
+                }
+        }
+
+        public JsonArray Part(string id, string part) => _records[id][part]!.AsArray();
+
+        private JsonArray History(string id) => _records[id]["history"]!.AsArray();
+
+        public void Add(string id, string part, string item) => Apply(id, Entry(id, part, "add", JsonNode.Parse(item), null, Person()));
+
+        public void Revise(string id, string part, string item)
+        {
+            var node = JsonNode.Parse(item)!;
+            Apply(id, Entry(id, part, "revise", node, LastEntry(id, (string)node["id"]!), Person()));
+        }
+
+        public void Retract(string id, string part, string itemId) => Apply(id, Entry(id, part, "retract", null, LastEntry(id, itemId), Person(), itemId));
+
+        private static JsonObject Person() => new() { ["app"] = "scenario-builder", ["actor"] = "planner", ["via"] = "person" };
+
+        private string? LastEntry(string id, string itemId) => (string?)History(id).LastOrDefault(h => (string)h!["itemId"]! == itemId)?["id"];
+
+        private static JsonObject Entry(string id, string part, string op, JsonNode? item, string? revises, JsonNode author, string? itemId = null) => new()
+        {
+            ["id"] = Guid.NewGuid().ToString(), ["chronicleId"] = id, ["recordedAt"] = DateTimeOffset.UtcNow.ToString("O"), ["part"] = part,
+            ["kind"] = (string?)item?["kind"] ?? "plannedEvent", ["op"] = op, ["itemId"] = itemId ?? (string)item!["id"]!, ["item"] = item,
+            ["revises"] = revises, ["author"] = author
+        };
+
+        /// <summary>Applies an entry; the error code when Chronicle would refuse it.</summary>
+        private string? Apply(string id, JsonObject entry)
+        {
+            var part = Part(id, (string)entry["part"]!);
+            var itemId = (string)entry["itemId"]!;
+            var current = part.FirstOrDefault(i => (string)i!["id"]! == itemId);
+            var op = (string)entry["op"]!;
+            if (op == "add" && current != null) return "ID_TAKEN";
+            if (op != "add" && (current == null || (string?)entry["revises"] != LastEntry(id, itemId))) return "STALE";
+
+            var item = entry["item"]?.DeepClone();
+            if (op == "add") part.Add(item);
+            else if (op == "revise") part[part.IndexOf(current)] = item;
+            else part.Remove(current);
+            var stored = entry.DeepClone();
+            stored["sequence"] = History(id).Count + 1;
+            History(id).Add(stored);
+            return null;
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            Requests.Add($"{request.Method} {path}");
+            var id = Uri.UnescapeDataString(path.Split('/')[3]);
+            if (!_records.ContainsKey(id)) return Json(HttpStatusCode.NotFound, """{"status":404,"code":"NOT_FOUND"}""");
+
+            if (request.Method == HttpMethod.Post && path.EndsWith("/entries"))
+            {
+                var entry = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!.AsObject();
+                var refused = Apply(id, entry);
+                if (refused != null) return Json(HttpStatusCode.Conflict, new JsonObject { ["status"] = 409, ["code"] = refused }.ToJsonString());
+                Posted.Add(entry);
+                return Json(HttpStatusCode.Created, entry.ToJsonString());
+            }
+
+            return Json(HttpStatusCode.OK, _records[id].ToJsonString());
+        }
+
+        private static HttpResponseMessage Json(HttpStatusCode status, string json) =>
+            new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+    }
+}

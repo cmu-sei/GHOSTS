@@ -3,6 +3,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Ghosts.Api.Infrastructure.Models;
 using Ghosts.Api.Infrastructure.Services;
 
 namespace Ghosts.Api.Tests;
@@ -110,4 +111,40 @@ public class WorkflowCatalogTests
         Assert.Equal("email", (string?)email["handles"]![0]!["channel"]);
         Assert.Contains(email["inputs"]!.AsArray(), i => (string?)i!["name"] == "content" && (bool)i["required"]!);
     }
+
+    [Fact]
+    public async Task The_catalog_lists_an_approved_draft_and_the_drafts_endpoint_shows_a_pending_one_with_its_workflow()
+    {
+        using var api = new GhostsApi([]);
+        await using (var db = api.Db())
+        {
+            db.WorkflowDrafts.Add(Draft("ghosts-approved", WorkflowDraft.Approved));
+            db.WorkflowDrafts.Add(Draft("ghosts-pending", WorkflowDraft.Pending));
+            await db.SaveChangesAsync();
+        }
+
+        var catalog = JsonNode.Parse(await api.Client().GetStringAsync("/api/animations/workflows/catalog"))!.AsArray();
+        Assert.Equal(WorkflowFiles().Count + 1, catalog.Count);
+        Assert.Contains(catalog, e => (string?)e!["ref"] == "ghosts-approved" && e["workflow"] == null);
+        Assert.DoesNotContain(catalog, e => (string?)e!["ref"] == "ghosts-pending");
+
+        var drafts = JsonNode.Parse(await api.Client().GetStringAsync("/api/animations/workflows/drafts"))!.AsArray();
+        Assert.Equal(2, drafts.Count);
+        Assert.All(drafts, d => Assert.Null(d!["workflow"]));
+        var pending = drafts.Single(d => (string?)d!["ref"] == "ghosts-pending")!;
+        Assert.Equal("Pending", (string?)pending["status"]);
+        Assert.Equal("ghosts-pending", (string?)pending["catalog"]!["ref"]);
+
+        var one = JsonNode.Parse(await api.Client().GetStringAsync($"/api/animations/workflows/drafts/{(string)pending["id"]!}"))!;
+        Assert.Equal("n8n-nodes-base.webhook", (string?)one["workflow"]!["nodes"]![0]!["type"]);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.Client().GetAsync($"/api/animations/workflows/drafts/{Guid.NewGuid()}")).StatusCode);
+    }
+
+    private static WorkflowDraft Draft(string reference, string status) => new()
+    {
+        Id = Guid.NewGuid(), ChronicleId = "harbor-ttx", PlannedEventId = "pe-" + reference, Ref = reference, Name = reference, Status = status,
+        CreatedAt = DateTime.UtcNow, DecidedAt = status == WorkflowDraft.Approved ? DateTime.UtcNow : null,
+        Workflow = """{"name":"REF","nodes":[{"name":"Webhook","type":"n8n-nodes-base.webhook","position":[0,0],"parameters":{"httpMethod":"POST","path":"REF"}}],"connections":{},"settings":{}}""".Replace("REF", reference),
+        Catalog = """{"ref":"REF","name":"REF","handles":[{"channel":"phone","action":"call"}],"inputs":[],"description":"A drafted workflow."}""".Replace("REF", reference)
+    };
 }

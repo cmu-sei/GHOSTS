@@ -15,7 +15,7 @@ namespace Ghosts.Api.Infrastructure.Chronicle;
 /// <summary>
 /// GHOSTS's link to Chronicle, on while Chronicle:Url is set. It follows the stream of records and, for each record it
 /// may see that isn't archived, that record's entries, from where it left off (chronicle_cursors), handing each to
-/// ChronicleExecutions. Every few seconds it publishes what GHOSTS did (ChronicleResults). A dropped stream reconnects
+/// ChronicleExecutions, then to ChronicleMatching. Every few seconds it publishes what GHOSTS did (ChronicleResults). A dropped stream reconnects
 /// with backoff; an entry that fails is not passed, so it is tried again on the reconnect.
 /// </summary>
 public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFactory scopes) : BackgroundService
@@ -101,6 +101,7 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
                     using var scope = scopes.CreateScope();
                     var handler = scope.ServiceProvider.GetRequiredService<ChronicleExecutions>();
                     var more = await handler.HandleAsync(record, entry, ScenarioName(record), ct);
+                    if (more) await scope.ServiceProvider.GetRequiredService<ChronicleMatching>().HandleAsync(record, entry, ct);
                     await handler.AdvanceAsync(record.Id, sequence, ct);
                     after = sequence;
                     if (!more) return;

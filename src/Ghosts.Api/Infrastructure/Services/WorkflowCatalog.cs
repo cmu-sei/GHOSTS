@@ -1,6 +1,7 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
@@ -21,6 +22,16 @@ public class WorkflowCatalog
 
     public IReadOnlyList<WorkflowCatalogEntry> Entries { get; } = Load();
 
+    /// <summary>A shipped workflow's JSON by its file name, such as "GHOSTS Send Email.json"; null when there is no such file.</summary>
+    public static string WorkflowJson(string workflow)
+    {
+        if (workflow == null) return null;
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Ghosts.Api.Workflows." + workflow);
+        if (stream == null) return null;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
     private static List<WorkflowCatalogEntry> Load()
     {
         var assembly = Assembly.GetExecutingAssembly();
@@ -37,7 +48,7 @@ public class WorkflowCatalog
     }
 }
 
-/// <summary>One workflow's catalog entry. Workflow is its file in configuration/n8n-workflows.</summary>
+/// <summary>One workflow's catalog entry. Workflow is its file in configuration/n8n-workflows; null for a workflow a person approved from a draft.</summary>
 public record WorkflowCatalogEntry(
     string Workflow,
     string Ref,

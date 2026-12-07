@@ -470,6 +470,12 @@ public class ChronicleLinkTests
         services.AddScoped(_ => Client(options));
         services.AddScoped<ChronicleExecutions>();
         services.AddScoped<ChronicleResults>();
+        services.AddSingleton<WorkflowCatalog>();
+        services.AddScoped(_ => new N8nClient(new HttpClient()));
+        services.AddScoped(_ => new Mock<IAuthoringModel>(MockBehavior.Strict).Object);
+        services.AddSingleton(Options.Create(new ScenarioAuthoringOptions()));
+        services.AddScoped<WorkflowDrafts>();
+        services.AddScoped<ChronicleMatching>();
         return services.BuildServiceProvider();
     }
 

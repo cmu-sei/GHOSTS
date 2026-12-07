@@ -171,6 +171,9 @@ public class Program
         builder.Services.AddHttpClient<Infrastructure.Chronicle.ChronicleClient>(c => c.Timeout = System.Threading.Timeout.InfiniteTimeSpan);
         builder.Services.AddScoped<Infrastructure.Chronicle.ChronicleExecutions>();
         builder.Services.AddScoped<Infrastructure.Chronicle.ChronicleResults>();
+        builder.Services.AddScoped<Infrastructure.Chronicle.ChronicleMatching>();
+        builder.Services.AddScoped<Infrastructure.Chronicle.WorkflowDrafts>();
+        builder.Services.AddHttpClient<N8nClient>();
         builder.Services.AddHostedService<Infrastructure.Chronicle.ChronicleLink>();
 
         // Scenario Builder services

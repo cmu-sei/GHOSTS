@@ -143,6 +143,10 @@ public class PermissionTests
         // n8n animations: Range Operator
         { "GET", "/api/animations/jobs", "ro", "cd" },
         { "GET", "/api/animations/workflows/catalog", "ro", "cd" },
+        { "GET", "/api/animations/workflows/drafts", "ro", "cd" },
+        { "GET", "/api/animations/workflows/drafts/00000000-0000-0000-0000-000000000001", "ro", "cd" },
+        { "POST", "/api/animations/workflows/drafts/00000000-0000-0000-0000-000000000001/approve", "ro", "cd" },
+        { "POST", "/api/animations/workflows/drafts/00000000-0000-0000-0000-000000000001/reject", "ro", "cd" },
         // Execution map features not tied to an execution in the route: Range Operator
         { "DELETE", "/api/executionmap/features/1", "ro", "cd" },
         // Users: Administrator

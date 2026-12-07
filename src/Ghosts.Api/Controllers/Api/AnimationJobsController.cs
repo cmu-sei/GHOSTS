@@ -105,11 +105,12 @@ public class AnimationJobsController(IServiceProvider serviceProvider) : Control
         return Content(json, "application/json");
     }
 
-    /// <summary>The workflow catalog: what each shipped workflow handles, the inputs it takes and what it does.</summary>
+    /// <summary>The workflow catalog: what each shipped or approved workflow handles, the inputs it takes and what it does.</summary>
     [SwaggerOperation("WorkflowsCatalog")]
     [Permission(Permission.ManageAnimations)]
     [HttpGet("workflows/catalog")]
-    public IEnumerable<WorkflowCatalogEntry> Catalog([FromServices] WorkflowCatalog catalog) => catalog.Entries;
+    public Task<IReadOnlyList<WorkflowCatalogEntry>> Catalog([FromServices] Infrastructure.Chronicle.WorkflowDrafts drafts, CancellationToken cancellationToken) =>
+        drafts.CatalogAsync(cancellationToken);
 
     [SwaggerOperation("WorkflowsControl")]
     [Permission(Permission.ManageAnimations)]

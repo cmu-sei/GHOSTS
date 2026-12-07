@@ -20,7 +20,7 @@ namespace Ghosts.Api.Infrastructure.Chronicle;
 /// GHOSTS has a confirmed assignment for, and an NPC for each persona and each member of a persona pool. A planned event
 /// or assignment added or changed later brings the timeline up to date, and the milestones start, pause, resume and end
 /// it through ExecutionService. Every step is safe to repeat, so an entry heard twice changes nothing the second time.
-/// Scenario records are not acted on yet.
+/// Scenario records are ChronicleMatching's.
 /// </summary>
 public class ChronicleExecutions(DbContext context, IExecutionService executions, ChronicleClient chronicle)
 {
@@ -193,11 +193,13 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
     /// <summary>
     /// An item from a planned event: its offset, title, phase, expected response and inject in the item's extras (so
     /// the workflow webhook carries them), carried out by the assignment's workflow when it names one, else by the
-    /// execution's NPCs. An inject from a persona names the persona, so a workflow can find the NPC playing it.
+    /// execution's NPCs (doing the handler an "npc:{HandlerType}" reference names). An inject from a persona names the persona, so a workflow can find the NPC playing it.
     /// </summary>
     private static void Fill(ExecutionTimelineItem item, PlannedEventItem e, AssignmentItem assignment, Dictionary<string, string> personas)
     {
-        var workflow = string.IsNullOrWhiteSpace(assignment.Reference) ? null : assignment.Reference;
+        var reference = string.IsNullOrWhiteSpace(assignment.Reference) ? null : assignment.Reference;
+        var npcAction = reference?.StartsWith(ChronicleMatching.NpcPrefix) == true ? new NpcActionDto(Handler: reference[ChronicleMatching.NpcPrefix.Length..]) : null;
+        var workflow = npcAction == null ? reference : null;
         var inject = e.Inject == null
             ? null
             : new EventInjectDto(e.Inject.Channel, e.Inject.From != null && personas.TryGetValue(e.Inject.From, out var name) ? name : e.Inject.From,
@@ -213,7 +215,8 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
         item.Status = "Pending";
         item.CompletedAt = null;
         item.CompletedBy = null;
-        item.Extras = ScenarioExtras.Write(new EventExtrasDto(Id: e.Id, Title: e.Title, ExpectedResponse: e.ExpectedResponse, Inject: inject, Phase: e.Phase));
+        item.Extras = ScenarioExtras.Write(new EventExtrasDto(Id: e.Id, Title: e.Title, ExpectedResponse: e.ExpectedResponse, Inject: inject, Phase: e.Phase,
+            Execution: npcAction == null ? null : new EventExecutionDto(Action: npcAction)));
     }
 
     /// <summary>
