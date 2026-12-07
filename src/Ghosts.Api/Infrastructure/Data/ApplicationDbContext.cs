@@ -80,6 +80,7 @@ namespace Ghosts.Api.Infrastructure.Data
         public DbSet<ExecutionEvent> ExecutionEvents { get; set; }
         public DbSet<ExecutionMetricSnapshot> ExecutionMetricSnapshots { get; set; }
         public DbSet<ExecutionTimelineItem> ExecutionTimelineItems { get; set; }
+        public DbSet<ChronicleCursor> ChronicleCursors { get; set; }
 
         // Scenario Builder tables
         public DbSet<ScenarioSource> ScenarioSources { get; set; }

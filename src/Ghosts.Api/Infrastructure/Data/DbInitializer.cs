@@ -88,6 +88,43 @@ namespace Ghosts.Api.Infrastructure.Data
 
             // Ensure the scenariomemberships table exists (EnsureCreated is a no-op for existing DBs)
             await EnsureScenarioMembershipsTableExists(context, logger);
+
+            // Ensure the Chronicle link's columns and cursors table exist (EnsureCreated is a no-op for existing DBs)
+            await EnsureChronicleLinkSchema(context, logger);
+        }
+
+        /// <summary>
+        /// The Chronicle link's columns (which record and planned event an execution, item or thin scenario came from, and
+        /// what has been published back) and its cursors table, as EnsureCreated builds them from the model.
+        /// </summary>
+        private static async Task EnsureChronicleLinkSchema(ApplicationDbContext context, ILogger<DbInitializer> logger)
+        {
+            try
+            {
+                var connection = context.Database.GetDbConnection();
+                if (connection.State != System.Data.ConnectionState.Open)
+                    await connection.OpenAsync();
+
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = @"
+                    ALTER TABLE scenarios ADD COLUMN IF NOT EXISTS chronicleid TEXT;
+                    ALTER TABLE executions ADD COLUMN IF NOT EXISTS chronicleid TEXT;
+                    ALTER TABLE executions ADD COLUMN IF NOT EXISTS chroniclesequence BIGINT NOT NULL DEFAULT 0;
+                    ALTER TABLE executions ADD COLUMN IF NOT EXISTS chronicleactivityid INTEGER NOT NULL DEFAULT 0;
+                    ALTER TABLE execution_timeline_items ADD COLUMN IF NOT EXISTS chronicleplannedeventid TEXT;
+                    ALTER TABLE execution_timeline_items ADD COLUMN IF NOT EXISTS chroniclepublishedat TIMESTAMP WITHOUT TIME ZONE;
+                    CREATE TABLE IF NOT EXISTS chronicle_cursors (
+                        chronicleid TEXT NOT NULL,
+                        sequence    BIGINT NOT NULL,
+                        updatedat   TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+                        CONSTRAINT pk_chronicle_cursors PRIMARY KEY (chronicleid)
+                    );";
+                await cmd.ExecuteNonQueryAsync();
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not verify/add the Chronicle link's columns and chronicle_cursors table");
+            }
         }
 
         /// <summary>

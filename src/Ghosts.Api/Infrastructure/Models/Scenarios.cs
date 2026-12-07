@@ -22,6 +22,12 @@ public class Scenario
     [Column(TypeName = "jsonb")]
     public string Extras { get; set; }
 
+    /// <summary>
+    /// The Chronicle scenario record this is the thin row for: the scenario that executions built from Chronicle belong
+    /// to, so permissions, duration and NPC seating have a scenario to hang off. Null for a scenario made in GHOSTS.
+    /// </summary>
+    public string ChronicleId { get; set; }
+
     // Navigation properties
     public ScenarioParameters ScenarioParameters { get; set; }
     public TechnicalEnvironment TechnicalEnvironment { get; set; }

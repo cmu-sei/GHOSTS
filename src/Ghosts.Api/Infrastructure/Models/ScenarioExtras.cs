@@ -111,7 +111,8 @@ public record ObjectiveExtrasDto(string MetWhen = null);
 /// <summary>
 /// An event's. A timeline-event row has columns for its time, owner, objectives, schedule, condition and
 /// execution, so only id, title, expectedResponse, effects and indicators land here; an inject row holds
-/// only a time and a title, so the rest of the event lands here.
+/// only a time and a title, so the rest of the event lands here. Phase, like Inject, is not in scenario-document v1:
+/// only an item built from a Chronicle planned event has it.
 /// </summary>
 public record EventExtrasDto(
     string Id = null,
@@ -125,7 +126,8 @@ public record EventExtrasDto(
     EffectsDto Effects = null,
     List<string> Indicators = null,
     List<ChoiceDto> Choices = null,
-    EventInjectDto Inject = null);
+    EventInjectDto Inject = null,
+    string Phase = null);
 
 /// <summary>
 /// How an event reaches its audience, in Chronicle's plannedEvent.inject shape: the channel (email, chat, social,

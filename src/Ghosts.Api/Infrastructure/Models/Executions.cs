@@ -93,6 +93,15 @@ public class Execution
     [Column(TypeName = "jsonb")]
     public string? Terrain { get; set; }
 
+    /// <summary>The Chronicle execution record this execution was built from and follows; null for one made in GHOSTS.</summary>
+    public string? ChronicleId { get; set; }
+
+    /// <summary>The record's last entry its timeline and NPCs reflect, so entries already built from are skipped.</summary>
+    public long ChronicleSequence { get; set; }
+
+    /// <summary>The last NPC activity published to the record as an observation.</summary>
+    public int ChronicleActivityId { get; set; }
+
     // Navigation properties
     public Scenario Scenario { get; set; } = null!;
     public ICollection<ExecutionEvent> Events { get; set; } = new List<ExecutionEvent>();
@@ -248,6 +257,12 @@ public class ExecutionTimelineItem
     /// <summary>The scenario event's extras (EventExtrasDto: document id, effects, expected response, indicators), copied at create.</summary>
     [Column(TypeName = "jsonb")]
     public string? Extras { get; set; }
+
+    /// <summary>The Chronicle planned event this item carries out, for an execution built from a Chronicle record.</summary>
+    public string? ChroniclePlannedEventId { get; set; }
+
+    /// <summary>When the item's result was published to the Chronicle record; null until then.</summary>
+    public DateTime? ChroniclePublishedAt { get; set; }
 
     public Execution Execution { get; set; } = null!;
 }
