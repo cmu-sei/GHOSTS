@@ -20,7 +20,7 @@
             For "{{ draft.eventTitle }}" ({{ draft.plannedEventId }}) in record <code>{{ draft.chronicleId }}</code>,
             drafted {{ draft.createdAt | date: 'short' }}
           </div>
-          @if (draft.catalog?.description) { <p class="description">{{ draft.catalog?.description }}</p> }
+          @if (draft.catalog?.description) { <p class="description">{{ draft.catalog.description }}</p> }
           <div class="muted">Handles: {{ handles(draft.catalog) || 'nothing stated' }} · Inputs: {{ inputs(draft.catalog) || 'none' }}</div>
         </div>
         <div class="draft-actions">
