@@ -95,7 +95,7 @@ public class EmailConfiguration
             Id = emailContent.Id;
             Body = emailContent.Body;
 
-            Body += GetFooter();
+            Body += GetFooter(From, Id);
         }
 
         BodyType = EmailBodyType.PlainText;
@@ -123,15 +123,15 @@ public class EmailConfiguration
         }
     }
 
-    private string GetFooter()
+    internal static string GetFooter(string from, Guid id)
     {
         if (!File.Exists(ApplicationDetails.ConfigurationFiles.EmailsFooter))
             return string.Empty;
 
         return File.ReadAllText(ApplicationDetails.ConfigurationFiles.EmailsFooter)
-            .Replace("{{from}}", From)
+            .Replace("{{from}}", from)
             .Replace("{{now}}", DateTime.Now.ToString())
-            .Replace("{{id}}", Id.ToString());
+            .Replace("{{id}}", id.ToString());
     }
 
     public override string ToString()

@@ -164,6 +164,28 @@ public class EmailReplyManager
     public string Reply { private set; get; }
     private static readonly Random _random = new();
 
+    public Microsoft.Office.Interop.Outlook.MailItem CreateReply(Microsoft.Office.Interop.Outlook.MailItem original, string from)
+    {
+        var reply = original.Reply();
+        try
+        {
+            reply.Display(false);
+            var inspector = new Redemption.SafeInspector { Item = reply.GetInspector };
+            dynamic editor = inspector.WordEditor;
+            // Word paragraphs are \r; the footer file uses \n line endings.
+            var footer = EmailConfiguration.GetFooter(from, Guid.NewGuid()).Replace("\r\n", "\r").Replace("\n", "\r");
+            // Insert above Outlook's native quote without converting or replacing its body.
+            editor.Range(0, 0).InsertBefore(Reply + "\r\r" + (footer.Length > 0 ? footer + "\r\r" : ""));
+            reply.Close(Microsoft.Office.Interop.Outlook.OlInspectorClose.olSave);
+            return reply;
+        }
+        catch
+        {
+            reply.Close(Microsoft.Office.Interop.Outlook.OlInspectorClose.olDiscard);
+            throw;
+        }
+    }
+
     public EmailReplyManager()
     {
         try

@@ -31,6 +31,14 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
     private NameSpace _oMapiNamespace;
     private RDOFolder _folderOutbox;
     private RDOFolder _folderInbox;
+    private string _selfName = string.Empty;
+    private string _selfSmtp = string.Empty;
+    // MAPI PR_LAST_VERB_EXECUTED: Outlook sets 102 (reply) / 103 (reply all) on a replied message.
+    // Read and written through Redemption: Outlook's PropertyAccessor is object-model guarded.
+    private const int LastVerbExecuted = 0x10810003;
+    // Outlook's replied arrow (PR_ICON_INDEX 261) and "You replied ... on" time.
+    private const int IconIndex = 0x10800003;
+    private const int LastVerbExecutionTime = 0x10820040;
     private RDOFolder _folderDeletedItems;
     private RDOFolder _folderSentMail;
     private RDOFolder _folderJunk;
@@ -315,6 +323,8 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
             var session = RedemptionLoader.new_RDOSession();
             _log.Trace("Attempting RDO session logon...");
             session.Logon(Missing.Value, Missing.Value, Missing.Value, Missing.Value, Missing.Value, Missing.Value);
+            _selfName = session.CurrentUser?.Name ?? string.Empty;
+            _selfSmtp = (session.CurrentUser?.SMTPAddress ?? string.Empty).ToLower();
             _folderInbox = session.GetDefaultFolder(rdoDefaultFolders.olFolderInbox);
             _folderOutbox = session.GetDefaultFolder(rdoDefaultFolders.olFolderOutbox);
             _folderDeletedItems = session.GetDefaultFolder(rdoDefaultFolders.olFolderDeletedItems);
@@ -339,6 +349,8 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
         _app = new Microsoft.Office.Interop.Outlook.Application();
         _oMapiNamespace = _app.GetNamespace("MAPI");
         _folderInboxMapi = _oMapiNamespace.GetDefaultFolder(OlDefaultFolders.olFolderInbox);      
+        // Outlook outlives the client; opening the Inbox again would add a window per start.
+        if (_app.Explorers.Count > 0) return;
         _log.Trace("Launching Outlook");
         _folderInboxMapi.Display();
     }
@@ -842,6 +854,19 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
         }
     }
 
+    private static bool WasRepliedTo(SafeMailItem item)
+    {
+        try
+        {
+            var verb = Convert.ToInt32(item.get_Fields(LastVerbExecuted));
+            return verb is 102 or 103;
+        }
+        catch
+        {
+            return false; // property absent: never replied to
+        }
+    }
+
     private bool ReplyViaOutlook(EmailConfiguration emailConfig)
     {
         var config = Program.Configuration.Email;
@@ -862,11 +887,18 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
                 try
                 {
                     folderItem = item as MailItem;
-                    if (folderItem == null) continue;
+                    if (folderItem == null || !folderItem.UnRead) continue;
                     bool reject = false;
                     // read sender/body via Redemption to avoid Outlook's security prompt
                     var safeFolderItem = new SafeMailItem { Item = folderItem };
+                    if (WasRepliedTo(safeFolderItem)) continue;
                     var targetEmail = safeFolderItem.SenderEmailAddress.ToLower();
+                    // Exchange senders give an X.500 address here, so compare SMTP addresses.
+                    if (_selfSmtp.Length > 0 && string.Equals(safeFolderItem.Sender?.SMTPAddress, _selfSmtp, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _log.Trace("Outlookv2:: Skipping reply to own message");
+                        continue;
+                    }
                     if (EmailNoReply != null && EmailNoReply.Length > 0)
                     {
                         foreach (string target in EmailNoReply)
@@ -886,44 +918,26 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
 
                     replyStarted = true;
                     var emailReply = new EmailReplyManager();
-                    var replyMail = folderItem.Reply();
-
-                    using (var quoted = new StringWriter())
-                    {
-                        quoted.WriteLine(emailReply.Reply);
-                        quoted.WriteLine("");
-                        quoted.WriteLine("");
-                        quoted.WriteLine($"On {folderItem.SentOn:f}, {safeFolderItem.SenderEmailAddress} wrote:");
-                        using (var reader = new StringReader(safeFolderItem.Body))
-                        {
-                            string line;
-                            while ((line = reader.ReadLine()) != null)
-                            {
-                                quoted.Write("> ");
-                                quoted.WriteLine(line);
-                            }
-                        }
-
-                        replyMail.Body = quoted.ToString();
-                    }
-
-                    replyMail.Subject = $"RE: {folderItem.Subject}";
+                    if (string.IsNullOrWhiteSpace(emailReply.Reply)) return false;
+                    var replyMail = emailReply.CreateReply(folderItem, _selfName);
 
                     var rdoMail = new SafeMailItem
                     {
                         Item = replyMail
                     };
 
-                    var r = rdoMail.Recipients.AddEx(safeFolderItem.SenderEmailAddress);
-                    r.Resolve();
                     rdoMail.Recipients.ResolveAll();
                     rdoMail.Send();
 
                     var mapiUtils = new MAPIUtils();
                     mapiUtils.DeliverNow();
 
-                    // mark as read
+                    // mark as read and as replied, as Outlook does, so it is never replied to again
                     folderItem.UnRead = false;
+                    safeFolderItem.set_Fields(LastVerbExecuted, 102);
+                    safeFolderItem.set_Fields(LastVerbExecutionTime, DateTime.UtcNow);
+                    safeFolderItem.set_Fields(IconIndex, 261);
+                    folderItem.Save();
 
                     if (config.SetForcedSendReceive)
                     {
@@ -1122,7 +1136,8 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
             if (config.SaveToOutbox)
             {
                 _log.Trace("Saving mailItem to outbox...");
-                mailItem.Move(_folderOutbox);
+                // Outlook's MailItem.Move needs an Outlook MAPIFolder, not the Redemption RDOFolder.
+                mailItem.Move(_app.Session.GetDefaultFolder(OlDefaultFolders.olFolderOutbox));
                 mailItem.Save();
             }
 
@@ -1194,11 +1209,12 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
 
             _log.Trace("Redemtion SafeMailItem was sent successfully");
 
+            // Cached Exchange mode holds Redemption-submitted mail until Outlook syncs (Windows client does this too).
             if (config.SetForcedSendReceive)
             {
-                //_log.Trace("Forcing mapi - send and receive, then sleeping for 3000");
-                //_oMapiNamespace.SendAndReceive(false);
-                //if (Token.WaitHandle.WaitOne(3000)) Token.ThrowIfCancellationRequested();
+                _log.Trace("Forcing mapi - send and receive, then sleeping for 3000");
+                _oMapiNamespace.SendAndReceive(false);
+                if (Token.WaitHandle.WaitOne(3000)) Token.ThrowIfCancellationRequested();
             }
         }
         catch (System.Exception e)
@@ -1334,9 +1350,15 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
                     // mark as read
                     folderItem.UnRead = false;
                     folderItem.Display(false);
-                    HandleAttachmentsAndLinks(folderItem, timelineEvent);
-                    if (Token.WaitHandle.WaitOne(10000)) Token.ThrowIfCancellationRequested();
-                    folderItem.Close(Microsoft.Office.Interop.Outlook.OlInspectorClose.olDiscard);
+                    try
+                    {
+                        HandleAttachmentsAndLinks(folderItem, timelineEvent);
+                        if (Token.WaitHandle.WaitOne(10000)) Token.ThrowIfCancellationRequested();
+                    }
+                    finally
+                    {
+                        folderItem.Close(Microsoft.Office.Interop.Outlook.OlInspectorClose.olDiscard);
+                    }
                     return true;
                 }
                 catch (System.Exception e)
@@ -1362,9 +1384,15 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
                         folderItem = item as MailItem;
                         if (folderItem == null) continue;
                         folderItem.Display(false);
-                        HandleAttachmentsAndLinks(folderItem, timelineEvent);
-                        if (Token.WaitHandle.WaitOne(10000)) Token.ThrowIfCancellationRequested();
-                        folderItem.Close(Microsoft.Office.Interop.Outlook.OlInspectorClose.olDiscard);
+                        try
+                        {
+                            HandleAttachmentsAndLinks(folderItem, timelineEvent);
+                            if (Token.WaitHandle.WaitOne(10000)) Token.ThrowIfCancellationRequested();
+                        }
+                        finally
+                        {
+                            folderItem.Close(Microsoft.Office.Interop.Outlook.OlInspectorClose.olDiscard);
+                        }
                         return true;
                     }
                     catch (System.Exception e)

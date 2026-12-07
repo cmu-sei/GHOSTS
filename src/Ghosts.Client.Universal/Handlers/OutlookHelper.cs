@@ -10,6 +10,7 @@ using Ghosts.Client.Universal.Infrastructure;
 using Ghosts.Client.Universal.Infrastructure.Email;
 using Ghosts.Domain;
 using Ghosts.Domain.Code;
+using Ghosts.Domain.Code.Helpers;
 using Newtonsoft.Json;
 using NLog;
 using OpenQA.Selenium;
@@ -584,6 +585,41 @@ public abstract class OutlookHelper : BrowserHelper
         return false;
     }
 
+
+    /// <summary>
+    /// Opens the site and waits for the mailbox, for OWA with Windows Integrated Authentication.
+    /// </summary>
+    public bool DoIntegratedLogin(TimelineHandler handler)
+    {
+        try
+        {
+            baseHandler.MakeRequest(RequestConfiguration.Load(handler, site));
+        }
+        catch (Exception e)
+        {
+            if (e is ThreadAbortException || e is ThreadInterruptedException || e is OperationCanceledException)
+            {
+                throw;
+            }
+
+            Log.Trace($"WebOutlook:: Unable to open {site}.");
+            Log.Error(e);
+            return false;
+        }
+
+        // OWA builds the mailbox view after the page loads; allow it a minute.
+        for (var i = 0; i < 12; i++)
+        {
+            if (Driver.FindElements(By.XPath(InboxFolderXpath)).Count > 0)
+            {
+                return SelectFolder(InboxFolderXpath);
+            }
+
+            if (token.WaitHandle.WaitOne(5000)) token.ThrowIfCancellationRequested();
+        }
+
+        return false;
+    }
 
     public bool SelectFolder(string FolderXpath)
     {
@@ -1683,7 +1719,11 @@ public abstract class OutlookHelper : BrowserHelper
                         }
                     }
 
-                    if (_credentials == null)
+                    // With Windows Integrated Authentication (Kerberos) OWA opens straight into the
+                    // signed-in user's mailbox, so no stored password is needed.
+                    var integratedAuth = handler.HandlerArgs.ContainsKeyWithOption("outlook-integrated-auth", "true");
+
+                    if (_credentials == null && !integratedAuth)
                     {
                         Log.Trace(
                             $"WebOutlook:: No credentials specified in handler-args, outlook browser action will not be executed.");
@@ -1733,7 +1773,7 @@ public abstract class OutlookHelper : BrowserHelper
                     }
 
 
-                    if (credentialKey == null)
+                    if (credentialKey == null && !integratedAuth)
                     {
                         Log.Trace(
                             $"WebOutlook:: The handler args must specify a 'outlook-credential-key' value, outlook browser action will not be executed.");
@@ -1741,6 +1781,16 @@ public abstract class OutlookHelper : BrowserHelper
                         return;
                     }
 
+                    if (integratedAuth)
+                    {
+                        while (!DoIntegratedLogin(handler))
+                        {
+                            Log.Trace($"WebOutlook:: Integrated sign-in did not reach the mailbox, sleeping and trying again.");
+                            if (token.WaitHandle.WaitOne(300 * 1000)) token.ThrowIfCancellationRequested();
+                        }
+                    }
+                    else
+                    {
                     username = _credentials.GetUsername(credentialKey);
                     password = _credentials.GetPassword(credentialKey);
                     domain = _credentials.GetDomain(credentialKey);
@@ -1759,6 +1809,7 @@ public abstract class OutlookHelper : BrowserHelper
                         //login failed, keep trying every 5 minutes in case it is a server startup problem
                         Log.Trace($"WebOutlook:: Login failed, sleeping and trying again.");
                         if (token.WaitHandle.WaitOne(300 * 1000)) token.ThrowIfCancellationRequested();
+                    }
                     }
 
                     //at this point we are logged in, files tab selected, ready for action
