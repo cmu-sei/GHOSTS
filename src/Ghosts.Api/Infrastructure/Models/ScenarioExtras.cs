@@ -124,7 +124,15 @@ public record EventExtrasDto(
     string ExpectedResponse = null,
     EffectsDto Effects = null,
     List<string> Indicators = null,
-    List<ChoiceDto> Choices = null);
+    List<ChoiceDto> Choices = null,
+    EventInjectDto Inject = null);
+
+/// <summary>
+/// How an event reaches its audience, in Chronicle's plannedEvent.inject shape: the channel (email, chat, social,
+/// document...), who it is from, who it is for and what it says. Not in scenario-document v1; an execution built from a
+/// Chronicle record carries it, and the workflow webhook sends it on.
+/// </summary>
+public record EventInjectDto(string Channel = null, string From = null, List<string> To = null, string Content = null);
 
 /// <summary>How an event is carried out. Action and Targets (1.2.0) say what an NPC does and which NPCs do it.</summary>
 public record EventExecutionDto(string Mode = null, string WorkflowRef = null, NpcActionDto Action = null, TargetsDto Targets = null);

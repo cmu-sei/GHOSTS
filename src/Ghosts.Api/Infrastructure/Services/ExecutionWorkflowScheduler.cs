@@ -177,16 +177,8 @@ public class ExecutionWorkflowScheduler : BackgroundService
             http.DefaultRequestHeaders.Clear();
             http.DefaultRequestHeaders.Add("accept", "application/json");
 
-            var payload = new
-            {
-                executionId = item.ExecutionId,
-                timelineItemId = item.Id,
-                timelineItemNumber = item.Number,
-                description = item.Description,
-                assigned = item.Assigned
-            };
             var content = new StringContent(
-                JsonSerializer.Serialize(payload),
+                WebhookBody(item),
                 System.Text.Encoding.UTF8,
                 "application/json");
 
@@ -293,6 +285,33 @@ public class ExecutionWorkflowScheduler : BackgroundService
 
     /// <summary>The query string that tells a GET webhook which run and item it serves, so a workflow can list that run's NPCs only.</summary>
     public static string ExecutionQuery(ExecutionTimelineItem item) => $"executionId={item.ExecutionId}&timelineItemId={item.Id}";
+
+    /// <summary>
+    /// The JSON a POST webhook is sent: which run and item it serves, and the event's details from the item's
+    /// extras (planned event id, title, channel, from, to, content, targets, expected response), so one generic
+    /// workflow can carry out many events. The title falls back to the item's description; any other detail the
+    /// event lacks is left out. GET webhooks get no body: they read executionId from the query, as before.
+    /// </summary>
+    public static string WebhookBody(ExecutionTimelineItem item)
+    {
+        var extras = ScenarioExtras.Read<EventExtrasDto>(item.Extras);
+        return JsonSerializer.Serialize(new
+        {
+            executionId = item.ExecutionId,
+            timelineItemId = item.Id,
+            timelineItemNumber = item.Number,
+            description = item.Description,
+            assigned = item.Assigned,
+            plannedEventId = extras?.Id,
+            title = extras?.Title ?? item.Description,
+            channel = extras?.Inject?.Channel,
+            from = extras?.Inject?.From,
+            to = extras?.Inject?.To,
+            content = extras?.Inject?.Content,
+            targets = extras?.Execution?.Targets,
+            expectedResponse = extras?.ExpectedResponse
+        }, ScenarioExtras.Options);
+    }
 
     /// <summary>Per-execution job key so concurrent runs of the same workflow don't collide.</summary>
     private static string WorkflowJobKey(ExecutionTimelineItem item) => $"exec-{item.ExecutionId}-item-{item.Id}";
