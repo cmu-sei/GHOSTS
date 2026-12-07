@@ -95,7 +95,9 @@ public class EmailConfiguration
             Id = emailContent.Id;
             Body = emailContent.Body;
 
-            Body += GetFooter(From, Id);
+            var footer = GetFooter(From, Id);
+            if (footer.Length > 0)
+                Body += "\n\n" + footer;
         }
 
         BodyType = EmailBodyType.PlainText;
