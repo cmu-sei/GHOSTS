@@ -38,8 +38,12 @@ public static class ChronicleWire
     /// <summary>The app GHOSTS publishes as.</summary>
     public const string App = "ghosts";
 
-    /// <summary>The audience GHOSTS reads as: exercise control, which sees the plan and the ground truth.</summary>
-    public const string Audience = "excon";
+    /// <summary>
+    /// The audience GHOSTS reads as: designer, which sees everything. Mission Control marks some scenario types' events
+    /// designer-only (an individual lab's), and GHOSTS must see an event to carry it out. Its key's Integration role gives
+    /// it that rung, which publishing assignments into the As Built takes anyway.
+    /// </summary>
+    public const string Audience = "designer";
 }
 
 /// <summary>One record, as the list and the stream of records send it.</summary>

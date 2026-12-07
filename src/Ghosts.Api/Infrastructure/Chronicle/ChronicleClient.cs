@@ -24,7 +24,7 @@ public class ChronicleException(int status, string code, string message) : Excep
 
 /// <summary>
 /// GHOSTS's client for the Chronicle API: the stream of records, a record's entries as server-sent events, a record as
-/// exercise control sees it, and publishing an entry. Every call carries Chronicle:ApiKey as a bearer token.
+/// GHOSTS reads it (as a designer), and publishing an entry. Every call carries Chronicle:ApiKey as a bearer token.
 /// </summary>
 public class ChronicleClient(HttpClient http, IOptions<ChronicleOptions> options)
 {
@@ -40,7 +40,7 @@ public class ChronicleClient(HttpClient http, IOptions<ChronicleOptions> options
     public IAsyncEnumerable<SseItem<string>> EntriesAsync(string chronicleId, long after, CancellationToken ct) =>
         StreamAsync($"api/chronicles/{Uri.EscapeDataString(chronicleId)}/entries/stream?audience={ChronicleWire.Audience}&after={after}", ct);
 
-    /// <summary>The record as exercise control sees it.</summary>
+    /// <summary>The record as <see cref="ChronicleWire.Audience"/> sees it.</summary>
     public async Task<ChronicleRecordView> GetRecordAsync(string chronicleId, CancellationToken ct)
     {
         var text = await SendAsync(HttpMethod.Get, $"api/chronicles/{Uri.EscapeDataString(chronicleId)}?audience={ChronicleWire.Audience}", null, ct);

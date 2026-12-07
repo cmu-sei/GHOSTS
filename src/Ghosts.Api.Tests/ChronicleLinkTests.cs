@@ -497,7 +497,7 @@ public class ChronicleLinkTests
         }
         var first = _chronicle.Requests.Single(r => r.Path == $"/api/chronicles/{ExecutionId}/entries/stream");
         Assert.Contains("after=0", first.Query);
-        Assert.Contains("audience=excon", first.Query);
+        Assert.Contains("audience=designer", first.Query);
         Assert.Equal("Bearer key-ghosts", first.Authorization);
 
         // After a restart it asks for what came after entry 9, and hears entry 9 again harmlessly.
@@ -594,7 +594,7 @@ public class ChronicleLinkTests
     private static string Sse(string type, string data) => $"event: {type}\ndata: {data}\n\n";
 
     /// <summary>
-    /// Chronicle's API, faked: the record as exercise control sees it, entries posted (an item id it already holds is
+    /// Chronicle's API, faked: the record as GHOSTS reads it, entries posted (an item id it already holds is
     /// refused with ID_TAKEN), and streams that send their events and then stay open until the caller leaves.
     /// </summary>
     private sealed class FakeChronicle : HttpMessageHandler

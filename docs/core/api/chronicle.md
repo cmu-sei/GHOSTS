@@ -22,11 +22,14 @@ and `Chronicle__ApiKey`.
 
 - **`GET /api/chronicles/stream`:** the stream of records. GHOSTS follows the entries of every record it hears of that
   isn't archived.
-- **`GET /api/chronicles/{id}/entries/stream?audience=excon&after={n}`:** each record's entries. GHOSTS keeps the last
+- **`GET /api/chronicles/{id}/entries/stream?audience=designer&after={n}`:** each record's entries. GHOSTS keeps the last
   entry it handled in `chronicle_cursors`, so after a restart it carries on from there. An entry it hears twice changes
   nothing.
-- **`GET /api/chronicles/{id}?audience=excon`:** the whole record, when GHOSTS decides how to carry out its events,
+- **`GET /api/chronicles/{id}?audience=designer`:** the whole record, when GHOSTS decides how to carry out its events,
   builds an execution or brings its timeline up to date.
+
+GHOSTS reads as `designer`, since Mission Control marks some scenario types' events designer-only and GHOSTS must see an
+event to carry it out. The Integration role gives its key that rung.
 
 ## Deciding how GHOSTS carries out events
 
