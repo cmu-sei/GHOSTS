@@ -421,6 +421,48 @@ public class ChronicleLinkTests
         Assert.Equal(ChronicleExecutions.WithdrawnBy, item.CompletedBy);
     }
 
+    [Fact]
+    public async Task An_assignment_confirmed_in_mission_control_of_a_draft_nobody_approved_does_not_become_an_item_until_it_is_approved()
+    {
+        await using var context = TestDb.New("chronicle");
+        context.Set<WorkflowDraft>().Add(new WorkflowDraft
+        {
+            Id = Guid.NewGuid(), ChronicleId = "harbor-ttx", PlannedEventId = "pe-news", Ref = "ghosts-news-report", Name = "News report",
+            Workflow = "{}", Catalog = "{}", CreatedAt = DateTime.UtcNow
+        });
+        await context.SaveChangesAsync();
+        _chronicle.Record["asBuilt"]!.AsArray().Add(Assignment("pe-news", "ghosts", "confirmed", "ghosts-news-report"));
+        var handler = Handler(context);
+
+        await handler.HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+        Assert.DoesNotContain(context.ExecutionTimelineItems, i => i.ChroniclePlannedEventId == "pe-news");
+
+        context.Set<WorkflowDraft>().Single().Status = WorkflowDraft.Approved;
+        await context.SaveChangesAsync();
+        _chronicle.Record["history"] = History(9);
+        await handler.HandleAsync(Record, Entry(9, "asBuilt", "assignment", op: "revise"), null, default);
+
+        Assert.Equal("ghosts-news-report", context.ExecutionTimelineItems.Single(i => i.ChroniclePlannedEventId == "pe-news").WorkflowId);
+    }
+
+    [Fact]
+    public async Task One_from_mission_control_is_not_started_paused_stopped_cancelled_or_deleted_through_ghosts_api()
+    {
+        await using var context = TestDb.New("chronicle");
+        await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+        var id = context.Executions.Single().Id;
+        var service = new Mock<IExecutionService>(MockBehavior.Strict);
+        var controller = new Ghosts.Api.Controllers.Api.ExecutionsController(service.Object, (ApplicationDbContext)context, null!,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Ghosts.Api.Controllers.Api.ExecutionsController>.Instance);
+
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>((await controller.StartExecution(id, default)).Result);
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>((await controller.PauseExecution(id, default)).Result);
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>((await controller.StopExecution(id, false, default)).Result);
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>((await controller.CancelExecution(id, default)).Result);
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>(await controller.DeleteExecution(id, default));
+        Assert.Equal(ExecutionStatus.Created, context.Executions.Single().Status);
+    }
+
     // ── the link ─────────────────────────────────────────────────────────
 
     [Fact]

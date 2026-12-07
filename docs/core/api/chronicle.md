@@ -58,13 +58,15 @@ A changed decision revises the one assignment, and an event that is removed has 
 of GHOSTS's that a person has confirmed is kept as the person left it.
 
 An execution record carries the assignments copied from its scenario, and its execution uses those: only
-`state: confirmed` ones become items. Events the scenario record already decided are not decided again. An event added
-during the execution is decided in the execution's record.
+`state: confirmed` ones become items. Events the scenario record already decided, and whose assignments were copied,
+are not decided again. An event decided in the scenario after the execution record was made has no copied assignment, so
+it is decided in the execution's record, as is an event added during the execution.
 
 ### Drafts wait for a person
 
 Nothing a model drafted reaches n8n or runs until a person approves it. Its assignment is `needsApproval`, which an
-execution doesn't carry out, and it isn't in the catalog. The endpoints, each needing `ManageAnimations`:
+execution doesn't carry out, and it isn't in the catalog. Even if a person confirms that assignment in Mission Control,
+no item is made for it until the draft is approved here. The endpoints, each needing `ManageAnimations`:
 
 | Endpoint | What |
 |---|---|
@@ -100,7 +102,8 @@ scenario's executions; 404 for an execution made in GHOSTS) reads the record and
 maps: `carrier` is `workflow`, `npcAction` or `notGhosts`, with GHOSTS's assignment `state`, `how` and `reference`, and
 the item's id and status when there is one. When Chronicle can't be read, `recordRead` is false, `error` says why, and
 the events are only those GHOSTS has items for. The frontend shows this on the execution's **Planned events** tab, and
-has no start, pause or end buttons for these executions.
+has no start, pause or end buttons for these executions. The API refuses to start, pause, stop, cancel or delete one
+(409).
 
 While the execution runs, a planned event or assignment that is added or changed brings the timeline up to date. A new
 assigned event becomes a new item. A changed event updates its item, as long as the item hasn't been carried out yet.
@@ -123,10 +126,11 @@ milestone.
 
 Every few seconds, GHOSTS publishes As Run entries into the execution's record, as `ghosts`. Each published item has an
 id built from what it reports, so if GHOSTS publishes one twice, Chronicle refuses the copy (`ID_TAKEN`) and GHOSTS
-counts it as already published.
+counts it as already published. An entry Chronicle refuses for breaking a rule (422) is logged and given up on, so it
+doesn't hold up the rest; when Chronicle doesn't answer, everything waits for the next round.
 
 | What happened | Item |
 |---|---|
 | An item was carried out | `ghosts-result-{plannedEventId}`: a `cyberActivity` if the event has a cyber event, an `influenceActivity` if it has influence activity, and an `injectDelivery` otherwise, each with `plannedEventId` |
-| An item failed | `ghosts-result-{plannedEventId}`: an `observation` by `ghosts` saying why |
+| An item failed | `ghosts-result-{plannedEventId}`: an `observation` by `ghosts` saying why, `about` the event. It has no `plannedEventId`, so Mission Control doesn't show the event as having happened |
 | An NPC of the execution did something (`npc_activity`) | `ghosts-activity-{id}`: an `observation` by `ghosts` |

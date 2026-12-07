@@ -364,6 +364,23 @@ public class ChronicleMatchingTests
         Assert.Equal("as-ghosts-pe-added", (string)posted["itemId"]!);
     }
 
+    [Fact]
+    public async Task An_execution_record_copied_before_its_scenario_was_matched_gets_its_own_assignment()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-phish","title":"Phishing email","inject":{"channel":"email","from":"p-harbor-master","content":"Open it."}}""");
+        var record = ExecutionRecord("harbor-ttx-x1");
+        await Matching(context).MatchAsync(Scenario, default);
+        _chronicle.Posted.Clear();
+
+        await Matching(context).MatchAsync(record, default);
+
+        var posted = Assert.Single(_chronicle.Posted);
+        Assert.Equal(record.Id, (string)posted["chronicleId"]!);
+        Assert.Equal("as-ghosts-pe-phish", (string)posted["itemId"]!);
+        Assert.Equal("confirmed", (string)posted["item"]!["state"]!);
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────
 
     private ChronicleClient Client() =>

@@ -79,7 +79,7 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
         }
         else if (entry.Kind is "plannedEvent" or "assignment" && entry.Sequence > execution.ChronicleSequence)
         {
-            Reconcile(execution, await chronicle.GetRecordAsync(record.Id, ct));
+            Reconcile(execution, await chronicle.GetRecordAsync(record.Id, ct), await UnapprovedDraftsAsync(ct));
             await context.SaveChangesAsync(ct);
         }
 
@@ -111,7 +111,7 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
             Severity = "Info"
         });
         Executions.Add(execution);
-        Reconcile(execution, view);
+        Reconcile(execution, view, await UnapprovedDraftsAsync(ct));
         AddNpcs(execution, scenario, view);
 
         await context.SaveChangesAsync(ct);
@@ -147,11 +147,13 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
     /// <summary>
     /// Brings the execution's items up to the record: an item for each planned event GHOSTS has a confirmed assignment
     /// for, updated while it has not been carried out yet, and withdrawn (Skipped) when its event or assignment is gone.
-    /// Events nobody assigned to GHOSTS get no item: they are someone else's to carry out.
+    /// Events nobody assigned to GHOSTS get no item: they are someone else's to carry out. Nor does one whose assignment
+    /// names a drafted workflow nobody has approved, even if a person confirmed the assignment in Mission Control.
     /// </summary>
-    private static void Reconcile(Execution execution, ChronicleRecordView view)
+    private static void Reconcile(Execution execution, ChronicleRecordView view, IReadOnlySet<string> unapproved)
     {
-        var ours = view.OursToCarryOut;
+        var ours = view.OursToCarryOut.Where(a => a.Value.Reference == null || !unapproved.Contains(a.Value.Reference))
+            .ToDictionary(a => a.Key, a => a.Value);
         var personas = view.Personas.Where(p => p.Id != null).GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().Name);
         var events = view.PlannedEvents
             .Select((e, position) => (Event: e, Position: position))
@@ -188,6 +190,14 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
         }
 
         execution.ChronicleSequence = Math.Max(execution.ChronicleSequence, view.LastSequence);
+    }
+
+    /// <summary>The refs of drafted workflows that are not approved, and so not in n8n; an approved draft's ref is never among them.</summary>
+    private async Task<IReadOnlySet<string>> UnapprovedDraftsAsync(CancellationToken ct)
+    {
+        var drafts = await context.Set<WorkflowDraft>().Select(d => new { d.Ref, d.Status }).ToListAsync(ct);
+        var approved = drafts.Where(d => d.Status == WorkflowDraft.Approved).Select(d => d.Ref).ToHashSet();
+        return drafts.Where(d => d.Ref != null && !approved.Contains(d.Ref)).Select(d => d.Ref).ToHashSet();
     }
 
     /// <summary>

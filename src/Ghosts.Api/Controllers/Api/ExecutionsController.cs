@@ -191,6 +191,7 @@ public class ExecutionsController : ControllerBase
     {
         try
         {
+            if (await ControlledInMissionControl(id, ct) is { } refused) return refused;
             await _executionService.DeleteAsync(id, ct);
             return NoContent();
         }
@@ -217,6 +218,7 @@ public class ExecutionsController : ControllerBase
     {
         try
         {
+            if (await ControlledInMissionControl(id, ct) is { } refused) return refused;
             var execution = await _executionService.StartAsync(id, ct);
             return Ok(await WithRights(MapToDto(execution)));
         }
@@ -242,6 +244,7 @@ public class ExecutionsController : ControllerBase
     {
         try
         {
+            if (await ControlledInMissionControl(id, ct) is { } refused) return refused;
             var execution = await _executionService.PauseAsync(id, ct);
             return Ok(await WithRights(MapToDto(execution)));
         }
@@ -267,6 +270,7 @@ public class ExecutionsController : ControllerBase
     {
         try
         {
+            if (await ControlledInMissionControl(id, ct) is { } refused) return refused;
             var execution = await _executionService.StopAsync(id, failed, ct);
             return Ok(await WithRights(MapToDto(execution)));
         }
@@ -292,6 +296,7 @@ public class ExecutionsController : ControllerBase
     {
         try
         {
+            if (await ControlledInMissionControl(id, ct) is { } refused) return refused;
             var execution = await _executionService.CancelAsync(id, ct);
             return Ok(await WithRights(MapToDto(execution)));
         }
@@ -309,6 +314,15 @@ public class ExecutionsController : ControllerBase
             return StatusCode(500, new { error = "Error cancelling execution" });
         }
     }
+
+    /// <summary>
+    /// 409 for an execution from Mission Control: Mission Control starts, pauses and ends it, and GHOSTS follows its
+    /// milestones, so it is not started, paused, stopped, cancelled or deleted here.
+    /// </summary>
+    private async Task<ObjectResult> ControlledInMissionControl(int id, CancellationToken ct) =>
+        await _dbContext.Executions.AnyAsync(e => e.Id == id && e.ChronicleId != null, ct)
+            ? Conflict(new { error = "This execution is controlled in Mission Control: start, pause and end it there." })
+            : null;
 
     // POST: api/executions/5/events
     [ExecutionAccess(ScenarioRight.Run)]

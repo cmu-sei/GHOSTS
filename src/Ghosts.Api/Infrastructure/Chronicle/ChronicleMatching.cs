@@ -74,7 +74,7 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
     /// <summary>
     /// Decides every planned event of the record that is new or changed since it was last decided, publishes what
     /// changed, and retracts GHOSTS's assignments of events that are gone. An execution record's events copied from its
-    /// scenario, and decided there, are not decided again: their assignments were copied with them.
+    /// scenario, and decided there, are not decided again when their assignments were copied with them.
     /// </summary>
     public async Task MatchAsync(ChronicleSummary record, CancellationToken ct)
     {
@@ -87,10 +87,14 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
         {
             var fingerprint = Fingerprint(e);
             var mine = known.FirstOrDefault(m => m.ChronicleId == record.Id && m.PlannedEventId == e.Id);
-            if (mine?.Fingerprint == fingerprint || (mine == null && known.Any(m => m.ChronicleId == record.ScenarioId && m.PlannedEventId == e.Id && m.Fingerprint == fingerprint)))
+            var current = view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == e.Id);
+            // Decided in the scenario and copied with its assignment. One decided there after the copy was made has no
+            // assignment here, so it is decided again.
+            var copied = mine == null && current != null
+                         && known.Any(m => m.ChronicleId == record.ScenarioId && m.PlannedEventId == e.Id && m.Fingerprint == fingerprint);
+            if (mine?.Fingerprint == fingerprint || copied)
                 continue;
 
-            var current = view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == e.Id);
             if (current != null && current.State == Confirmed && !ByGhosts(view, current.Id))
             {
                 _log.Info($"'{e.Id}' in '{record.Id}' was confirmed by a person; GHOSTS keeps it");
