@@ -91,6 +91,11 @@ foreach (var (name, siteType, siteName, port) in pandoraWebsites)
 // real GraySpace with its GRAYSPACE_API_TOKEN. The simulator downloads nothing, so ClientUrl here is only a placeholder.
 var terrainToken = builder.AddParameter("TerrainToken", "dev-token", secret: true);
 
+// The Chronicle link is off unless Chronicle:Url is set (for example to Ranger's Chronicle API, http://localhost:5285); its
+// API key is the one Chronicle's Authorization:ApiKeys gives GHOSTS, named ghosts so that is the author of what it publishes.
+var chronicleUrl = builder.Configuration["Chronicle:Url"] ?? string.Empty;
+var chronicleApiKey = builder.AddParameter("ChronicleApiKey", builder.Configuration["Chronicle:ApiKey"] ?? string.Empty, secret: true);
+
 var api = builder.AddProject<Projects.Ghosts_Api>("api")
     .WaitFor(postgres)
     .WithReference(db, "DefaultConnection")
@@ -103,6 +108,8 @@ var api = builder.AddProject<Projects.Ghosts_Api>("api")
     .WithEnvironment("TerrainProvider__GhostsApiUrl", "http://localhost:5000/api")
     .WithEnvironment("TerrainProvider__ClientUrl", "http://localhost:5000/client/ghosts-client-universal.zip")
     .WithEnvironment("TerrainProvider__EnableStub", "true")
+    .WithEnvironment("Chronicle__Url", chronicleUrl)
+    .WithEnvironment("Chronicle__ApiKey", chronicleApiKey)
     .WithHttpEndpoint(port: 5000, name: "http", isProxied: false)
     .WithExternalHttpEndpoints()
     .WithUrlForEndpoint("http", url =>

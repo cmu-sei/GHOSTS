@@ -559,7 +559,8 @@ public class ExecutionWorkflowScheduler : BackgroundService
     private static async Task CheckAndAutoCompleteAsync(ApplicationDbContext context, int executionId, CancellationToken ct)
     {
         var execution = await context.Set<Execution>().FindAsync(executionId);
-        if (execution == null || execution.Status != ExecutionStatus.Running)
+        // One built from a Chronicle record ends at its end milestone: events may still be added to it.
+        if (execution == null || execution.Status != ExecutionStatus.Running || execution.ChronicleId != null)
             return;
 
         var items = await context.Set<ExecutionTimelineItem>()

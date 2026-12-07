@@ -166,6 +166,13 @@ public class Program
         builder.Services.AddHostedService<GraySpaceEventsRelay>();
         builder.Services.AddScoped<IExecutionMapService, ExecutionMapService>();
 
+        // The Chronicle link: off unless Chronicle:Url is set (see Infrastructure/Chronicle)
+        builder.Services.Configure<Infrastructure.Chronicle.ChronicleOptions>(builder.Configuration.GetSection(Infrastructure.Chronicle.ChronicleOptions.Section));
+        builder.Services.AddHttpClient<Infrastructure.Chronicle.ChronicleClient>(c => c.Timeout = System.Threading.Timeout.InfiniteTimeSpan);
+        builder.Services.AddScoped<Infrastructure.Chronicle.ChronicleExecutions>();
+        builder.Services.AddScoped<Infrastructure.Chronicle.ChronicleResults>();
+        builder.Services.AddHostedService<Infrastructure.Chronicle.ChronicleLink>();
+
         // Scenario Builder services
         builder.Services.AddScoped<IScenarioSourceService, ScenarioSourceService>();
         builder.Services.AddScoped<IScenarioGraphService, ScenarioGraphService>();
