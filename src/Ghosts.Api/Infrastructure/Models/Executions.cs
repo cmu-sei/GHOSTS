@@ -93,6 +93,15 @@ public class Execution
     [Column(TypeName = "jsonb")]
     public string? Terrain { get; set; }
 
+    /// <summary>The Chronicle execution record this execution was built from and follows; null for one made in GHOSTS.</summary>
+    public string? ChronicleId { get; set; }
+
+    /// <summary>The record's last entry its timeline and NPCs reflect, so entries already built from are skipped.</summary>
+    public long ChronicleSequence { get; set; }
+
+    /// <summary>The last NPC activity published to the record as an observation.</summary>
+    public int ChronicleActivityId { get; set; }
+
     // Navigation properties
     public Scenario Scenario { get; set; } = null!;
     public ICollection<ExecutionEvent> Events { get; set; } = new List<ExecutionEvent>();
@@ -249,6 +258,12 @@ public class ExecutionTimelineItem
     [Column(TypeName = "jsonb")]
     public string? Extras { get; set; }
 
+    /// <summary>The Chronicle planned event this item carries out, for an execution built from a Chronicle record.</summary>
+    public string? ChroniclePlannedEventId { get; set; }
+
+    /// <summary>When the item's result was published to the Chronicle record; null until then.</summary>
+    public DateTime? ChroniclePublishedAt { get; set; }
+
     public Execution Execution { get; set; } = null!;
 }
 
@@ -269,7 +284,10 @@ public record ExecutionDto(
     string Metrics,
     string ErrorDetails,
     // The caller's rights on the execution's scenario (viewExecutions, run, takePart...), so the UI can decide what to show
-    string[] Rights = null
+    string[] Rights = null,
+    // Where an execution from Mission Control came from: its Chronicle execution record and scenario record; null for one made in GHOSTS
+    string ChronicleId = null,
+    string ScenarioChronicleId = null
 );
 
 public record CreateExecutionDto(
@@ -324,7 +342,9 @@ public record ExecutionSummaryDto(
     string ScenarioName,
     int EventCount,
     int SnapshotCount,
-    string[] Rights = null
+    string[] Rights = null,
+    string ChronicleId = null,
+    string ScenarioChronicleId = null
 );
 
 public record ExecutionTimelineItemDto(
@@ -348,7 +368,9 @@ public record ExecutionTimelineItemDto(
     string? TriggerCondition,
     DateTime? LastFiredAt,
     int FireCount,
-    string? Extras
+    string? Extras,
+    // The Chronicle planned event the item carries out, for an execution from Mission Control
+    string? ChroniclePlannedEventId = null
 );
 
 public record CompleteTimelineItemDto(

@@ -152,6 +152,7 @@ public class Program
         builder.Services.AddScoped<IExecutionDispatcher, ExecutionDispatcher>();
         builder.Services.AddScoped<IExecutionStateService, ExecutionStateService>();
         builder.Services.AddScoped<IExecutionBindingService, ExecutionBindingService>();
+        builder.Services.AddSingleton<WorkflowCatalog>();
 
         // Terrain provider (GraySpace Terrain API 1.3.0). Unset by default; the Aspire AppHost points BaseUrl at GHOSTS's own simulator (/stubs/grayspace).
         builder.Services.Configure<TerrainProviderOptions>(builder.Configuration.GetSection(TerrainProviderOptions.Section));
@@ -165,26 +166,26 @@ public class Program
         builder.Services.AddHostedService<GraySpaceEventsRelay>();
         builder.Services.AddScoped<IExecutionMapService, ExecutionMapService>();
 
-        // Scenario Builder services
-        builder.Services.AddScoped<IScenarioSourceService, ScenarioSourceService>();
-        builder.Services.AddScoped<IScenarioGraphService, ScenarioGraphService>();
-        builder.Services.AddScoped<IScenarioExtractionService, ScenarioExtractionService>();
-        builder.Services.AddSingleton<ScenarioExtractionRunner>(); // J9: extraction runs when a source is added
-        builder.Services.AddScoped<IScenarioEnrichmentService, ScenarioEnrichmentService>();
-        builder.Services.AddScoped<IScenarioCompilerService, ScenarioCompilerService>();
-        builder.Services.AddScoped<IEvidenceProcessor, EvidenceProcessorService>();
-        builder.Services.AddScoped<Ghosts.Api.Infrastructure.ScenarioDocuments.IScenarioDryRunService,
-            Ghosts.Api.Infrastructure.ScenarioDocuments.ScenarioDryRunService>();
+        // The Chronicle link: off unless Chronicle:Url is set (see Infrastructure/Chronicle)
+        builder.Services.Configure<Infrastructure.Chronicle.ChronicleOptions>(builder.Configuration.GetSection(Infrastructure.Chronicle.ChronicleOptions.Section));
+        builder.Services.AddHttpClient<Infrastructure.Chronicle.ChronicleClient>(c => c.Timeout = System.Threading.Timeout.InfiniteTimeSpan);
+        builder.Services.AddScoped<Infrastructure.Chronicle.ChronicleExecutions>();
+        builder.Services.AddScoped<Infrastructure.Chronicle.ChronicleResults>();
+        builder.Services.AddScoped<Infrastructure.Chronicle.ChronicleMatching>();
+        builder.Services.AddScoped<Infrastructure.Chronicle.WorkflowDrafts>();
+        builder.Services.AddHttpClient<N8nClient>();
+        builder.Services.AddHostedService<Infrastructure.Chronicle.ChronicleLink>();
 
-        // Scenario authoring: the agent loop, its model, and its configuration
+        // ATT&CK data: the import at startup and the lookups under api/attack
+        builder.Services.AddScoped<IAttackDataService, AttackDataService>();
+        builder.Services.AddScoped<IEvidenceProcessor, EvidenceProcessorService>();
+
+        // The model matching and drafting ask (the ScenarioAuthoring section, named for what it used to serve)
         builder.Services.Configure<Ghosts.Api.Infrastructure.Models.ScenarioAuthoringOptions>(
             builder.Configuration.GetSection("ScenarioAuthoring"));
         builder.Services.AddScoped<IAuthoringModel, BedrockAuthoringModel>();
-        builder.Services.AddScoped<IScenarioAuthoringService, ScenarioAuthoringService>();
-        builder.Services.AddSingleton<IAuthoringProgress, HubAuthoringProgress>();
-        builder.Services.AddSingleton<ScenarioAuthoringRunner>();
 
-        // The signed-in user, for drafts and publishing, and the filter that hides drafts
+        // The signed-in user, who approves or rejects a drafted workflow
         builder.Services.AddScoped<Ghosts.Api.Infrastructure.CurrentUser>();
 
         builder.Services.AddScoped<IClientResultsService, ClientResultsService>();
@@ -298,8 +299,6 @@ public class Program
         app.MapHub<ClientHub>("/api/clientHub").AllowAnonymous();
         app.MapHub<ActivityHub>("/hubs/activities");
         app.MapHub<ActivityHub>("/api/hubs/activities");
-        app.MapHub<ScenarioBuilderHub>("/hubs/scenarioBuilder");
-        app.MapHub<ScenarioBuilderHub>("/api/hubs/scenarioBuilder");
         app.MapHub<ExecutionHub>("/hubs/execution");
         app.MapHub<ExecutionHub>("/api/hubs/execution");
 

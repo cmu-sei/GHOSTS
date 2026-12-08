@@ -80,25 +80,17 @@ namespace Ghosts.Api.Infrastructure.Data
         public DbSet<ExecutionEvent> ExecutionEvents { get; set; }
         public DbSet<ExecutionMetricSnapshot> ExecutionMetricSnapshots { get; set; }
         public DbSet<ExecutionTimelineItem> ExecutionTimelineItems { get; set; }
+        public DbSet<ChronicleCursor> ChronicleCursors { get; set; }
+        public DbSet<ChronicleMatch> ChronicleMatches { get; set; }
+        public DbSet<WorkflowDraft> WorkflowDrafts { get; set; }
 
-        // Scenario Builder tables
-        public DbSet<ScenarioSource> ScenarioSources { get; set; }
-        public DbSet<ScenarioSourceChunk> ScenarioSourceChunks { get; set; }
-        public DbSet<ScenarioEntity> ScenarioEntities { get; set; }
-        public DbSet<ScenarioEdge> ScenarioEdges { get; set; }
-        public DbSet<ScenarioEnrichment> ScenarioEnrichments { get; set; }
+        // What the former scenario builder's compile left; the dispatcher still seats its NPCs. Its other tables, and
+        // the authoring tables, stay in existing databases but are no longer mapped.
         public DbSet<ScenarioCompilation> ScenarioCompilations { get; set; }
         public DbSet<ScenarioNpcAssignment> ScenarioNpcAssignments { get; set; }
 
         // The authored scenario document, kept whole beside the rows it was mapped onto
         public DbSet<ScenarioDocument> ScenarioDocuments { get; set; }
-
-        // Scenario authoring sessions: the conversation, every model call, every validated document
-        public DbSet<AuthoringSession> AuthoringSessions { get; set; }
-        public DbSet<AuthoringMessage> AuthoringMessages { get; set; }
-        public DbSet<AuthoringDocument> AuthoringDocuments { get; set; }
-        public DbSet<AuthoringTurn> AuthoringTurns { get; set; }
-        public DbSet<AuthoringSessionLease> AuthoringSessionLeases { get; set; }
 
         public DbSet<Objective> Objectives { get; set; }
 
@@ -360,35 +352,7 @@ namespace Ghosts.Api.Infrastructure.Data
                 .HasConversion<string>()
                 .HasDefaultValue(TriggerKind.PointInTime);
 
-            // ── Scenario Builder relationships ──
-
-            // Scenario → Sources
-            modelBuilder.Entity<Scenario>()
-                .HasMany(s => s.Sources)
-                .WithOne(src => src.Scenario)
-                .HasForeignKey(src => src.ScenarioId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            // Scenario → Entities
-            modelBuilder.Entity<Scenario>()
-                .HasMany(s => s.Entities)
-                .WithOne(e => e.Scenario)
-                .HasForeignKey(e => e.ScenarioId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            // Scenario → Edges
-            modelBuilder.Entity<Scenario>()
-                .HasMany(s => s.Edges)
-                .WithOne(e => e.Scenario)
-                .HasForeignKey(e => e.ScenarioId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            // Scenario → Enrichments
-            modelBuilder.Entity<Scenario>()
-                .HasMany(s => s.Enrichments)
-                .WithOne(e => e.Scenario)
-                .HasForeignKey(e => e.ScenarioId)
-                .OnDelete(DeleteBehavior.Cascade);
+            // ── What the former scenario builder left ──
 
             // Scenario → Compilations
             modelBuilder.Entity<Scenario>()
@@ -413,95 +377,7 @@ namespace Ghosts.Api.Infrastructure.Data
                 .HasForeignKey(m => m.ScenarioId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            // Authoring session → Messages, Documents. No key to scenarios: a session's record outlives
-            // the scenario it imported, which can be deleted.
-            modelBuilder.Entity<AuthoringSession>()
-                .HasMany(s => s.Messages)
-                .WithOne(m => m.Session)
-                .HasForeignKey(m => m.SessionId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            modelBuilder.Entity<AuthoringSession>()
-                .HasMany(s => s.Documents)
-                .WithOne(d => d.Session)
-                .HasForeignKey(d => d.SessionId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            modelBuilder.Entity<AuthoringSession>()
-                .HasMany(s => s.Turns)
-                .WithOne(t => t.Session)
-                .HasForeignKey(t => t.SessionId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            modelBuilder.Entity<AuthoringDocument>().HasIndex(d => d.Hash);
-            modelBuilder.Entity<AuthoringSession>().HasIndex(s => s.ScenarioId);
-
-            // Source → Chunks
-            modelBuilder.Entity<ScenarioSource>()
-                .HasMany(s => s.Chunks)
-                .WithOne(c => c.Source)
-                .HasForeignKey(c => c.SourceId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            // Entity → Edges (outgoing and incoming)
-            modelBuilder.Entity<ScenarioEntity>()
-                .HasMany(e => e.OutgoingEdges)
-                .WithOne(edge => edge.SourceEntity)
-                .HasForeignKey(edge => edge.SourceEntityId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            modelBuilder.Entity<ScenarioEntity>()
-                .HasMany(e => e.IncomingEdges)
-                .WithOne(edge => edge.TargetEntity)
-                .HasForeignKey(edge => edge.TargetEntityId)
-                .OnDelete(DeleteBehavior.Restrict); // avoid multiple cascade paths
-
-            // Entity → NPC (optional, SetNull)
-            modelBuilder.Entity<ScenarioEntity>()
-                .HasOne(e => e.Npc)
-                .WithMany()
-                .HasForeignKey(e => e.NpcId)
-                .OnDelete(DeleteBehavior.SetNull);
-
-            // Entity → Source provenance (optional)
-            modelBuilder.Entity<ScenarioEntity>()
-                .HasOne(e => e.Source)
-                .WithMany()
-                .HasForeignKey(e => e.SourceId)
-                .OnDelete(DeleteBehavior.SetNull);
-
-            modelBuilder.Entity<ScenarioEntity>()
-                .HasOne(e => e.SourceChunk)
-                .WithMany()
-                .HasForeignKey(e => e.SourceChunkId)
-                .OnDelete(DeleteBehavior.SetNull);
-
-            // Enrichment → Entity (optional)
-            modelBuilder.Entity<ScenarioEnrichment>()
-                .HasOne(e => e.Entity)
-                .WithMany()
-                .HasForeignKey(e => e.EntityId)
-                .OnDelete(DeleteBehavior.SetNull);
-
-            // JSONB columns for builder entities
-            modelBuilder.Entity<ScenarioEntity>().Property(e => e.Properties).HasColumnType("jsonb");
-            modelBuilder.Entity<ScenarioEdge>().Property(e => e.Properties).HasColumnType("jsonb");
-            modelBuilder.Entity<ScenarioEnrichment>().Property(e => e.Data).HasColumnType("jsonb");
             modelBuilder.Entity<ScenarioCompilation>().Property(e => e.PackageData).HasColumnType("jsonb");
-
-            // Scenario Builder indexes
-            modelBuilder.Entity<ScenarioSource>().HasIndex(s => s.ScenarioId);
-            modelBuilder.Entity<ScenarioSourceChunk>().HasIndex(c => c.SourceId);
-            modelBuilder.Entity<ScenarioSourceChunk>().HasIndex(c => new { c.ScenarioId, c.ExtractionStatus });
-            modelBuilder.Entity<ScenarioEntity>().HasIndex(e => e.ScenarioId);
-            modelBuilder.Entity<ScenarioEntity>().HasIndex(e => new { e.ScenarioId, e.EntityType });
-            modelBuilder.Entity<ScenarioEntity>().HasIndex(e => e.NpcId);
-            modelBuilder.Entity<ScenarioEntity>().HasIndex(e => e.ExternalId);
-            modelBuilder.Entity<ScenarioEdge>().HasIndex(e => e.ScenarioId);
-            modelBuilder.Entity<ScenarioEdge>().HasIndex(e => e.SourceEntityId);
-            modelBuilder.Entity<ScenarioEdge>().HasIndex(e => e.TargetEntityId);
-            modelBuilder.Entity<ScenarioEnrichment>().HasIndex(e => e.ScenarioId);
-            modelBuilder.Entity<ScenarioEnrichment>().HasIndex(e => e.EntityId);
             modelBuilder.Entity<ScenarioCompilation>().HasIndex(c => c.ScenarioId);
 
             // NPC assignments – scoped to a compilation

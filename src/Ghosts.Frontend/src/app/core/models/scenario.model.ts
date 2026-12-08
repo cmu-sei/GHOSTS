@@ -9,7 +9,6 @@ export interface Scenario {
   gameMechanics?: GameMechanics;
   timeline?: ScenarioTimeline;
   simulationMechanics?: GameMechanics; // alias for gameMechanics
-  builderStatus?: string; // None, Sources, Extracted, Enriched, Compiled
   author?: string | null;
   publishedAt?: Date | null; // null: a draft, visible only to its members and not deployable
   extras?: ScenarioExtras | null;
@@ -17,6 +16,8 @@ export interface Scenario {
   membership?: string | null;
   /** What the caller may do with it: view, edit, manage, viewExecutions, run, takePart. The API decides; this only hides. */
   rights?: string[] | null;
+  /** The Chronicle scenario record a scenario from Mission Control is the thin row for; null for one made in GHOSTS. */
+  chronicleId?: string | null;
 }
 
 export const MEMBERSHIP_ROLES = ['Owner', 'Editor', 'Deployer', 'Participant'];
@@ -24,18 +25,6 @@ export const MEMBERSHIP_ROLES = ['Owner', 'Editor', 'Deployer', 'Participant'];
 export interface ScenarioMember {
   username: string;
   role: string;
-}
-
-/** The document a scenario was last imported from, and what an edit since changed in its rows (A5). */
-export interface ApprovedScenarioDocument {
-  scenarioId: number;
-  approvedAt: string;
-  contentHash: string;
-  /** The approved document's JSON text. */
-  document: string;
-  edited: boolean;
-  /** One line per changed path, such as "/name: Old → New"; empty when not edited. */
-  changes: string[];
 }
 
 export interface ScenarioParameters {
@@ -47,7 +36,7 @@ export interface ScenarioParameters {
   politicalContext: string;
   rulesOfEngagement: string;
   victoryConditions: string;
-  workflowBindings?: ScenarioWorkflowBinding[] | null; // absent on a new scenario: create seeds the defaults
+  workflowBindings?: ScenarioWorkflowBinding[] | null;
 }
 
 /** An n8n animation workflow a run schedules, by its webhook path. */
@@ -68,7 +57,6 @@ export interface ThreatActor {
   type: string;
   capability: number;
   ttps: string[];
-  ttpsString?: string; // For editing purposes
   extras?: AdversaryExtras | null;
 }
 
@@ -148,20 +136,8 @@ export interface ScenarioTimelineEvent {
   extras?: EventExtras | null;
 }
 
-export interface CreateScenario {
-  name: string;
-  description: string;
-  scenarioParameters: ScenarioParameters;
-  technicalEnvironment: TechnicalEnvironment;
-  gameMechanics?: GameMechanics;
-  simulationMechanics?: GameMechanics; // Alias for gameMechanics used in UI
-  timeline: ScenarioTimeline;
-  builderStatus?: string;
-  extras?: ScenarioExtras | null;
-}
-
 // What a scenario document says that no column holds, kept in each row's extras in the document's own
-// shape (schemas/scenario-document/v1): the key names are the document's.
+// shape (scenario-document v1): the key names are the document's.
 
 export interface ScenarioExtras {
   slug?: string;

@@ -218,7 +218,8 @@ if [ -d "$WORKFLOW_DIR" ] && ls "$WORKFLOW_DIR"/*.json 1>/dev/null 2>&1; then
     }
 
     (async () => {
-      const files = fs.readdirSync(dir).filter(f => f.endsWith('.json'));
+      // A .catalog.json beside a workflow describes it for GHOSTS; it is not a workflow.
+      const files = fs.readdirSync(dir).filter(f => f.endsWith('.json') && !f.endsWith('.catalog.json'));
       const imported = [];
       for (const f of files) {
         const created = await importWorkflow(path.join(dir, f));

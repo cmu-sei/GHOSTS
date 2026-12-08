@@ -1,0 +1,191 @@
+{
+  "name": "GHOSTS Post Chat Message",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ghosts-chat-message",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "id": "79910cd7-cd3a-415f-9ce5-a178a44eb618",
+      "name": "Webhook",
+      "webhookId": "43f6bc7b-7cd0-464c-bbad-5b25a5e89027",
+      "position": [
+        -400,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=http://ghosts-api:5000/api/npcs/list?executionId={{ $('Webhook').first().json.query.executionId ?? $('Webhook').first().json.body.executionId ?? '' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $env.GHOSTS_API_KEY ? 'Bearer ' + $env.GHOSTS_API_KEY : '' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "id": "d10a688d-fc94-4a70-a0b5-bf1d66b2f43c",
+      "name": "Get execution NPCs",
+      "position": [
+        -160,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The event the scheduler sent (see configuration/n8n-workflows/README.md, \"The webhook contract\").\nconst event = $('Webhook').first().json.body ?? {};\n// The execution's NPCs. The one acting is the NPC named in \"from\" (matched loosely, so \"harbor-master\"\n// finds \"Harbor Master\"); when none is, the execution's first NPC acts and \"from\" is kept as the sender's name.\nconst slug = s => String(s ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');\nconst npcs = $input.all().map(i => i.json).filter(n => n.id);\nconst sender = npcs.find(n => slug(n.name) === slug(event.from)) ?? npcs[0];\nif (!sender) return [];\nconst from = event.from || sender.name;\nconst to = Array.isArray(event.to) ? event.to : (event.to ? [event.to] : []);\nconst title = event.title || event.description || '';\nconst content = event.content || event.description || event.title || '';\n\n// One direct message in Pandora for each recipient. Pandora's theme is the channel when it names one\n// (discord, for example); otherwise Pandora uses its default theme.\nreturn to.map(recipient => ({ json: {\n  npcId: sender.id, fromUsername: from, toUsername: recipient, message: content, theme: event.channel ?? '',\n  detail: `Chat message from ${from} to ${recipient}: ${content}`\n} }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "f9b2f089-b8f8-45e1-8c2b-b516a34e49c0",
+      "name": "Pick sender",
+      "position": [
+        80,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PANDORA_URL }}/messages/send",
+        "sendHeaders": false,
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "toUsername",
+              "value": "={{ $json.toUsername }}"
+            },
+            {
+              "name": "message",
+              "value": "={{ $json.message }}"
+            },
+            {
+              "name": "fromUsername",
+              "value": "={{ $json.fromUsername }}"
+            },
+            {
+              "name": "theme",
+              "value": "={{ $json.theme }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "id": "a60e07d4-4a81-49f2-9f2e-3ed4478ef375",
+      "name": "Send message to Pandora",
+      "position": [
+        320,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://ghosts-api:5000/api/npcs/{{ $('Pick sender').item.json.npcId }}/activity",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $env.GHOSTS_API_KEY ? 'Bearer ' + $env.GHOSTS_API_KEY : '' }}"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "activityType",
+              "value": "SocialMediaDirectMessage"
+            },
+            {
+              "name": "detail",
+              "value": "={{ $('Pick sender').item.json.detail }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "id": "a83ac778-0ddc-4528-a784-0a6540732ecf",
+      "name": "Record NPC activity",
+      "position": [
+        560,
+        160
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get execution NPCs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get execution NPCs": {
+      "main": [
+        [
+          {
+            "node": "Pick sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick sender": {
+      "main": [
+        [
+          {
+            "node": "Send message to Pandora",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send message to Pandora": {
+      "main": [
+        [
+          {
+            "node": "Record NPC activity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "ee412154-1818-4847-a252-ff80d5c9a593",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "YN8gKkgboxhQGTa3",
+  "tags": []
+}

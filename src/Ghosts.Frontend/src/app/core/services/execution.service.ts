@@ -20,6 +20,7 @@ import {
   BindingResult,
   ExecutionTerrain,
   TerrainMapLayer,
+  ExecutionChronicle,
 } from '../models/execution.model';
 
 @Injectable({
@@ -146,6 +147,11 @@ export class ExecutionService {
   // Set execution error
   setExecutionError(id: number, error: any): Observable<void> {
     return this.http.put<void>(`${this.apiUrl}/${id}/error`, error);
+  }
+
+  /** Where an execution from Mission Control came from, and how each of its planned events maps in GHOSTS. */
+  getChronicle(executionId: number): Observable<ExecutionChronicle> {
+    return this.http.get<ExecutionChronicle>(`${this.apiUrl}/${executionId}/chronicle`);
   }
 
   // Timeline items

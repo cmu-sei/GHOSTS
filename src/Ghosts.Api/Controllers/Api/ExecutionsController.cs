@@ -13,6 +13,8 @@ using Ghosts.Api.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Ghosts.Api.Infrastructure.Auth;
+using Ghosts.Api.Infrastructure.Chronicle;
+using Microsoft.Extensions.Options;
 
 namespace Ghosts.Api.Controllers.Api;
 
@@ -189,6 +191,7 @@ public class ExecutionsController : ControllerBase
     {
         try
         {
+            if (await ControlledInMissionControl(id, ct) is { } refused) return refused;
             await _executionService.DeleteAsync(id, ct);
             return NoContent();
         }
@@ -215,6 +218,7 @@ public class ExecutionsController : ControllerBase
     {
         try
         {
+            if (await ControlledInMissionControl(id, ct) is { } refused) return refused;
             var execution = await _executionService.StartAsync(id, ct);
             return Ok(await WithRights(MapToDto(execution)));
         }
@@ -240,6 +244,7 @@ public class ExecutionsController : ControllerBase
     {
         try
         {
+            if (await ControlledInMissionControl(id, ct) is { } refused) return refused;
             var execution = await _executionService.PauseAsync(id, ct);
             return Ok(await WithRights(MapToDto(execution)));
         }
@@ -265,6 +270,7 @@ public class ExecutionsController : ControllerBase
     {
         try
         {
+            if (await ControlledInMissionControl(id, ct) is { } refused) return refused;
             var execution = await _executionService.StopAsync(id, failed, ct);
             return Ok(await WithRights(MapToDto(execution)));
         }
@@ -290,6 +296,7 @@ public class ExecutionsController : ControllerBase
     {
         try
         {
+            if (await ControlledInMissionControl(id, ct) is { } refused) return refused;
             var execution = await _executionService.CancelAsync(id, ct);
             return Ok(await WithRights(MapToDto(execution)));
         }
@@ -307,6 +314,15 @@ public class ExecutionsController : ControllerBase
             return StatusCode(500, new { error = "Error cancelling execution" });
         }
     }
+
+    /// <summary>
+    /// 409 for an execution from Mission Control: Mission Control starts, pauses and ends it, and GHOSTS follows its
+    /// milestones, so it is not started, paused, stopped, cancelled or deleted here.
+    /// </summary>
+    private async Task<ObjectResult> ControlledInMissionControl(int id, CancellationToken ct) =>
+        await _dbContext.Executions.AnyAsync(e => e.Id == id && e.ChronicleId != null, ct)
+            ? Conflict(new { error = "This execution is controlled in Mission Control: start, pause and end it there." })
+            : null;
 
     // POST: api/executions/5/events
     [ExecutionAccess(ScenarioRight.Run)]
@@ -431,6 +447,46 @@ public class ExecutionsController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// For an execution from Mission Control: its Chronicle record and scenario, and how each planned event maps in
+    /// GHOSTS (a workflow, an NPC action, or not GHOSTS'), with GHOSTS's assignment state and its item's state. The
+    /// record is read from Chronicle; when that fails, the events are those GHOSTS made items for. 404 for an execution
+    /// made in GHOSTS. GHOSTS reads the record as a designer, which sees every planned event, so only a caller who may
+    /// run the execution gets the record's events; anyone else who may see the execution gets the events GHOSTS made
+    /// items for, which its timeline shows them already.
+    /// </summary>
+    // GET: api/executions/5/chronicle
+    [ExecutionAccess(ScenarioRight.ViewExecutions)]
+    [HttpGet("{id}/chronicle")]
+    public async Task<ActionResult<ExecutionChronicleDto>> GetChronicle(int id, [FromServices] ChronicleClient chronicle,
+        [FromServices] IOptions<ChronicleOptions> options, CancellationToken ct)
+    {
+        var execution = await _dbContext.Executions.AsNoTracking().Include(e => e.Scenario).FirstOrDefaultAsync(e => e.Id == id, ct);
+        if (execution?.ChronicleId == null)
+            return NotFound();
+
+        var items = await _dbContext.ExecutionTimelineItems.AsNoTracking().Where(i => i.ExecutionId == id).ToListAsync(ct);
+        string error;
+        if (await _access.CheckExecutionAsync(User, id, ScenarioRight.Run, ct) != AccessResult.Allowed)
+            error = "Only those who may run this execution see every planned event of its record.";
+        else if (!options.Value.Enabled)
+            error = "The Chronicle link is off (Chronicle:Url is empty).";
+        else
+        {
+            try
+            {
+                var view = await chronicle.GetRecordAsync(execution.ChronicleId, ct);
+                return new ExecutionChronicleDto(execution.ChronicleId, execution.Scenario?.ChronicleId, true, null, ChronicleEventMap.FromRecord(view, items));
+            }
+            catch (Exception ex) when (ex is ChronicleException or System.Net.Http.HttpRequestException or TaskCanceledException or JsonException)
+            {
+                _logger.LogWarning(ex, "Could not read Chronicle record {ChronicleId} for execution {ExecutionId}", execution.ChronicleId, id);
+                error = $"Chronicle could not be read: {ex.Message}";
+            }
+        }
+        return new ExecutionChronicleDto(execution.ChronicleId, execution.Scenario?.ChronicleId, false, error, ChronicleEventMap.FromItems(items));
+    }
+
     // POST: api/executions/5/timeline-items/3/complete
     [ExecutionAccess(ScenarioRight.Run)]
     [HttpPost("{id}/timeline-items/{itemId}/complete")]
@@ -546,7 +602,9 @@ public class ExecutionsController : ControllerBase
             execution.ParameterOverrides,
             execution.Configuration,
             execution.Metrics,
-            execution.ErrorDetails
+            execution.ErrorDetails,
+            ChronicleId: execution.ChronicleId,
+            ScenarioChronicleId: execution.Scenario.ChronicleId
         );
     }
 
@@ -573,7 +631,8 @@ public class ExecutionsController : ControllerBase
             item.TriggerCondition,
             item.LastFiredAt,
             item.FireCount,
-            item.Extras
+            item.Extras,
+            item.ChroniclePlannedEventId
         );
     }
 }

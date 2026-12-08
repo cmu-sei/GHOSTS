@@ -208,8 +208,8 @@ public class ExecutionDispatcher(DbContext context, IClientHubService clientHub,
         }
     }
 
-    /// <summary>An NPC on a registered machine: its pool role, the host it sits at (as reported, and by the host's own name), and that host's segment.</summary>
-    private record Seat(Guid MachineId, string Team, string HostName, string Segment, string Name = null);
+    /// <summary>An NPC on a registered machine: its pool role, the host it sits at (as reported, and by the host's own name), that host's segment, and the NPC's name.</summary>
+    private record Seat(Guid MachineId, string Team, string HostName, string Segment, string Name = null, string Npc = null);
 
     /// <summary>
     /// The NPCs this run can reach: its pool NPCs on a machine, by MachineId or by a host name that a registered
@@ -234,7 +234,7 @@ public class ExecutionDispatcher(DbContext context, IClientHubService clientHub,
             }
             var host = npc.HostName ?? await MachineNameAsync(npc.MachineId.Value, ct);
             var known = host != null && hosts.TryGetValue(host, out var h) ? h : default;
-            seats.Add(new Seat(npc.MachineId.Value, npc.Team, host, known.Segment, known.Name));
+            seats.Add(new Seat(npc.MachineId.Value, npc.Team, host, known.Segment, known.Name, npc.NpcProfile?.Name?.ToString()));
         }
 
         var compilationId = await context.Set<ScenarioCompilation>()
@@ -257,17 +257,19 @@ public class ExecutionDispatcher(DbContext context, IClientHubService clientHub,
     }
 
     /// <summary>
-    /// The seats an item's targets name, by pool role, segment or host; every seat when there are no targets. A host is
+    /// The seats an item's targets name, by pool role, segment, host or NPC name; every seat when there are no targets. A host is
     /// named as the document names it, which matches either the hostname it reports or GraySpace's name for it.
     /// </summary>
     private static IEnumerable<Seat> Targeted(List<Seat> seats, TargetsDto targets)
     {
-        if (targets == null || (targets.Pools is not { Count: > 0 } && targets.Segments is not { Count: > 0 } && targets.Hosts is not { Count: > 0 }))
+        if (targets == null || (targets.Pools is not { Count: > 0 } && targets.Segments is not { Count: > 0 } && targets.Hosts is not { Count: > 0 }
+                                && targets.Npcs is not { Count: > 0 }))
             return seats;
         bool In(List<string> names, string value) => value != null && names is { Count: > 0 } && names.Contains(value, StringComparer.OrdinalIgnoreCase);
         bool Named(List<string> names, string value) =>
             value != null && names is { Count: > 0 } && names.Any(n => Terrain.EnclaveSliceMapper.Name(n, 40) == value);
-        return seats.Where(s => In(targets.Pools, s.Team) || In(targets.Segments, s.Segment) || In(targets.Hosts, s.HostName) || Named(targets.Hosts, s.Name));
+        return seats.Where(s => In(targets.Pools, s.Team) || In(targets.Segments, s.Segment) || In(targets.Hosts, s.HostName) || Named(targets.Hosts, s.Name)
+                                || In(targets.Npcs, s.Npc));
     }
 
     /// <summary>Each host by the name a client reports: its own name and its segment as the document names them.</summary>

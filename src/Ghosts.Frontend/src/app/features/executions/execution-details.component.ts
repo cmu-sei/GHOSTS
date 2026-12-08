@@ -24,7 +24,9 @@ import {
   ResponseMark,
   NpcBinding,
   ExecutionTerrain,
+  fromMissionControl,
 } from '../../core/models/execution.model';
+import { ExecutionChronicleComponent } from './execution-chronicle.component';
 import { N8nWorkflow } from '../../core/models';
 import { Subscription } from 'rxjs';
 
@@ -44,6 +46,7 @@ import { Subscription } from 'rxjs';
     MatInputModule,
     MatSelectModule,
     MatChipsModule,
+    ExecutionChronicleComponent,
   ],
   templateUrl: './execution-details.component.html',
   styleUrls: ['./execution-details.component.scss'],
@@ -57,6 +60,9 @@ export class ExecutionDetailsComponent implements OnInit, OnDestroy {
   private readonly snackBar = inject(MatSnackBar);
 
   execution = signal<Execution | null>(null);
+
+  /** An execution from Mission Control is started, paused and ended there, so it has no controls here. */
+  protected readonly fromMissionControl = fromMissionControl;
 
   /** Whether the caller has this right on the execution's scenario (run, takePart...). The API decides; this only hides. */
   protected may(right: string): boolean {

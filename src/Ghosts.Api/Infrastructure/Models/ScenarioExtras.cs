@@ -9,9 +9,9 @@ namespace Ghosts.Api.Infrastructure.Models;
 /// <summary>
 /// What a scenario document says about a row that none of its columns hold, kept in the row's extras
 /// (jsonb) in the document's own shape: import stores an item's leftover keys as they are, export merges
-/// them back, and the scenario screens edit them. The records mirror schemas/scenario-document/v1 —
-/// their camelCase names are the document's keys. Typed rather than raw JSON because PUT reads with
-/// Newtonsoft and the hub with System.Text.Json, and neither reads the other's JSON object type.
+/// them back. Scenarios are no longer authored in GHOSTS; executions still read these, and the Chronicle link
+/// writes an item's event details here. The records mirror scenario-document v1, whose camelCase names are
+/// the document's keys.
 /// </summary>
 public static class ScenarioExtras
 {
@@ -111,7 +111,8 @@ public record ObjectiveExtrasDto(string MetWhen = null);
 /// <summary>
 /// An event's. A timeline-event row has columns for its time, owner, objectives, schedule, condition and
 /// execution, so only id, title, expectedResponse, effects and indicators land here; an inject row holds
-/// only a time and a title, so the rest of the event lands here.
+/// only a time and a title, so the rest of the event lands here. Phase, like Inject, is not in scenario-document v1:
+/// only an item built from a Chronicle planned event has it.
 /// </summary>
 public record EventExtrasDto(
     string Id = null,
@@ -124,7 +125,16 @@ public record EventExtrasDto(
     string ExpectedResponse = null,
     EffectsDto Effects = null,
     List<string> Indicators = null,
-    List<ChoiceDto> Choices = null);
+    List<ChoiceDto> Choices = null,
+    EventInjectDto Inject = null,
+    string Phase = null);
+
+/// <summary>
+/// How an event reaches its audience, in Chronicle's plannedEvent.inject shape: the channel (email, chat, social,
+/// document...), who it is from, who it is for and what it says. Not in scenario-document v1; an execution built from a
+/// Chronicle record carries it, and the workflow webhook sends it on.
+/// </summary>
+public record EventInjectDto(string Channel = null, string From = null, List<string> To = null, string Content = null);
 
 /// <summary>How an event is carried out. Action and Targets (1.2.0) say what an NPC does and which NPCs do it.</summary>
 public record EventExecutionDto(string Mode = null, string WorkflowRef = null, NpcActionDto Action = null, TargetsDto Targets = null);
@@ -132,8 +142,11 @@ public record EventExecutionDto(string Mode = null, string WorkflowRef = null, N
 /// <summary>What the NPC's client runs: an everyday handler, its initial value, its commands and the arguments each command gets.</summary>
 public record NpcActionDto(string Handler = null, string Initial = null, List<string> Commands = null, Dictionary<string, string> Args = null, List<string> CommandArgs = null);
 
-/// <summary>Which NPCs carry out an event: by pool role, by the segments they sit on, or by host name.</summary>
-public record TargetsDto(List<string> Pools = null, List<string> Segments = null, List<string> Hosts = null);
+/// <summary>
+/// Which NPCs carry out an event: by pool role, by the segments they sit on, by host name, or by their own names
+/// (an event from Chronicle that one persona carries out names the NPC playing it).
+/// </summary>
+public record TargetsDto(List<string> Pools = null, List<string> Segments = null, List<string> Hosts = null, List<string> Npcs = null);
 
 /// <summary>One answer to a decision point, and what choosing it sets.</summary>
 public record ChoiceDto(string Id = null, string Label = null, EffectsDto Effects = null);

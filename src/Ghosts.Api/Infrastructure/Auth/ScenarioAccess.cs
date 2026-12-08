@@ -136,11 +136,14 @@ namespace Ghosts.Api.Infrastructure.Auth
             context.ScenarioMemberships.Add(new ScenarioMembership { ScenarioId = scenarioId, Username = username.Trim(), Role = MembershipRoles.Owner });
         }
 
-        /// <summary>Each scenario with no members gets its author as Owner. Safe to run on every start.</summary>
+        /// <summary>
+        /// Each scenario made in GHOSTS with no members gets its author as Owner. Safe to run on every start. A scenario
+        /// from Chronicle is left alone: its author is "chronicle", which says where it came from and is nobody's username.
+        /// </summary>
         public static async Task BackfillOwnersAsync(ApplicationDbContext context, CancellationToken ct = default)
         {
             var orphans = await context.Scenarios
-                .Where(s => s.Author != null && s.Author != "" && !context.ScenarioMemberships.Any(m => m.ScenarioId == s.Id))
+                .Where(s => s.ChronicleId == null && s.Author != null && s.Author != "" && !context.ScenarioMemberships.Any(m => m.ScenarioId == s.Id))
                 .Select(s => new { s.Id, s.Author })
                 .ToListAsync(ct);
             foreach (var s in orphans)

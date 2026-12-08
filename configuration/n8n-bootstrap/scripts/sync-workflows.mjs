@@ -32,7 +32,8 @@ export async function syncWorkflows({ dir, statePath, apiUrl, apiKey, fetch = gl
   const result = { updated: [], unchanged: [], missing: [], failed: [] };
   const headers = { 'X-N8N-API-KEY': apiKey, accept: 'application/json', 'Content-Type': 'application/json' };
 
-  for (const file of readdirSync(dir).filter(f => f.endsWith('.json')).sort()) {
+  // A .catalog.json beside a workflow describes it for GHOSTS; it is not a workflow.
+  for (const file of readdirSync(dir).filter(f => f.endsWith('.json') && !f.endsWith('.catalog.json')).sort()) {
     const text = readFileSync(join(dir, file), 'utf8');
     const wf = JSON.parse(text);
     const name = wf.name || basename(file, '.json');

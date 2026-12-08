@@ -1,0 +1,126 @@
+<div class="page-header">
+  <h1>{{ scenario()?.name || 'Scenario' }}</h1>
+  <div class="header-actions">
+    <button mat-raised-button (click)="backToList()">
+      <i class="fas fa-arrow-left"></i>
+      Back to List
+    </button>
+    @if (canRun()) {
+    <button mat-raised-button color="primary" (click)="execute()">
+      <i class="fas fa-play"></i>
+      Execute
+    </button>
+    }
+  </div>
+</div>
+
+@if (loading()) {
+<div class="loading">
+  <mat-spinner diameter="40"></mat-spinner>
+  <p>Loading scenario...</p>
+</div>
+}
+
+@if (error()) {
+<p class="error" role="alert">{{ error() }}</p>
+}
+
+@if (scenario(); as s) {
+<p class="built-elsewhere" role="note">
+  <i class="fas fa-info-circle"></i>
+  @if (fromMissionControl()) {
+    Built in Mission Control, Chronicle record <code>{{ s.chronicleId }}</code>. Its executions are created and
+    controlled from Mission Control.
+  } @else {
+    Scenarios are built in Mission Control. This one was made in GHOSTS before and is shown as it is; it can still be
+    executed here, but not changed.
+  }
+</p>
+
+<p class="description">{{ s.description || 'No description provided' }}</p>
+<dl class="facts">
+  @if (s.author) { <div><dt>Author</dt><dd>{{ s.author }}</dd></div> }
+  <div><dt>Updated</dt><dd>{{ s.updatedAt | date: 'medium' }}</dd></div>
+  <div><dt>Status</dt><dd>{{ fromMissionControl() ? 'From Mission Control' : (s.publishedAt ? 'Published' : 'Draft') }}</dd></div>
+  @if (s.gameMechanics) { <div><dt>Duration</dt><dd>{{ s.gameMechanics.durationHours }}h</dd></div> }
+  <div><dt>Events</dt><dd>{{ events().length }}</dd></div>
+</dl>
+
+<mat-tab-group>
+  <mat-tab label="Timeline">
+    @if (events().length === 0) {
+    <p class="empty">No timeline events.{{ fromMissionControl() ? ' Each execution builds its own from its Chronicle record.' : '' }}</p>
+    } @else {
+    <table class="events">
+      <thead>
+        <tr><th>#</th><th>Time</th><th>Assigned</th><th>Event</th><th>How</th></tr>
+      </thead>
+      <tbody>
+        @for (e of events(); track e.number) {
+        <tr>
+          <td>{{ e.number }}</td>
+          <td>{{ e.time }}</td>
+          <td>{{ e.assigned }}</td>
+          <td>{{ e.description }}</td>
+          <td>{{ e.executionType === 'workflow' ? 'Workflow ' + (e.workflowId ?? '') : 'Manual' }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+    }
+  </mat-tab>
+
+  <mat-tab label="Parameters">
+    @if (s.scenarioParameters; as p) {
+    <section>
+      @if (p.objectives) { <h3>Objectives</h3><p class="prose">{{ p.objectives }}</p> }
+      @if (p.politicalContext) { <h3>Political context</h3><p class="prose">{{ p.politicalContext }}</p> }
+      @if (p.rulesOfEngagement) { <h3>Rules of engagement</h3><p class="prose">{{ p.rulesOfEngagement }}</p> }
+      @if (p.victoryConditions) { <h3>Victory conditions</h3><p class="prose">{{ p.victoryConditions }}</p> }
+      @if (p.nations.length) {
+      <h3>Sides</h3>
+      <ul>@for (n of p.nations; track $index) { <li>{{ n.name }} ({{ n.alignment }})</li> }</ul>
+      }
+      @if (p.threatActors.length) {
+      <h3>Threat actors</h3>
+      <ul>@for (t of p.threatActors; track $index) { <li>{{ t.name }}, {{ t.type }}, capability {{ t.capability }}@if (t.ttps.length) { : {{ t.ttps.join(', ') }} }</li> }</ul>
+      }
+      @if (p.userPools.length) {
+      <h3>User pools</h3>
+      <ul>@for (u of p.userPools; track $index) { <li>{{ u.role }}: {{ u.count }}</li> }</ul>
+      }
+    </section>
+    } @else {
+    <p class="empty">No parameters.</p>
+    }
+  </mat-tab>
+
+  <mat-tab label="Technical Environment">
+    @if (s.technicalEnvironment; as t) {
+    <section>
+      @if (t.networkTopology) { <h3>Network topology</h3><p class="prose">{{ t.networkTopology }}</p> }
+      @if (t.services) { <h3>Services</h3><p class="prose">{{ t.services }}</p> }
+      @if (t.assets) { <h3>Assets</h3><p class="prose">{{ t.assets }}</p> }
+      @if (t.defenses.length) {
+      <h3>Defenses</h3>
+      <ul>@for (d of t.defenses; track $index) { <li>{{ d }}</li> }</ul>
+      }
+      @if (t.vulnerabilities.length) {
+      <h3>Vulnerabilities</h3>
+      <ul>@for (v of t.vulnerabilities; track $index) { <li>{{ v.asset }}: {{ v.cve }} ({{ v.severity }})</li> }</ul>
+      }
+    </section>
+    } @else {
+    <p class="empty">No technical environment.</p>
+    }
+  </mat-tab>
+
+  @if (canManage()) {
+  <mat-tab label="Members">
+    <ng-template matTabContent>
+      <app-scenario-members [scenarioId]="s.id" />
+    </ng-template>
+  </mat-tab>
+  }
+</mat-tab-group>
+}

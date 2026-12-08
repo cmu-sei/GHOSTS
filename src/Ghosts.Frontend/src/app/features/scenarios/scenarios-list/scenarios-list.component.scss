@@ -133,7 +133,7 @@ button i {
   font-size: 14px;
 }
 
-.builder-badge,
+.source-badge,
 .draft-badge {
   display: inline-flex;
   align-items: center;
@@ -157,4 +157,18 @@ button i {
   background: var(--gh-warn-soft);
   border-color: var(--gh-warn-line);
   color: var(--gh-warn);
+}
+
+.source-badge {
+  background: transparent;
+  border-color: var(--gh-line-strong);
+  color: var(--gh-muted);
+}
+
+.built-elsewhere {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 24px;
+  color: var(--gh-muted);
 }

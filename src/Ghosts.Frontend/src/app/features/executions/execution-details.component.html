@@ -16,6 +16,9 @@
               {{ exec.status }}
             </span>
             <span class="ms-2 text-muted">Scenario: {{ exec.scenarioName }}</span>
+            @if (fromMissionControl(exec)) {
+            <span class="ms-2 text-muted">· From Mission Control, record <code>{{ exec.chronicleId }}</code></span>
+            }
           </div>
         </div>
         <div class="action-buttons">
@@ -25,27 +28,30 @@
           <a [routerLink]="['/executions', exec.id, 'map']" mat-stroked-button color="primary">
             <i class="fas fa-map-marked-alt"></i> Map
           </a>
-          @if (may('run') && canStart(exec.status)) {
+          @if (fromMissionControl(exec)) {
+          <span class="controlled-elsewhere" title="Started, paused and ended in Mission Control">Controlled in Mission Control</span>
+          }
+          @if (may('run') && !fromMissionControl(exec) && canStart(exec.status)) {
           <button mat-raised-button color="primary" (click)="startExecution()">
             <i class="fas fa-play"></i> Start
           </button>
           }
-          @if (may('run') && canPause(exec.status)) {
+          @if (may('run') && !fromMissionControl(exec) && canPause(exec.status)) {
           <button mat-raised-button color="accent" (click)="pauseExecution()">
             <i class="fas fa-pause"></i> Pause
           </button>
           }
-          @if (may('run') && canStop(exec.status)) {
+          @if (may('run') && !fromMissionControl(exec) && canStop(exec.status)) {
           <button mat-raised-button color="warn" (click)="stopExecution()">
             <i class="fas fa-stop"></i> Stop
           </button>
           }
-          @if (may('run') && !isTerminal(exec.status)) {
+          @if (may('run') && !fromMissionControl(exec) && !isTerminal(exec.status)) {
           <button mat-stroked-button color="warn" (click)="cancelExecution()">
             <i class="fas fa-times-circle"></i> Cancel
           </button>
           }
-          @if (may('run') && canDelete(exec.status)) {
+          @if (may('run') && !fromMissionControl(exec) && canDelete(exec.status)) {
           <button mat-stroked-button color="warn" (click)="deleteExecution()">
             <i class="fas fa-trash"></i> Delete
           </button>
@@ -57,6 +63,17 @@
 
   <!-- Tabs -->
   <mat-tab-group>
+    @if (fromMissionControl(exec)) {
+    <!-- Where it came from, and how each planned event maps -->
+    <mat-tab>
+      <ng-template matTabLabel>
+        <i class="fas fa-satellite-dish"></i>&nbsp;&nbsp; Planned events
+      </ng-template>
+      <div class="content-card">
+        <app-execution-chronicle [executionId]="exec.id" [executionRecord]="exec.chronicleId!" />
+      </div>
+    </mat-tab>
+    }
     <!-- Timeline Items Tab -->
     <mat-tab>
       <ng-template matTabLabel>
@@ -345,6 +362,14 @@
 
                   <dt>Scenario:</dt>
                   <dd>{{ exec.scenarioName }}</dd>
+
+                  @if (fromMissionControl(exec)) {
+                  <dt>Chronicle record:</dt>
+                  <dd><code>{{ exec.chronicleId }}</code></dd>
+
+                  <dt>Scenario record:</dt>
+                  <dd><code>{{ exec.scenarioChronicleId || 'unknown' }}</code></dd>
+                  }
                 </dl>
               </div>
             </div>

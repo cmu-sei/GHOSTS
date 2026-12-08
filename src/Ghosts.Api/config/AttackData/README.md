@@ -7,5 +7,4 @@ https://github.com/mitre-attack/attack-stix-data/raw/master/enterprise-attack/en
 
 On startup the API loads it into the `attack_techniques` and `attack_groups` tables once, when they are empty
 (`DbInitializer`). `POST api/attack/import` loads it again. Without the file, startup logs a warning and the
-Scenario Builder's ATT&CK enrichment has nothing to search; scenario authoring is unaffected, since its lookup
-tools read the index files embedded in the API.
+lookups under `api/attack` have nothing to search.

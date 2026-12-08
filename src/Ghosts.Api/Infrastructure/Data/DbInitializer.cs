@@ -12,7 +12,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Ghosts.Animator;
 using Ghosts.Api.Infrastructure.Models;
-using Ghosts.Api.Infrastructure.ScenarioDocuments;
 using Ghosts.Api.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -74,12 +73,6 @@ namespace Ghosts.Api.Infrastructure.Data
             // Ensure the scenario_documents table exists (EnsureCreated is a no-op for existing DBs)
             await EnsureScenarioDocumentsTableExists(context, logger);
 
-            // Give any scenario that has no document one, derived from its rows
-            await BackfillScenarioDocuments(context, logger, serviceProvider);
-
-            // Ensure the scenario authoring tables exist (EnsureCreated is a no-op for existing DBs)
-            await EnsureAuthoringTablesExist(context, logger);
-
             // Ensure the saved_timelines table exists (EnsureCreated is a no-op for existing DBs)
             await EnsureSavedTimelinesTableExists(context, logger);
 
@@ -88,6 +81,70 @@ namespace Ghosts.Api.Infrastructure.Data
 
             // Ensure the scenariomemberships table exists (EnsureCreated is a no-op for existing DBs)
             await EnsureScenarioMembershipsTableExists(context, logger);
+
+            // Ensure the Chronicle link's columns and cursors table exist (EnsureCreated is a no-op for existing DBs)
+            await EnsureChronicleLinkSchema(context, logger);
+        }
+
+        /// <summary>
+        /// The Chronicle link's columns (which record and planned event an execution, item or thin scenario came from, and
+        /// what has been published back), its cursors, the planned events it has matched to workflows, and the workflows a
+        /// model drafted, as EnsureCreated builds them from the model.
+        /// </summary>
+        private static async Task EnsureChronicleLinkSchema(ApplicationDbContext context, ILogger<DbInitializer> logger)
+        {
+            try
+            {
+                var connection = context.Database.GetDbConnection();
+                if (connection.State != System.Data.ConnectionState.Open)
+                    await connection.OpenAsync();
+
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = @"
+                    ALTER TABLE scenarios ADD COLUMN IF NOT EXISTS chronicleid TEXT;
+                    ALTER TABLE executions ADD COLUMN IF NOT EXISTS chronicleid TEXT;
+                    ALTER TABLE executions ADD COLUMN IF NOT EXISTS chroniclesequence BIGINT NOT NULL DEFAULT 0;
+                    ALTER TABLE executions ADD COLUMN IF NOT EXISTS chronicleactivityid INTEGER NOT NULL DEFAULT 0;
+                    ALTER TABLE execution_timeline_items ADD COLUMN IF NOT EXISTS chronicleplannedeventid TEXT;
+                    ALTER TABLE execution_timeline_items ADD COLUMN IF NOT EXISTS chroniclepublishedat TIMESTAMP WITHOUT TIME ZONE;
+                    CREATE TABLE IF NOT EXISTS chronicle_cursors (
+                        chronicleid TEXT NOT NULL,
+                        sequence    BIGINT NOT NULL,
+                        updatedat   TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+                        CONSTRAINT pk_chronicle_cursors PRIMARY KEY (chronicleid)
+                    );
+                    ALTER TABLE chronicle_cursors ADD COLUMN IF NOT EXISTS matchedsequence BIGINT NOT NULL DEFAULT 0;
+                    CREATE TABLE IF NOT EXISTS chronicle_matches (
+                        chronicleid    TEXT NOT NULL,
+                        plannedeventid TEXT NOT NULL,
+                        fingerprint    TEXT,
+                        matchedat      TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+                        CONSTRAINT pk_chronicle_matches PRIMARY KEY (chronicleid, plannedeventid)
+                    );
+                    CREATE TABLE IF NOT EXISTS workflow_drafts (
+                        id             UUID NOT NULL,
+                        chronicleid    TEXT,
+                        plannedeventid TEXT,
+                        eventtitle     TEXT,
+                        assignmentid   TEXT,
+                        ref            TEXT,
+                        name           TEXT,
+                        workflow       TEXT,
+                        catalog        TEXT,
+                        status         TEXT,
+                        n8nid          TEXT,
+                        createdat      TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+                        decidedat      TIMESTAMP WITHOUT TIME ZONE,
+                        decidedby      TEXT,
+                        CONSTRAINT pk_workflow_drafts PRIMARY KEY (id)
+                    );
+                    ALTER TABLE workflow_drafts ADD COLUMN IF NOT EXISTS assignmentconfirmedat TIMESTAMP WITHOUT TIME ZONE;";
+                await cmd.ExecuteNonQueryAsync();
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not verify/add the Chronicle link's columns and its chronicle_cursors, chronicle_matches and workflow_drafts tables");
+            }
         }
 
         /// <summary>
@@ -428,16 +485,12 @@ namespace Ghosts.Api.Infrastructure.Data
                 using var cmd = connection.CreateCommand();
                 cmd.CommandText = @"
                     ALTER TABLE scenarios ADD COLUMN IF NOT EXISTS extras JSONB;
-                    ALTER TABLE scenarios ADD COLUMN IF NOT EXISTS buildermodel CHARACTER VARYING(200);
-                    ALTER TABLE scenarios ADD COLUMN IF NOT EXISTS buildereffort CHARACTER VARYING(20);
                     ALTER TABLE threat_actors ADD COLUMN IF NOT EXISTS extras JSONB;
                     ALTER TABLE injects ADD COLUMN IF NOT EXISTS extras JSONB;
                     ALTER TABLE userpools ADD COLUMN IF NOT EXISTS extras JSONB;
                     ALTER TABLE vulnerabilities ADD COLUMN IF NOT EXISTS extras JSONB;
                     ALTER TABLE scenario_timeline_events ADD COLUMN IF NOT EXISTS extras JSONB;
                     ALTER TABLE objectives ADD COLUMN IF NOT EXISTS extras JSONB;
-                    ALTER TABLE scenario_source_chunks ADD COLUMN IF NOT EXISTS startoffset INTEGER;
-                    ALTER TABLE scenario_source_chunks ADD COLUMN IF NOT EXISTS page INTEGER;
                 ";
                 await cmd.ExecuteNonQueryAsync();
                 logger.LogInformation("Verified extras columns exist on scenario rows");
@@ -497,17 +550,14 @@ namespace Ghosts.Api.Infrastructure.Data
                     return;
                 }
 
-                // Get the enrichment service from DI
                 using var scope = serviceProvider.CreateScope();
-                var enrichmentService = scope.ServiceProvider.GetRequiredService<IScenarioEnrichmentService>();
-
-                await enrichmentService.ImportAttackDataAsync(stixPath, default);
+                await scope.ServiceProvider.GetRequiredService<IAttackDataService>().ImportAttackDataAsync(stixPath, default);
 
                 logger.LogInformation("MITRE ATT&CK data loaded successfully");
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Error loading MITRE ATT&CK data. Scenario Builder enrichment features may not work properly.");
+                logger.LogError(ex, "Error loading MITRE ATT&CK data. The ATT&CK lookups will be empty.");
             }
         }
 
@@ -1573,198 +1623,6 @@ namespace Ghosts.Api.Infrastructure.Data
                 logger.LogError(ex, "Failed to create scenario_documents table");
                 throw;
             }
-        }
-
-        // ===== Scenario Authoring Tables =====
-
-        /// <summary>
-        /// Creates authoring_sessions, authoring_session_leases, authoring_messages, authoring_documents and authoring_turns when they
-        /// are missing, each checked on its own, and adds the columns the Scenario Builder's panel added to
-        /// tables created before it. The DDL is what EnsureCreated builds from the authoring models.
-        /// </summary>
-        private static async Task EnsureAuthoringTablesExist(ApplicationDbContext context, ILogger<DbInitializer> logger)
-        {
-            var tables = new (string Name, string Ddl)[]
-            {
-                ("authoring_sessions", @"
-                    CREATE TABLE authoring_sessions (
-                        id                 UUID NOT NULL,
-                        model              CHARACTER VARYING(200),
-                        effort             CHARACTER VARYING(20),
-                        status             CHARACTER VARYING(20),
-                        pendingnote        TEXT,
-                        scenarioid         INTEGER,
-                        importedscenarioid INTEGER,
-                        createdby          CHARACTER VARYING(200),
-                        createdbyroles     TEXT,
-                        createdat          TIMESTAMP WITHOUT TIME ZONE NOT NULL,
-                        updatedat          TIMESTAMP WITHOUT TIME ZONE NOT NULL,
-                        CONSTRAINT pk_authoring_sessions PRIMARY KEY (id)
-                    );
-                    CREATE INDEX ix_authoring_sessions_scenarioid ON authoring_sessions (scenarioid);"),
-                ("authoring_session_leases", @"
-                    CREATE TABLE authoring_session_leases (
-                        sessionid UUID NOT NULL,
-                        owner     CHARACTER VARYING(32),
-                        takenat   TIMESTAMP WITHOUT TIME ZONE NOT NULL,
-                        CONSTRAINT pk_authoring_session_leases PRIMARY KEY (sessionid)
-                    );"),
-                ("authoring_messages", @"
-                    CREATE TABLE authoring_messages (
-                        id               INTEGER GENERATED BY DEFAULT AS IDENTITY,
-                        sessionid        UUID NOT NULL,
-                        turn             INTEGER NOT NULL,
-                        sequence         INTEGER NOT NULL,
-                        role             CHARACTER VARYING(20),
-                        content          JSONB,
-                        inhistory        BOOLEAN NOT NULL,
-                        inputtokens      INTEGER,
-                        outputtokens     INTEGER,
-                        cachereadtokens  INTEGER,
-                        cachewritetokens INTEGER,
-                        stopreason       CHARACTER VARYING(40),
-                        error            TEXT,
-                        startedat        TIMESTAMP WITHOUT TIME ZONE,
-                        endedat          TIMESTAMP WITHOUT TIME ZONE,
-                        createdat        TIMESTAMP WITHOUT TIME ZONE NOT NULL,
-                        CONSTRAINT pk_authoring_messages PRIMARY KEY (id),
-                        CONSTRAINT fk_authoring_messages_authoring_sessions_sessionid
-                            FOREIGN KEY (sessionid) REFERENCES authoring_sessions (id) ON DELETE CASCADE
-                    );
-                    CREATE INDEX ix_authoring_messages_sessionid ON authoring_messages (sessionid);"),
-                ("authoring_documents", @"
-                    CREATE TABLE authoring_documents (
-                        id                 INTEGER GENERATED BY DEFAULT AS IDENTITY,
-                        sessionid          UUID NOT NULL,
-                        turn               INTEGER NOT NULL,
-                        hash               CHARACTER VARYING(12),
-                        document           TEXT,
-                        errors             INTEGER NOT NULL,
-                        warnings           INTEGER NOT NULL,
-                        findings           JSONB,
-                        dryrun             BOOLEAN NOT NULL,
-                        basehash           CHARACTER VARYING(12),
-                        changes            JSONB,
-                        shown              BOOLEAN NOT NULL,
-                        importedscenarioid INTEGER,
-                        createdat          TIMESTAMP WITHOUT TIME ZONE NOT NULL,
-                        CONSTRAINT pk_authoring_documents PRIMARY KEY (id),
-                        CONSTRAINT fk_authoring_documents_authoring_sessions_sessionid
-                            FOREIGN KEY (sessionid) REFERENCES authoring_sessions (id) ON DELETE CASCADE
-                    );
-                    CREATE INDEX ix_authoring_documents_sessionid ON authoring_documents (sessionid);
-                    CREATE INDEX ix_authoring_documents_hash ON authoring_documents (hash);"),
-                ("authoring_turns", @"
-                    CREATE TABLE authoring_turns (
-                        id        INTEGER GENERATED BY DEFAULT AS IDENTITY,
-                        sessionid UUID NOT NULL,
-                        turn      INTEGER NOT NULL,
-                        message   TEXT,
-                        result    JSONB,
-                        startedat TIMESTAMP WITHOUT TIME ZONE NOT NULL,
-                        endedat   TIMESTAMP WITHOUT TIME ZONE,
-                        CONSTRAINT pk_authoring_turns PRIMARY KEY (id),
-                        CONSTRAINT fk_authoring_turns_authoring_sessions_sessionid
-                            FOREIGN KEY (sessionid) REFERENCES authoring_sessions (id) ON DELETE CASCADE
-                    );
-                    CREATE INDEX ix_authoring_turns_sessionid ON authoring_turns (sessionid);")
-            };
-
-            // Columns added after the first slice, for tables it created
-            const string added = @"
-                ALTER TABLE authoring_sessions ADD COLUMN IF NOT EXISTS scenarioid INTEGER;
-                ALTER TABLE authoring_sessions ADD COLUMN IF NOT EXISTS effort CHARACTER VARYING(20);
-                ALTER TABLE authoring_sessions ADD COLUMN IF NOT EXISTS createdby CHARACTER VARYING(200);
-                ALTER TABLE authoring_sessions ADD COLUMN IF NOT EXISTS createdbyroles TEXT;
-                CREATE INDEX IF NOT EXISTS ix_authoring_sessions_scenarioid ON authoring_sessions (scenarioid);
-                ALTER TABLE authoring_documents ADD COLUMN IF NOT EXISTS basehash CHARACTER VARYING(12);
-                ALTER TABLE authoring_documents ADD COLUMN IF NOT EXISTS changes JSONB;";
-
-            try
-            {
-                var connection = context.Database.GetDbConnection();
-                if (connection.State != System.Data.ConnectionState.Open)
-                    await connection.OpenAsync();
-
-                foreach (var (name, ddl) in tables)
-                {
-                    using var checkCmd = connection.CreateCommand();
-                    checkCmd.CommandText = $"SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = '{name}');";
-                    if ((bool)(await checkCmd.ExecuteScalarAsync() ?? false))
-                    {
-                        logger.LogInformation("{Table} table already exists", name);
-                        continue;
-                    }
-
-                    using var createCmd = connection.CreateCommand();
-                    createCmd.CommandText = ddl;
-                    await createCmd.ExecuteNonQueryAsync();
-                    logger.LogInformation("{Table} table created", name);
-                }
-
-                using var alterCmd = connection.CreateCommand();
-                alterCmd.CommandText = added;
-                await alterCmd.ExecuteNonQueryAsync();
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Failed to create the scenario authoring tables");
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Gives every scenario that has no document one, derived from its rows and validated, so that
-        /// the export path has something to return for scenarios that were seeded, built in the wizard
-        /// or imported before this table existed. A derived document is the poorer of the two — it
-        /// carries only what the columns hold — and its findings are stored with it, errors included,
-        /// because the record of what a scenario's document is worth is the point of storing it.
-        /// Idempotent: a scenario that already has a row is skipped, so a second startup writes none.
-        /// </summary>
-        private static async Task BackfillScenarioDocuments(ApplicationDbContext context, ILogger<DbInitializer> logger, IServiceProvider serviceProvider)
-        {
-            var stored = await context.ScenarioDocuments.Select(d => d.ScenarioId).Distinct().ToListAsync();
-            var missing = await context.Scenarios
-                .Where(s => !stored.Contains(s.Id))
-                .Select(s => s.Id)
-                .OrderBy(id => id)
-                .ToListAsync();
-
-            if (missing.Count == 0)
-            {
-                logger.LogInformation("Every scenario already has a document");
-                return;
-            }
-
-            using var scope = serviceProvider.CreateScope();
-            var scenarios = scope.ServiceProvider.GetRequiredService<IScenarioService>();
-            var clients = scope.ServiceProvider.GetRequiredService<IHttpClientFactory>();
-
-            var written = 0;
-            var withErrors = 0;
-            foreach (var id in missing)
-            {
-                try
-                {
-                    var text = await scenarios.ExportDocumentAsync(id, true, CancellationToken.None);
-                    var document = JsonNode.Parse(text).AsObject();
-                    var result = await ScenarioDocumentValidator.ValidateAsync(document, clients, CancellationToken.None);
-
-                    await scenarios.StoreDocumentAsync(id, document, result.Findings, CancellationToken.None, ScenarioDocument.Backfilled);
-                    written++;
-                    if (!result.IsValid) withErrors++;
-                }
-                catch (Exception ex)
-                {
-                    // One scenario whose rows do not export is not a reason to leave the others without
-                    // a document, and not a reason to fail startup.
-                    logger.LogError(ex, "Could not store a document for scenario {ScenarioId}", id);
-                }
-            }
-
-            logger.LogInformation(
-                "Backfilled {Written} scenario document(s) of {Missing} scenario(s) without one, {WithErrors} with validation errors recorded",
-                written, missing.Count, withErrors);
         }
     }
 }

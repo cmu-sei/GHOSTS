@@ -1,0 +1,141 @@
+// Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Ghosts.Api.Infrastructure.Chronicle;
+
+// GHOSTS's own reading of Chronicle spec 0.4: only the parts it reads and writes. Ranger's Chronicle library can't be
+// referenced (GHOSTS's image build sees only this repo), so these mirror its JSON, not its types.
+
+/// <summary>Chronicle:Url and Chronicle:ApiKey. With no Url the link is off.</summary>
+public class ChronicleOptions
+{
+    public const string Section = "Chronicle";
+
+    /// <summary>The Chronicle API's address, such as http://localhost:5285. Empty turns the link off.</summary>
+    public string Url { get; set; } = string.Empty;
+
+    /// <summary>An API key from Chronicle's Authorization:ApiKeys, sent as a bearer token. Its name is the author of what GHOSTS publishes.</summary>
+    public string ApiKey { get; set; } = string.Empty;
+
+    public bool Enabled => !string.IsNullOrWhiteSpace(Url);
+}
+
+/// <summary>Chronicle's JSON: camelCase, enumerations as camelCase strings, nulls left out.</summary>
+public static class ChronicleWire
+{
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
+    /// <summary>The app GHOSTS publishes as.</summary>
+    public const string App = "ghosts";
+
+    /// <summary>
+    /// The audience GHOSTS reads as: designer, which sees everything. Mission Control marks some scenario types' events
+    /// designer-only (an individual lab's), and GHOSTS must see an event to carry it out. Its key's Integration role gives
+    /// it that rung, which publishing assignments into the As Built takes anyway.
+    /// </summary>
+    public const string Audience = "designer";
+}
+
+/// <summary>One record, as the list and the stream of records send it.</summary>
+public record ChronicleSummary(string Id, string Name, string Role = "scenario", List<string> SeededFrom = null, bool Archived = false)
+{
+    public bool IsExecution => Role == "execution";
+
+    /// <summary>An execution's scenario record; null for a scenario.</summary>
+    public string ScenarioId => IsExecution ? SeededFrom?.FirstOrDefault() : null;
+}
+
+/// <summary>Who made a change.</summary>
+public record ChronicleAuthor(string App, string Actor = null, string Via = "app");
+
+/// <summary>One change to a record. The item is kept as JSON: GHOSTS reads only the kinds it cares about.</summary>
+public record ChronicleEntry(
+    Guid Id,
+    string ChronicleId,
+    long? Sequence,
+    DateTimeOffset RecordedAt,
+    string Part,
+    string Kind,
+    string Op,
+    string ItemId,
+    JsonElement? Item = null,
+    Guid? Revises = null,
+    ChronicleAuthor Author = null,
+    string Reason = null);
+
+/// <summary>A whole record, as an audience sees it.</summary>
+public record ChronicleRecordView(
+    string Id,
+    string Name,
+    string Role = "scenario",
+    string Description = null,
+    List<string> SeededFrom = null,
+    List<JsonElement> World = null,
+    List<JsonElement> Intent = null,
+    List<JsonElement> AsBuilt = null,
+    List<JsonElement> AsRun = null,
+    List<ChronicleEntry> History = null)
+{
+    /// <summary>The last entry this view holds.</summary>
+    public long LastSequence => History?.Max(e => e.Sequence) ?? 0;
+
+    public List<PlannedEventItem> PlannedEvents => Of<PlannedEventItem>(Intent, "plannedEvent");
+    public List<AssignmentItem> Assignments => Of<AssignmentItem>(AsBuilt, "assignment");
+    public List<PersonaItem> Personas => Of<PersonaItem>(World, "persona");
+    public List<PersonaPoolItem> PersonaPools => Of<PersonaPoolItem>(World, "personaPool");
+    public List<MilestoneItem> Milestones => Of<MilestoneItem>(AsRun, "milestone");
+
+    /// <summary>The planned events GHOSTS carries out: those with a confirmed assignment by ghosts.</summary>
+    public Dictionary<string, AssignmentItem> OursToCarryOut =>
+        Assignments.Where(a => a.By == ChronicleWire.App && a.State == "confirmed" && a.Of != null)
+            .GroupBy(a => a.Of).ToDictionary(g => g.Key, g => g.First());
+
+    public static List<T> Of<T>(List<JsonElement> part, string kind) =>
+        (part ?? []).Where(i => KindOf(i) == kind).Select(i => i.Deserialize<T>(ChronicleWire.Options)).ToList();
+
+    public static string KindOf(JsonElement item) =>
+        item.ValueKind == JsonValueKind.Object && item.TryGetProperty("kind", out var k) ? k.GetString() : null;
+}
+
+/// <summary>A planned event: a row of the timeline.</summary>
+public record PlannedEventItem(
+    string Id,
+    string Title,
+    string Phase = null,
+    TimeSpan? Offset = null,
+    PlannedInject Inject = null,
+    string ExpectedResponse = null,
+    JsonElement? Cyber = null,
+    JsonElement? Influence = null,
+    List<string> After = null,
+    string Condition = null)
+{
+    /// <summary>
+    /// Whether it has no time of its own and waits on other events or on a condition. GHOSTS schedules by offset only,
+    /// so it makes no item for such an event: at T+0 it would happen before what it waits on.
+    /// </summary>
+    public bool WaitsWithNoOffset => Offset == null && (After is { Count: > 0 } || !string.IsNullOrWhiteSpace(Condition));
+}
+
+/// <summary>A planned event's message for people.</summary>
+public record PlannedInject(string Channel, string From = null, List<string> To = null, string Content = null);
+
+/// <summary>An app's statement that it will carry out a planned event.</summary>
+public record AssignmentItem(string Id, string Of, string By, string How = null, string Reference = null, string State = null);
+
+/// <summary>Start, pause, resume or end.</summary>
+public record MilestoneItem(string Id, string Type, DateTimeOffset At, string Note = null);
+
+public record PersonaItem(string Id, string Name, string Role = null, string PoolId = null);
+
+public record PersonaPoolItem(string Id, string Name, string Role = null, int Count = 0);

@@ -1,0 +1,95 @@
+@if (error()) {
+<p class="error" role="alert">{{ error() }}</p>
+}
+
+<mat-card class="drafts-card">
+  <mat-card-header>
+    <mat-card-title>Drafted workflows waiting for approval</mat-card-title>
+    <mat-card-subtitle>
+      When nothing in the catalog fits an NPC event from Mission Control, a model drafts a workflow for it. It is not
+      imported into n8n, and the event is not carried out, until you approve it.
+    </mat-card-subtitle>
+  </mat-card-header>
+  <mat-card-content>
+    @for (draft of unconfirmed(); track draft.id) {
+    <div class="unconfirmed" role="status">
+      <div>
+        <strong>{{ draft.name }}</strong> <code>{{ draft.ref }}</code>
+        <div class="muted">
+          Approved and in n8n, but Chronicle has not confirmed its assignment for "{{ draft.eventTitle }}"
+          ({{ draft.plannedEventId }}) in record <code>{{ draft.chronicleId }}</code>. The event is not carried out until it has.
+        </div>
+      </div>
+      <button mat-raised-button color="primary" type="button" [disabled]="busy() === draft.id" (click)="approve(draft)">Confirm assignment</button>
+    </div>
+    }
+    @for (draft of waiting(); track draft.id) {
+    <div class="draft">
+      <div class="draft-head">
+        <div>
+          <strong>{{ draft.name }}</strong> <code>{{ draft.ref }}</code>
+          <div class="muted">
+            For "{{ draft.eventTitle }}" ({{ draft.plannedEventId }}) in record <code>{{ draft.chronicleId }}</code>,
+            drafted {{ draft.createdAt | date: 'short' }}
+          </div>
+          @if (draft.catalog?.description) { <p class="description">{{ draft.catalog.description }}</p> }
+          <div class="muted">Handles: {{ handles(draft.catalog) || 'nothing stated' }} · Inputs: {{ inputs(draft.catalog) || 'none' }}</div>
+        </div>
+        <div class="draft-actions">
+          <button mat-stroked-button type="button" (click)="view(draft)">{{ open()?.id === draft.id ? 'Hide workflow' : 'View workflow' }}</button>
+          <button mat-raised-button color="primary" type="button" [disabled]="busy() === draft.id" (click)="approve(draft)">Approve</button>
+          <button mat-stroked-button color="warn" type="button" [disabled]="busy() === draft.id" (click)="reject(draft)">Reject</button>
+        </div>
+      </div>
+      @if (open()?.id === draft.id) {
+      <pre class="workflow-json">{{ open()?.workflow | json }}</pre>
+      }
+    </div>
+    } @empty {
+    <p class="muted">No drafted workflows are waiting.</p>
+    }
+
+    @if (decided().length) {
+    <details class="decided">
+      <summary>Decided drafts ({{ decided().length }})</summary>
+      <ul>
+        @for (draft of decided(); track draft.id) {
+        <li>
+          <strong>{{ draft.name }}</strong> <code>{{ draft.ref }}</code>: {{ draft.status }}
+          @if (draft.decidedBy) { by {{ draft.decidedBy }} } @if (draft.decidedAt) { {{ draft.decidedAt | date: 'short' }} }
+        </li>
+        }
+      </ul>
+    </details>
+    }
+  </mat-card-content>
+</mat-card>
+
+<mat-card class="catalog-card">
+  <mat-card-header>
+    <mat-card-title>Workflow catalog</mat-card-title>
+    <mat-card-subtitle>
+      What each workflow handles, the inputs it takes and what it does. GHOSTS matches Mission Control's NPC events
+      against it.
+    </mat-card-subtitle>
+  </mat-card-header>
+  <mat-card-content>
+    <table class="catalog">
+      <thead>
+        <tr><th>Workflow</th><th>Handles</th><th>Inputs</th><th>What it does</th></tr>
+      </thead>
+      <tbody>
+        @for (entry of catalog(); track entry.name) {
+        <tr>
+          <td><strong>{{ entry.name }}</strong><div class="muted"><code>{{ entry.ref }}</code>{{ entry.workflow ? '' : ' · approved draft' }}</div></td>
+          <td>{{ handles(entry) }}</td>
+          <td>{{ inputs(entry) }}</td>
+          <td>{{ entry.description }}</td>
+        </tr>
+        } @empty {
+        <tr><td colspan="4" class="muted">The catalog is empty.</td></tr>
+        }
+      </tbody>
+    </table>
+  </mat-card-content>
+</mat-card>

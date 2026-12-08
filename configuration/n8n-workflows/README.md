@@ -1,199 +1,139 @@
-# GHOSTS Animation Workflows for n8n
+# GHOSTS n8n Workflows
 
-This directory contains n8n workflow JSON files that recreate the GHOSTS animation definitions for use in n8n.
+The n8n workflows GHOSTS ships, and the catalog that describes them. The n8n provisioner
+(`configuration/n8n-bootstrap/scripts/provision-n8n.sh`) imports every `*.json` file in this folder into n8n on
+first boot and activates it; on every later boot `sync-workflows.mjs` brings an installed n8n's copy of each workflow
+up to date with its file. A workflow added after first boot is not imported by either; import it by hand (below). Files ending in `.catalog.json` are catalog entries, not workflows, and both scripts skip them. The
+`development/` folder holds older drafts; nothing imports them.
 
-## Workflows Included
+## The Workflows
 
-1. **social-graph-animation.json** - Builds social connections between NPCs, transfers knowledge, and improves relationships
-2. **social-belief-animation.json** - Evolves NPC beliefs over time using Bayesian inference
-3. **social-sharing-animation.json** - Generates and posts social media content from NPCs
-4. **chat-animation.json** - Generates chat messages and posts to Mattermost channels
-5. **full-autonomy-animation.json** - Generates autonomous actions for NPCs using AI
+### Carrying out an event
 
-## Prerequisites
+These take one event of an execution's timeline, sent by POST, and carry it out as one of the execution's NPCs.
 
-Before importing these workflows, you need to:
+| File | Webhook | Channel, action | What it does |
+|---|---|---|---|
+| `GHOSTS Send Email.json` | `POST /webhook/ghosts-send-email` | email, send | Records the email on the sending NPC as an `EmailSent` activity. Nothing delivers email from n8n yet, so it reaches no inbox. |
+| `GHOSTS Post Chat Message.json` | `POST /webhook/ghosts-chat-message` | chat, post | Sends a Pandora direct message to each person in `to`, and records each as a `SocialMediaDirectMessage` activity. |
+| `GHOSTS Post Social Media Event.json` | `POST /webhook/ghosts-social-post` | social, post | Publishes the post on Pandora as the sender, and records it as a `SocialMediaPost` activity. |
+| `GHOSTS Drop File.json` | `POST /webhook/ghosts-drop-file` | document or file, drop | Uploads the content to Pandora as a text file named after the title, and records the file and its download link as a `FileDropped` activity. The file is not placed on any machine. |
 
-1. **Install n8n**
-   ```bash
-   npm install n8n -g
-   # or
-   docker run -it --rm --name n8n -p 5678:5678 n8nio/n8n
-   ```
+Each runs the same way: read the execution's NPCs (`GET /api/npcs/list?executionId=…`), pick the one acting, act,
+and record the activity on that NPC (`POST /api/npcs/{id}/activity`). The NPC acting is the one whose name matches
+`from`, compared loosely (`harbor-master` matches "Harbor Master"); when none matches, the execution's first NPC acts
+and `from` is still used as the sender's name. Pandora's theme is the event's channel when Pandora has a theme by that
+name (`x`, `facebook`, `discord`...), otherwise Pandora's default.
 
-2. **Set up PostgreSQL Connection**
-   - In n8n, go to Credentials → Add Credential → Postgres
-   - Name it "GHOSTS PostgreSQL"
-   - Configure with your GHOSTS database connection details:
-     - Host: `localhost` (or your database host)
-     - Database: `ghosts`
-     - User: your PostgreSQL user
-     - Password: your PostgreSQL password
-     - Port: `5432`
+### Background activity during an execution
 
-3. **Install Ollama (Optional, for AI-generated content)**
-   ```bash
-   curl https://ollama.ai/install.sh | sh
-   ollama pull llama3.2
-   ```
+These run on a schedule while an execution runs (a scenario's workflow bindings: `beliefs`, `social_graph`,
+`super-looper`), or when a timeline item names them. They are GET webhooks and act for every NPC in the execution,
+or a random handful of them.
 
-   If you don't have Ollama, the workflows will use fallback content generation.
+| File | Webhook | What it does |
+|---|---|---|
+| `GHOSTS Belief.json` | `GET /webhook/beliefs` | Moves up to ten random NPCs' beliefs a step and saves them. |
+| `GHOSTS Social Graph.json` | `GET /webhook/social_graph` | Connects up to ten random NPCs to others in the execution, and has them learn a topic from their connections. |
+| `GHOSTS Post to Social Media.json` | `GET /webhook/super-looper` | Has each NPC write a short post about itself with a language model (Ollama), and posts it on Pandora. |
+| `GHOSTS Connections.json` | `GET /webhook/2ce0663c-…` | Gives each NPC a new connection to another NPC in the execution. |
+| `GHOSTS Preferences.json` | `GET /webhook/94358d00-…` | Has a language model infer one preference for each NPC and saves it. |
 
-4. **Update URLs in Workflows (if needed)**
-   The workflows reach the GHOSTS API by its container name `ghosts-api`, which resolves
-   both under Docker Compose (same network) and under Aspire (host alias). Services that
-   run on the Docker host rather than as GHOSTS containers still use `host.docker.internal`.
-   - GHOSTS API: `http://ghosts-api:5000`
-   - Pandora: `$env.PANDORA_URL`, set on the n8n container (`http://host.docker.internal:8000` under Compose, `http://host.docker.internal:6360` under Aspire)
-   - Ollama: `http://host.docker.internal:11434/api/generate`
+### Chat
 
-## How to Import
+Started from n8n's chat, not by scenario events.
 
-1. Open n8n in your browser (typically http://localhost:5678)
-2. Click "Workflows" in the left sidebar
-3. Click "Import from File" or "Import from URL"
-4. Select one of the JSON files from this directory
-5. The workflow will be imported with all nodes configured
-6. Make sure to:
-   - Connect the PostgreSQL credential (select "GHOSTS PostgreSQL")
-   - Adjust the schedule triggers to your preferred intervals
-   - Test the workflow with "Execute Workflow" button
+| File | What it does |
+|---|---|
+| `GHOSTS NPC Chat.json` | A person chats with one NPC, in character, from `npc-chat.html?npcId=<guid>` (beside this README). |
+| `GHOSTS Real-time Chat.json` | A chatbot that answers from documents loaded into Qdrant and posts its replies to Pandora. Shipped inactive. |
 
-## Workflow Details
+## The Webhook Contract
 
-### Social Graph Animation
-- **Schedule**: Every 5 minutes (customizable via cron: `*/5 * * * *`)
-- **What it does**:
-  - Selects 10 random NPCs
-  - Gets or creates social connections for each NPC
-  - Randomly selects targets for interaction
-  - Transfers knowledge between NPCs
-  - Improves relationship status
-  - Notifies the Activity Hub
+When an execution's clock reaches a timeline item whose automation is a workflow, the API's
+`ExecutionWorkflowScheduler` finds the workflow in n8n by the item's workflow id: an n8n id, or a ref that matches
+the workflow's webhook path or name. It activates the workflow if needed and calls its webhook with the method the
+webhook node declares.
 
-### Social Belief Animation
-- **Schedule**: Every 10 minutes (customizable via cron: `*/10 * * * *`)
-- **What it does**:
-  - Selects 10 random NPCs
-  - Gets the latest belief for each NPC
-  - Updates beliefs using Bayesian inference
-  - Saves new belief state
-  - Notifies the Activity Hub
+Every call carries the execution in the query string: `?executionId={id}&timelineItemId={id}`. GET workflows read
+`executionId` from there and nothing else, and use it to list that execution's NPCs only.
 
-### Social Sharing Animation
-- **Schedule**: Every 15 minutes (customizable via cron: `*/15 * * * *`)
-- **What it does**:
-  - Selects 5-20 random NPCs
-  - Generates social media posts using Ollama (with fallback)
-  - Posts to Socializer service (optional)
-  - Saves activity to database
-  - Notifies the Activity Hub
+A POST call also carries the event in a JSON body. The details come from the timeline item's extras; any the event
+lacks are left out.
 
-### Chat Animation
-- **Schedule**: Every 8 minutes (customizable via cron: `*/8 * * * *`)
-- **What it does**:
-  - Selects 3-10 random NPCs
-  - Decides between new message or reply (30% reply chance)
-  - Gets available Mattermost channels
-  - Generates chat message using Ollama (with fallback)
-  - Posts to Mattermost channel
-  - Saves activity to database
-  - Notifies the Activity Hub
-
-**Note**: Requires Mattermost setup and authentication token. Replace `YOUR_MATTERMOST_TOKEN` in the workflow with your actual token.
-
-### Full Autonomy Animation
-- **Schedule**: Every 20 minutes (customizable via cron: `*/20 * * * *`)
-- **What it does**:
-  - Selects 5-20 random NPCs
-  - Retrieves recent activity history
-  - Generates next autonomous action using Ollama (with fallback)
-  - Saves action to database
-  - Notifies the Activity Hub
-
-## Customization
-
-### Adjusting Schedule
-Edit the cron expression in the "Schedule Trigger" node:
-- `*/5 * * * *` - Every 5 minutes
-- `0 * * * *` - Every hour
-- `0 */4 * * *` - Every 4 hours
-- `0 9 * * *` - Daily at 9am
-
-### Adjusting Number of NPCs
-In the "Get Random NPCs" query, change the `LIMIT` value:
-```sql
-SELECT * FROM npcs ORDER BY RANDOM() LIMIT 10  -- Change 10 to your preferred number
+```json
+{
+  "executionId": 7,
+  "timelineItemId": 42,
+  "timelineItemNumber": 3,
+  "description": "Berth schedule update",
+  "assigned": "Green Cell",
+  "plannedEventId": "pe-berth",
+  "title": "Berth schedule changes",
+  "channel": "email",
+  "from": "harbor-master",
+  "to": ["office-staff", "port-security"],
+  "content": "Updated berth schedule attached.",
+  "targets": { "pools": ["office-staff"], "segments": [], "hosts": [] },
+  "expectedResponse": "Staff acknowledge the change"
+}
 ```
 
-### Disabling Ollama Integration
-If you don't have Ollama running, the workflows will automatically fall back to template-based content generation. No changes needed.
+| Field | From |
+|---|---|
+| `executionId`, `timelineItemId`, `timelineItemNumber`, `description`, `assigned` | The timeline item |
+| `plannedEventId` | The event's id (`extras.id`), the planned event's id in Chronicle |
+| `title` | `extras.title`, else the item's description |
+| `channel`, `from`, `to`, `content` | `extras.inject`, in Chronicle's `plannedEvent.inject` shape; `to` is a list. An event from Chronicle with influence activity and no inject sends that here: its text as `content`, its actor as `from` and its service (else `chat` or `social`) as `channel` |
+| `targets` | `extras.execution.targets`: pools, segments, hosts or NPC names |
+| `expectedResponse` | `extras.expectedResponse` |
 
-### Changing Knowledge Topics
-In the Social Graph workflow, edit the `topics` array in the "Process Learning" code node to add your own knowledge topics.
+A workflow on a schedule is always called by GET, so only point-in-time items reach a POST workflow with a body.
+The event workflows (the POST ones) answer when their last node finishes (`"responseMode": "lastNode"` on the webhook
+node), so a step that fails makes n8n answer with an error and the item is marked failed, not completed. The GET
+workflows answer as soon as they are called, n8n's default, so their items are marked completed when n8n accepts
+the call.
 
-### Changing Belief Statements
-In the Social Belief workflow, edit the `beliefs` array in the "Calculate Belief Update" code node.
+Workflows reach the GHOSTS API at `http://ghosts-api:5000` and send `Authorization: Bearer $GHOSTS_API_KEY` when the
+n8n container has that variable (an API key with the `Integration` role; see `docs/core/authentication.md`). They
+reach Pandora at `$env.PANDORA_URL`, set on the n8n container. `src/Ghosts.Api.Tests/N8nWorkflowTests.cs` checks
+both, and that every NPC list is scoped to the execution.
 
-## Database Tables Used
+## The Catalog
 
-These workflows interact with the following GHOSTS database tables:
-- `npcs` - NPC profiles
-- `npc_social_connections` - Social graph relationships
-- `npc_learning` - Knowledge transfer tracking
-- `npc_beliefs` - Belief evolution tracking
-- `npc_activities` - Activity logging
+Beside each workflow is `{workflow}.catalog.json`, which says what it handles, the inputs it takes and what it does:
 
-## Monitoring
+```json
+{
+  "ref": "ghosts-send-email",
+  "name": "Send an email",
+  "handles": [{ "channel": "email", "action": "send" }],
+  "inputs": [
+    { "name": "executionId", "required": true, "description": "The execution, from the query string..." },
+    { "name": "to", "required": true, "description": "Who it is for: names, roles or teams." }
+  ],
+  "description": "Records an email from the sending NPC... recorded on the NPC, not put in anyone's inbox."
+}
+```
 
-- Each workflow includes a "Notify Activity Hub" node that posts updates via SignalR/HTTP
-- Check the n8n execution logs for any errors
-- Use the n8n UI to see workflow execution history and debug issues
+- `ref` is what a timeline item's workflow id names: the webhook path. A workflow no event starts has none.
+- `handles` lists the events it carries out: a channel (`null` for background activity) and an action.
+- `inputs` are the fields it reads: from the POST body, or `executionId` from the query string.
+- `description` says in plain words what it does, including when it only records the activity on the NPC.
 
-## Integration with GHOSTS API
+The API embeds the entries at build time (`Ghosts.Api.csproj`) and lists them at
+`GET /api/animations/workflows/catalog` (permission `ManageAnimations`). A new workflow needs an entry beside it:
+`src/Ghosts.Api.Tests/WorkflowCatalogTests.cs` fails when a workflow has none, when an entry's ref isn't its
+workflow's webhook path, or when an event workflow lists an input it never reads.
 
-These workflows are designed to complement, not replace, the built-in GHOSTS animation system. You can:
-- Run them alongside the GHOSTS API animations
-- Run them independently if you want n8n to manage the scheduling
-- Use them as a starting point for custom animation logic
+The endpoint also lists the workflows a person approved from a model's drafts; their `workflow` is `null`, because they
+live only in n8n and the database. The API embeds the workflow files too: a model drafting a new workflow is shown the
+event workflows (those with a POST webhook) and their entries as examples. See `docs/core/api/chronicle.md`.
 
-## Troubleshooting
+## Importing by Hand
 
-**Workflow fails with database error:**
-- Verify your PostgreSQL credentials are correct
-- Ensure the GHOSTS database schema is up to date
-- Check that NPCs exist in the database
-
-**AI content generation not working:**
-- Verify Ollama is running: `curl http://localhost:11434/api/generate`
-- Workflows will use fallback generation if Ollama is unavailable
-- Adjust the Ollama model in the HTTP request nodes if needed
-
-**ActivityHub notifications fail:**
-- This is non-critical - workflows will continue
-- Verify your GHOSTS API URL is correct
-- Check that the Activity Hub is enabled in your GHOSTS API
-
-## Advanced Usage
-
-### Parallel Execution
-The workflows process NPCs sequentially by default. To process in parallel:
-1. Remove the "Split in Batches" node
-2. Add a "Split Out" node after getting NPCs
-3. Adjust downstream nodes to handle multiple items
-
-### Custom Content Engines
-Replace the Ollama integration with:
-- OpenAI API (add OpenAI HTTP request node)
-- Azure OpenAI (add Azure OpenAI HTTP request node)
-- Local templates (use the fallback code node logic)
-- External content service (add custom HTTP request)
-
-### Webhook Integration
-Add webhook nodes to notify external systems when animations complete:
-1. Add "HTTP Request" node at the end of workflow
-2. Configure to POST to your webhook URL
-3. Include relevant NPC and activity data in the payload
+To add a workflow to an n8n that was provisioned before the workflow shipped: in n8n, Workflows, Import from File,
+choose the `.json` file, then activate it.
 
 ## License
 

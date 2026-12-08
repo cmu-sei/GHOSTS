@@ -1,0 +1,186 @@
+{
+  "name": "GHOSTS Drop File",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ghosts-drop-file",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "id": "e764755a-a0da-463c-902c-e4553e0799a1",
+      "name": "Webhook",
+      "webhookId": "c867ac75-cfa8-474e-9486-44f4aff9311b",
+      "position": [
+        -400,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=http://ghosts-api:5000/api/npcs/list?executionId={{ $('Webhook').first().json.query.executionId ?? $('Webhook').first().json.body.executionId ?? '' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $env.GHOSTS_API_KEY ? 'Bearer ' + $env.GHOSTS_API_KEY : '' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "id": "cb6ffaab-27a3-4e86-952a-e2e3c60dfe39",
+      "name": "Get execution NPCs",
+      "position": [
+        -160,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The event the scheduler sent (see configuration/n8n-workflows/README.md, \"The webhook contract\").\nconst event = $('Webhook').first().json.body ?? {};\n// The execution's NPCs. The one acting is the NPC named in \"from\" (matched loosely, so \"harbor-master\"\n// finds \"Harbor Master\"); when none is, the execution's first NPC acts and \"from\" is kept as the sender's name.\nconst slug = s => String(s ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');\nconst npcs = $input.all().map(i => i.json).filter(n => n.id);\nconst sender = npcs.find(n => slug(n.name) === slug(event.from)) ?? npcs[0];\nif (!sender) return [];\nconst from = event.from || sender.name;\nconst to = Array.isArray(event.to) ? event.to : (event.to ? [event.to] : []);\nconst title = event.title || event.description || '';\nconst content = event.content || event.description || event.title || '';\n\n// The file is the event's content, as text, named after its title. Pandora keeps it and hands it back as a download.\nconst fileName = (slug(title) || 'document') + '.txt';\nreturn [{\n  json: { npcId: sender.id, fileName, detail: `File ${fileName} from ${from} for ${to.join(', ') || 'anyone'}:` },\n  binary: { data: { data: Buffer.from(content, 'utf8').toString('base64'), mimeType: 'text/plain', fileName } }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "a9c6478e-4f6c-423c-9417-ddf4f38e65d0",
+      "name": "Make file",
+      "position": [
+        80,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PANDORA_URL }}/files",
+        "sendHeaders": false,
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "File",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "id": "658e8fd2-f844-47e4-bbb7-868a1353e17f",
+      "name": "Upload file to Pandora",
+      "position": [
+        320,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://ghosts-api:5000/api/npcs/{{ $('Make file').item.json.npcId }}/activity",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $env.GHOSTS_API_KEY ? 'Bearer ' + $env.GHOSTS_API_KEY : '' }}"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "activityType",
+              "value": "FileDropped"
+            },
+            {
+              "name": "detail",
+              "value": "={{ $('Make file').item.json.detail + ' ' + $env.PANDORA_URL + $json.data }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "id": "20ef6591-2025-4606-8b08-8d234939ce3e",
+      "name": "Record NPC activity",
+      "position": [
+        560,
+        160
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get execution NPCs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get execution NPCs": {
+      "main": [
+        [
+          {
+            "node": "Make file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make file": {
+      "main": [
+        [
+          {
+            "node": "Upload file to Pandora",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload file to Pandora": {
+      "main": [
+        [
+          {
+            "node": "Record NPC activity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "1f27e480-6116-490c-945e-39679dc84416",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "EcDNSl2u3JJjVcPP",
+  "tags": []
+}

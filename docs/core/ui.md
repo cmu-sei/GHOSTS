@@ -99,17 +99,38 @@ Manage generated NPC personas:
 
 ### Scenarios
 
-Plan training and exercise scenarios. Each scenario has tabs for Scenario Parameters, Technical Environment, Simulation Mechanics, Timeline, Document, and Entities & Graph. Scenarios can also be authored with the [Scenario Builder](scenario-builder.md).
+Scenarios are built in Mission Control, not here. The Scenarios page lists the scenarios GHOSTS holds, read-only:
+
+- A scenario made in GHOSTS before can be viewed (its timeline, parameters and technical environment) and still executed.
+- A scenario from Mission Control is the thin row GHOSTS keeps for its executions. It is marked **Mission Control**,
+  names its Chronicle record, and has no Execute button: its executions are created and controlled in Mission Control.
+- An Owner manages the scenario's members on its **Members** tab.
 
 ### Executions
 
-Run a scenario and follow it live:
+Follow executions live. An execution is either made here from a scenario GHOSTS holds, or comes from Mission Control
+through Chronicle (see [Chronicle](api/chronicle.md)).
 
-- Create an execution from a scenario
-- Start, pause, stop, or cancel a run
+- Create an execution from a scenario made in GHOSTS; start, pause, stop, cancel or delete it
 - Tabs for Timeline, Overview, Events, Metrics, NPCs, and Terrain
 - Set and clear flags; mark manual timeline items complete
 - Open the run on a full-screen map
+
+An execution from Mission Control says so in the list and on its page, with its Chronicle execution record and the
+scenario record it was executed from. It has no Start, Pause, Stop, Cancel or Delete buttons here: Mission Control
+starts, pauses and ends it, and GHOSTS follows. Its **Planned events** tab lists every planned event in the record, in
+time order, with:
+
+- **Carried out by**: GHOSTS by a workflow, GHOSTS by an NPC action, or Not GHOSTS' (another app's or a person's,
+  such as exercise control's);
+- **How**: GHOSTS's own sentence and the workflow ref or NPC handler;
+- **Assignment**: Confirmed, Proposed (a model's match waiting for a person to confirm it in Mission Control) or a
+  drafted workflow waiting for approval;
+- **State**: the timeline item's status (Pending, Completed, Failed, Skipped...), or Not scheduled for an event GHOSTS
+  hasn't confirmed yet.
+
+The tab reads the record from Chronicle each time (`GET /api/executions/{id}/chronicle`). When Chronicle can't be read,
+it says so and lists only the events GHOSTS has items for.
 
 ### Assessment
 
@@ -135,6 +156,16 @@ Schedule n8n webhook-triggered workflows on a cron schedule:
 
 **Prerequisites:** Set `N8N_API_URL` and `N8N_API_KEY` environment variables on the GHOSTS API container. Workflows must be **Active** in n8n (the toggle in the n8n workflow editor) before scheduling.
 
+Below the scheduler:
+
+- **Drafted workflows waiting for approval.** When nothing in the catalog fits an NPC event from Mission Control,
+  a model drafts a workflow for it (see [Chronicle](api/chronicle.md#drafts-wait-for-a-person)). Each draft names its
+  event and record, says what it handles and takes, and can be opened to read the n8n workflow itself. **Approve**
+  imports it into n8n, adds it to the catalog and confirms GHOSTS's assignment of the event. **Reject** sets it aside
+  and withdraws the assignment. Decided drafts are listed underneath.
+- **Workflow catalog.** Each workflow GHOSTS matches events against: the shipped ones and approved drafts, with the
+  channels and actions it handles, its inputs and what it does.
+
 ---
 
 ## Real-Time Updates
@@ -145,7 +176,7 @@ The frontend maintains a SignalR WebSocket connection to `/api/hubs/activities` 
 - Workflow execution results from the scheduler
 - Machine connectivity events
 
-The execution pages connect to `/api/hubs/execution?executionId=…`, and the Scenario Builder connects to `/api/hubs/scenarioBuilder?scenarioId=…`.
+The execution pages connect to `/api/hubs/execution?executionId=…`.
 
 ---
 

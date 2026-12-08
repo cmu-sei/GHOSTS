@@ -14,7 +14,7 @@
 
 </div>
 
-> **Status:** GHOSTS 9 is released but under active development. The API, domain models, and Docker Compose stack are stable and used in production exercises. Individual client handlers and newer features (Scenario Builder, n8n integration) are evolving. Expect changes in minor releases until 10.0. See the [v9 announcement](https://github.com/cmu-sei/GHOSTS/discussions/582) for details.
+> **Status:** GHOSTS 9 is released but under active development. The API, domain models, and Docker Compose stack are stable and used in production exercises. Individual client handlers and newer features (the Chronicle link to Mission Control, n8n integration) are evolving. Scenarios are built in Mission Control; GHOSTS follows their executions through Chronicle and carries out the NPC events. Expect changes in minor releases until 10.0. See the [v9 announcement](https://github.com/cmu-sei/GHOSTS/discussions/582) for details.
 
 ---
 

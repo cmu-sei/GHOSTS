@@ -7,7 +7,7 @@ This guide covers deploying the GHOSTS API stack and connecting clients to it. T
 **New to GHOSTS?** Start with the API stack first, then connect one or more clients.
 
 ???+ info "Stability"
-    GHOSTS 9 is released and actively used in production exercises. The **API**, **domain models**, **Docker Compose stack**, and **Windows/Universal clients** are stable. Newer features — **Scenario Builder**, **n8n integration**, and **Belief Engine** — are under active development and may change between minor releases.
+    GHOSTS 9 is released and actively used in production exercises. The **API**, **domain models**, **Docker Compose stack**, and **Windows/Universal clients** are stable. Newer features — the **Chronicle link** to Mission Control, **n8n integration**, and **Belief Engine** — are under active development and may change between minor releases.
 
 ---
 

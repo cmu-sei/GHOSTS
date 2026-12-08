@@ -1,3 +1,7 @@
 <app-navigation>
   <router-outlet />
 </app-navigation>
+<!-- The Guide and all its words load when it is first opened (and are fetched ahead when the browser is idle). -->
+@defer (when help.open(); prefetch on idle) {
+  <app-guide />
+}

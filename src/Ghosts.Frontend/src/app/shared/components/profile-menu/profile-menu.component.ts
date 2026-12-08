@@ -3,19 +3,21 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { RouterLink } from '@angular/router';
 import { ConfigService } from '../../../core/services/config.service';
+import { HelpService } from '../../../core/services/help.service';
 import { MeService } from '../../../core/services/me.service';
+import { ThemeService } from '../../../core/services/theme.service';
 import { ChangePasswordDialogComponent } from './change-password-dialog.component';
 
 /**
- * The person's pill in the top bar: an initial and their name, opening on who they are and their roles, Sign out and,
- * in Local mode, Change password. In None mode it says sign-in is off: everyone is an administrator.
+ * The person's pill in the top bar: an initial and their name, opening on who they are and their roles, the Guide,
+ * light or dark mode, Sign out and, in Local mode, Change password. In None mode it says sign-in is off: everyone is an administrator.
  */
 @Component({
   selector: 'app-profile-menu',
   imports: [MatMenuModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <button type="button" class="pill" [matMenuTriggerFor]="menu" [attr.aria-label]="label()" [title]="label()">
+    <button #pill type="button" class="pill" [matMenuTriggerFor]="menu" [attr.aria-label]="label()" [title]="label()">
       <span class="avatar" aria-hidden="true">{{ initial() }}</span>
       @if (user()) { <span class="name">{{ user() }}</span> }
       <i class="fas fa-chevron-down" aria-hidden="true"></i>
@@ -33,6 +35,16 @@ import { ChangePasswordDialogComponent } from './change-password-dialog.componen
           <span>Not signed in</span>
         }
       </div>
+      <button mat-menu-item type="button" class="guide-item" (click)="help.show('page', pill)">
+        <i class="fas fa-circle-question"></i><span>Guide</span>
+      </button>
+      <button mat-menu-item type="button" (click)="theme.toggle()">
+        @if (theme.theme() === 'dark') {
+          <i class="fas fa-sun"></i><span>Light mode</span>
+        } @else {
+          <i class="fas fa-moon"></i><span>Dark mode</span>
+        }
+      </button>
       @if (mode() === 'Local' && signedIn() && canManageUsers()) {
         <a mat-menu-item routerLink="/users">
           <i class="fas fa-users-cog"></i><span>Users</span>
@@ -81,6 +93,8 @@ export class ProfileMenuComponent {
   private readonly me = this.meService.me;
   private readonly config = inject(ConfigService);
   private readonly dialog = inject(MatDialog);
+  protected readonly theme = inject(ThemeService);
+  protected readonly help = inject(HelpService);
 
   protected readonly mode = computed(() => this.me()?.mode ?? 'None');
   protected readonly signedIn = computed(() => !!this.me()?.signedIn);

@@ -79,3 +79,12 @@ test('a workflow n8n does not have is left for the import and not recorded', asy
   assert.equal(s.calls.filter(c => c.method === 'PUT').length, 0);
   assert.ok(!existsSync(s.statePath) || !JSON.parse(readFileSync(s.statePath, 'utf8'))['GHOSTS Belief.json']);
 });
+
+test('a catalog entry beside a workflow is not synced as a workflow', async () => {
+  const s = setup(null);
+  writeFileSync(join(s.dir, 'GHOSTS Belief.catalog.json'), JSON.stringify({ id: 'not-a-workflow', ref: 'beliefs' }));
+
+  await run(s);
+
+  assert.ok(!s.calls.some(c => c.url.includes('not-a-workflow')));
+});

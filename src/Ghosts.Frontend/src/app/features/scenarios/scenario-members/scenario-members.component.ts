@@ -16,7 +16,7 @@ import { ScenarioService } from '../../../core/services/scenario.service';
   template: `
     <section class="members">
       <h3>Members</h3>
-      <p class="hint">Owners manage members and publish. Editors change the scenario. Deployers run it. Participants take part.</p>
+      <p class="hint">Owners manage members. Deployers run it. Participants take part. Editors see it.</p>
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       <ul>
         @for (member of members(); track member.username) {

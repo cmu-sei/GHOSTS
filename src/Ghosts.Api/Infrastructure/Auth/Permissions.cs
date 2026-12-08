@@ -33,8 +33,6 @@ namespace Ghosts.Api.Infrastructure.Auth
         ImportAttack,
         ViewObjectives,
         EditObjectives,
-        CreateScenarios,
-        AuthorScenarios,
         /// <summary>Execution data not tied to one execution in the route (map features).</summary>
         RunAnyExecution,
         ManageAnimations,
@@ -59,7 +57,7 @@ namespace Ghosts.Api.Infrastructure.Auth
             [
                 Permission.ViewMachines, Permission.ViewTimelines, Permission.ViewSavedTimelines, Permission.EditSavedTimelines,
                 Permission.ViewNpcs, Permission.ReadNpcRecords, Permission.EditNpcs, Permission.RecordNpcActivity,
-                Permission.ViewObjectives, Permission.EditObjectives, Permission.CreateScenarios, Permission.AuthorScenarios
+                Permission.ViewObjectives, Permission.EditObjectives
             ],
             [Roles.Integration] = [Permission.ReadNpcRecords, Permission.RecordNpcActivity]
         };

@@ -1,0 +1,47 @@
+{
+  "ref": "ghosts-drop-file",
+  "name": "Drop a file",
+  "handles": [
+    {
+      "channel": "document",
+      "action": "drop"
+    },
+    {
+      "channel": "file",
+      "action": "drop"
+    }
+  ],
+  "inputs": [
+    {
+      "name": "executionId",
+      "required": true,
+      "description": "The execution, from the query string. Its NPCs are the ones the workflow acts for."
+    },
+    {
+      "name": "from",
+      "required": false,
+      "description": "Who sends it: a persona or an NPC's name. The execution's NPC with that name acts; when none matches, the execution's first NPC acts under that name."
+    },
+    {
+      "name": "to",
+      "required": false,
+      "description": "Who the file is for."
+    },
+    {
+      "name": "title",
+      "required": false,
+      "description": "Names the file. Falls back to the timeline item's description."
+    },
+    {
+      "name": "content",
+      "required": true,
+      "description": "The file's text. Falls back to the title."
+    },
+    {
+      "name": "plannedEventId",
+      "required": false,
+      "description": "The planned event's id in Chronicle, kept for the result."
+    }
+  ],
+  "description": "Uploads the content as a text file named after the title to Pandora, which hands it back as a download, and records the file and its link on the sending NPC as a FileDropped activity. The file is not placed on any machine."
+}

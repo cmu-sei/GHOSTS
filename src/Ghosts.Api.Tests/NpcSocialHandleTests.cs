@@ -165,6 +165,20 @@ public class NpcSocialHandleTests
         Assert.Equal(4, context.NpcActivities.Count());
     }
 
+    [Theory]
+    [InlineData("EmailSent", NpcActivity.ActivityTypes.EmailSent)]
+    [InlineData("FileDropped", NpcActivity.ActivityTypes.FileDropped)]
+    [InlineData("SocialMediaDirectMessage", NpcActivity.ActivityTypes.SocialMediaDirectMessage)]
+    public async Task The_event_workflows_activity_types_are_stored_as_themselves(string activityType, NpcActivity.ActivityTypes stored)
+    {
+        await using var context = TestDb.New("npc-handle");
+        var npc = AddNpc(context, machineUsername: "jsmith");
+
+        var activity = await Service(context).CreateActivity(npc, activityType, "Email to office-staff: Berth schedule");
+
+        Assert.Equal(stored, activity.ActivityType);
+    }
+
     private static NpcService Service(ApplicationDbContext context) => new(context, new Mock<IEvidenceProcessor>().Object);
 
     private static Guid AddNpc(ApplicationDbContext context, string? email = null, string? first = null,

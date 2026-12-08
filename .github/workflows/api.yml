@@ -1,26 +1,42 @@
-name: API
+# The GHOSTS API container image (src/Dockerfile-api), built with Crucible's shared docker-build workflow
+# (amd64 and arm64, a startup test) and published to Docker Hub as cmusei/ghosts.api: the branch name on pushes
+# to master, the version on releases. Pull requests build and test the image without publishing it.
+# One workflow for each image: the shared workflow names its artifacts by platform alone, so two images built in one
+# run would overwrite each other's.
+name: Build and Publish GHOSTS API Image
 
 on:
-  push:
+  pull_request:
+    branches:
+      - master
     paths:
       - 'src/Ghosts.Api/**'
       - 'src/Ghosts.Api.Tests/**'
       - 'src/Ghosts.Domain/**'
       - 'src/Ghosts.Animator/**'
-      - 'src/Dockerfile-api'
-      - 'schemas/scenario-document/**'
+      - 'configuration/n8n-workflows/**'
+      - '.dockerignore'
+      - '.github/workflows/api.yml'
+  push:
+    branches:
+      - master
+    paths:
+      - 'src/Ghosts.Api/**'
+      - 'src/Ghosts.Api.Tests/**'
+      - 'src/Ghosts.Domain/**'
+      - 'src/Ghosts.Animator/**'
+      - 'configuration/n8n-workflows/**'
+      - '.dockerignore'
       - '.github/workflows/api.yml'
   release:
-    types: [published]
-  workflow_dispatch:
+    types: ["published"]
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+permissions:
+  contents: read
 
 jobs:
   test:
-    name: Build & Test
+    name: API Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -32,81 +48,17 @@ jobs:
       - name: Test
         run: dotnet test src/Ghosts.Api.Tests/Ghosts.Api.Tests.csproj --configuration Release
 
-  docker:
-    name: Docker Build & Push
+  build-and-publish:
+    name: Build and Publish
     needs: test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    env:
-      # Docker Hub alongside GHCR, when the repository has the secrets (a fork without them still pushes to GHCR).
-      # The account is the one the secrets belong to; DOCKERHUB_NAMESPACE (a repository variable) overrides it.
-      PUSH_DOCKERHUB: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
-      DOCKERHUB_IMAGE: docker.io/${{ vars.DOCKERHUB_NAMESPACE || 'dustinupdyke' }}/ghosts
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Docker metadata
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: |
-            ghcr.io/${{ github.repository }}/api
-            name=${{ env.DOCKERHUB_IMAGE }},enable=${{ env.PUSH_DOCKERHUB == 'true' }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=ref,event=branch
-            type=sha,prefix=,format=short
-            type=raw,value=latest,enable={{is_default_branch}}
-
-      - name: Login to GHCR
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Login to Docker Hub
-        if: github.event_name != 'pull_request' && env.PUSH_DOCKERHUB == 'true'
-        uses: docker/login-action@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Build and push
-        id: push
-        continue-on-error: true
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: ./src/Dockerfile-api
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          provenance: false
-          cache-from: type=gha,scope=api
-          cache-to: type=gha,scope=api,mode=max
-
-      # GHCR secondary rate limits ask callers to wait a few minutes and retry
-      - name: Wait out GHCR rate limit
-        if: steps.push.outcome == 'failure'
-        run: sleep 180
-
-      - name: Build and push (retry)
-        if: steps.push.outcome == 'failure'
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: ./src/Dockerfile-api
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          provenance: false
-          cache-from: type=gha,scope=api
-          cache-to: type=gha,scope=api,mode=max
+    uses: cmu-sei/Crucible-Github-Actions/.github/workflows/docker-build.yaml@docker-v1
+    with:
+      imageName: cmusei/ghosts.api
+      dockerfilePath: src/Dockerfile-api
+      # The server's status, which also reads the database
+      startupTestPath: /server
+      startupTestEnv: |
+        ConnectionStrings__DefaultConnection=Host=localhost;Port=5432;Database=startuptest;Username=postgres;Password=startuptest
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
