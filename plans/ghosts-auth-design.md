@@ -92,7 +92,7 @@ the scenario of the execution named in `?executionId=`. All three are checked wh
 
 ## API Changes
 
-- **The login code.** `Infrastructure/Auth/` takes the login code from Chronicle and Scenario Builder (`Login.cs` and
+- **The login code.** `Infrastructure/Auth/` takes the login code from Chronicle and Mission Control (`Login.cs` and
   `SwaggerLogin.cs`), adds `Local` mode and API keys, and replaces `CurrentUser`.
   - The caller's username comes from the session, the token or the API key's name.
   - `X-Forwarded-User` counts only in `None` mode.

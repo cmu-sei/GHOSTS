@@ -692,7 +692,7 @@ public class ChronicleMatchingTests
 
         public void Retract(string id, string part, string itemId) => Apply(id, Entry(id, part, "retract", null, LastEntry(id, itemId), Person(), itemId));
 
-        private static JsonObject Person() => new() { ["app"] = "scenario-builder", ["actor"] = "planner", ["via"] = "person" };
+        private static JsonObject Person() => new() { ["app"] = "mission-control", ["actor"] = "planner", ["via"] = "person" };
 
         private string? LastEntry(string id, string itemId) => (string?)History(id).LastOrDefault(h => (string)h!["itemId"]! == itemId)?["id"];
 

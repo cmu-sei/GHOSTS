@@ -696,7 +696,7 @@ public class ChronicleLinkTests
         {
             ["id"] = Guid.NewGuid().ToString(), ["chronicleId"] = chronicleId, ["sequence"] = sequence, ["recordedAt"] = T0.ToString("O"),
             ["part"] = part, ["kind"] = kind, ["op"] = op, ["itemId"] = $"{kind}-{sequence}",
-            ["author"] = new JsonObject { ["app"] = "scenario-builder", ["via"] = "app" }
+            ["author"] = new JsonObject { ["app"] = "mission-control", ["via"] = "app" }
         };
         if (item != null) entry["item"] = item;
         return entry;
