@@ -2,9 +2,12 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using Ghosts.Client.Universal.Handlers;
 using Ghosts.Domain;
+using MailKit;
+using MimeKit;
 using Xunit;
 
 namespace Ghosts.Client.Universal.Tests.Handlers;
@@ -133,5 +136,93 @@ public class OutlookHandlerTests
     {
         Assert.Equal("alice", Outlook.ReplySender(new List<object>(), "alice"));
         Assert.Equal("alice", Outlook.ReplySender(null, "alice"));
+    }
+
+    private static MessageSummary Summary(uint uid, string subject, string from) =>
+        new(0) { UniqueId = new UniqueId(uid), Envelope = new Envelope { Subject = subject, From = { MailboxAddress.Parse(from) } } };
+
+    [Fact]
+    public void NewestMatch_PicksTheNewestMessageWithTheSubject_IgnoringCase()
+    {
+        var messages = new List<IMessageSummary>
+        {
+            Summary(1, "Quarterly Report", "alice@example.com"),
+            Summary(3, "QUARTERLY REPORT v2", "bob@example.com"),
+            Summary(2, "Lunch", "carol@example.com")
+        };
+
+        Assert.Equal(3u, Outlook.NewestMatch(messages, "quarterly report", "").UniqueId.Id);
+        Assert.Equal(1u, Outlook.NewestMatch(messages, "report", "ALICE@").UniqueId.Id);
+    }
+
+    [Fact]
+    public void NewestMatch_Throws_WhenNoMessageMatches()
+    {
+        var messages = new List<IMessageSummary> { Summary(1, "Quarterly Report", "alice@example.com") };
+
+        var e = Assert.Throws<FileNotFoundException>(() => Outlook.NewestMatch(messages, "report", "bob@"));
+        Assert.Equal("no email with subject 'report' from 'bob@'", e.Message);
+        Assert.Equal("no email with subject 'invoice'", Assert.Throws<FileNotFoundException>(() => Outlook.NewestMatch(messages, "invoice", "")).Message);
+    }
+
+    private static MimeMessage MessageWith(params string[] attachmentNames)
+    {
+        var body = new BodyBuilder { TextBody = "hi" };
+        foreach (var name in attachmentNames)
+            body.Attachments.Add(name, new byte[] { 1, 2, 3 });
+        return new MimeMessage { Subject = "Invoice", Body = body.ToMessageBody() };
+    }
+
+    [Fact]
+    public void PickAttachment_MatchesTheFileNameIgnoringCase_OrTakesTheFirstForStar()
+    {
+        var message = MessageWith("a.txt", "Invoice.PDF");
+
+        Assert.Equal("Invoice.PDF", ((MimePart)Outlook.PickAttachment(message, "invoice.pdf")).FileName);
+        Assert.Equal("a.txt", ((MimePart)Outlook.PickAttachment(message, "*")).FileName);
+    }
+
+    [Fact]
+    public void PickAttachment_Throws_WhenTheAttachmentIsMissing()
+    {
+        Assert.Equal("no attachment 'b.txt' in 'Invoice'",
+            Assert.Throws<FileNotFoundException>(() => Outlook.PickAttachment(MessageWith("a.txt"), "b.txt")).Message);
+        Assert.Equal("no attachment '*' in 'Invoice'",
+            Assert.Throws<FileNotFoundException>(() => Outlook.PickAttachment(MessageWith(), "*")).Message);
+    }
+
+    [Theory]
+    [InlineData(@"..\..\Windows\evil.exe", "evil.exe")]
+    [InlineData("../../etc/evil.sh", "evil.sh")]
+    [InlineData("report:stream.pdf", "report_stream.pdf")]
+    [InlineData("..", "attachment")]
+    [InlineData(null, "attachment")]
+    public void SavePath_KeepsOnlyTheFileName(string name, string expected)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+
+        Assert.Equal(Path.Combine(folder, expected), Outlook.SavePath(folder, name));
+        Assert.True(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public void SavePath_DoesNotOverwriteAnExistingFile()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "report.pdf"), "");
+        File.WriteAllText(Path.Combine(folder, "report (1).pdf"), "");
+
+        Assert.Equal(Path.Combine(folder, "report (2).pdf"), Outlook.SavePath(folder, "report.pdf"));
+    }
+
+    [Fact]
+    public void SavePath_ExpandsEnvironmentVariablesInTheFolder()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Environment.SetEnvironmentVariable("GHOSTS_TEST_DIR", root);
+
+        Assert.Equal(Path.Combine(root, "Downloads", "a.txt"), Outlook.SavePath("%GHOSTS_TEST_DIR%/Downloads", "a.txt"));
+        Assert.Equal(Path.Combine(root, "Downloads", "a.txt"), Outlook.SavePath("$GHOSTS_TEST_DIR/Downloads", "a.txt"));
     }
 }
