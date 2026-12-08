@@ -156,9 +156,7 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
             .ToDictionary(a => a.Key, a => a.Value);
         var personas = view.Personas.Where(p => p.Id != null).GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().Name);
         var events = view.PlannedEvents
-            .Select((e, position) => (Event: e, Position: position))
-            .OrderBy(e => e.Event.Offset ?? TimeSpan.MaxValue).ThenBy(e => e.Position)
-            .Select(e => e.Event)
+            .OrderBy(e => e.Offset ?? TimeSpan.MaxValue) // a stable sort: events at one time keep the record's order
             .Where(e => ours.ContainsKey(e.Id))
             .ToList();
 

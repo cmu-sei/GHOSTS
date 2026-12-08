@@ -47,11 +47,9 @@ public static class ChronicleEventMap
             .GroupBy(a => a.Of).ToDictionary(g => g.Key, g => g.Last());
         var itemOf = ItemsByEvent(items);
         return view.PlannedEvents
-            .Select((e, position) => (Event: e, Position: position))
-            .OrderBy(p => p.Event.Offset ?? TimeSpan.MaxValue).ThenBy(p => p.Position)
-            .Select(p =>
+            .OrderBy(e => e.Offset ?? TimeSpan.MaxValue) // a stable sort: events at one time keep the record's order
+            .Select(e =>
             {
-                var e = p.Event;
                 ours.TryGetValue(e.Id, out var assignment);
                 itemOf.TryGetValue(e.Id, out var item);
                 return new ChronicleEventMappingDto(e.Id, e.Title ?? e.Id, e.Phase,

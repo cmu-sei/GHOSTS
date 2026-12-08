@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -34,7 +35,7 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
     private readonly ConcurrentDictionary<string, ChronicleSummary> _records = new();
 
     /// <summary>The records whose entries are being followed.</summary>
-    private readonly ConcurrentDictionary<string, Task> _following = new();
+    private readonly HashSet<string> _following = [];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -57,8 +58,8 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
                     if (e.EventType != "chronicle") continue;
                     var record = JsonSerializer.Deserialize<ChronicleSummary>(e.Data, ChronicleWire.Options);
                     _records[record.Id] = record;
-                    if (!record.Archived && _following.TryAdd(record.Id, Task.CompletedTask))
-                        _following[record.Id] = Task.Run(() => FollowRecordAsync(record, ct), ct);
+                    if (!record.Archived && _following.Add(record.Id))
+                        _ = Task.Run(() => FollowRecordAsync(record, ct), ct);
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
