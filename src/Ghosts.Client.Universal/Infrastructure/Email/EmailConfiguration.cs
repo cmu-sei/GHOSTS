@@ -95,7 +95,9 @@ public class EmailConfiguration
             Id = emailContent.Id;
             Body = emailContent.Body;
 
-            Body += GetFooter();
+            var footer = GetFooter(From, Id);
+            if (footer.Length > 0)
+                Body += "\n\n" + footer;
         }
 
         BodyType = EmailBodyType.PlainText;
@@ -123,16 +125,51 @@ public class EmailConfiguration
         }
     }
 
-    private string GetFooter()
+    internal static string GetFooter(string from, Guid id)
     {
         if (!File.Exists(ApplicationDetails.ConfigurationFiles.EmailsFooter))
             return string.Empty;
 
         return File.ReadAllText(ApplicationDetails.ConfigurationFiles.EmailsFooter)
-            .Replace("{{from}}", From)
+            .Replace("{{from}}", from.Equals("CurrentUser", StringComparison.OrdinalIgnoreCase) ? _currentUserName.Value : from)
             .Replace("{{now}}", DateTime.Now.ToString())
-            .Replace("{{id}}", Id.ToString());
+            .Replace("{{id}}", id.ToString());
     }
+
+    private static readonly Lazy<string> _currentUserName = new(GetCurrentUserName);
+
+    // The signed-in user's full name: AD display name on Windows, GECOS (SSSD) on Linux; else the login name.
+    private static string GetCurrentUserName()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var size = 256u;
+                var name = new System.Text.StringBuilder((int)size);
+                if (GetUserNameEx(NameDisplay, name, ref size) && name.Length > 0)
+                    return name.ToString();
+            }
+            else
+            {
+                using var getent = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("getent", $"passwd {Environment.UserName}") { RedirectStandardOutput = true });
+                var gecos = getent!.StandardOutput.ReadToEnd().Split(':').ElementAtOrDefault(4)?.Split(',')[0].Trim();
+                getent.WaitForExit();
+                if (!string.IsNullOrEmpty(gecos))
+                    return gecos;
+            }
+        }
+        catch (Exception e)
+        {
+            _log.Debug($"Can't read the current user's display name: {e.Message}");
+        }
+        return Environment.UserName;
+    }
+
+    private const int NameDisplay = 3;
+
+    [System.Runtime.InteropServices.DllImport("secur32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool GetUserNameEx(int nameFormat, System.Text.StringBuilder name, ref uint size);
 
     public override string ToString()
     {
