@@ -1,0 +1,162 @@
+@if (help.open()) {
+  <aside class="guide" role="dialog" aria-modal="false" aria-labelledby="guide-title">
+    <header class="mast">
+      <div class="brandline">
+        <h2 class="eyebrow" id="guide-title">Guide</h2>
+        <button type="button" class="close" aria-label="Close the Guide" (click)="help.close()">
+          <i class="fas fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <label class="search">
+        <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+        <input #search type="search" placeholder="Search the Guide" aria-label="Search the Guide" autocomplete="off"
+          [value]="help.query()" (input)="searched($event)" />
+      </label>
+      @if (!results()) {
+        <div class="tabs" role="tablist" aria-label="Guide sections">
+          @for (s of sections; track s.id) {
+            <button type="button" role="tab" [id]="'guide-tab-' + s.id" [attr.aria-selected]="help.section() === s.id"
+              aria-controls="guide-panel" (click)="pick(s.id)">{{ s.label }}</button>
+          }
+        </div>
+      }
+    </header>
+
+    <div class="body" #body>
+      @if (results(); as r) {
+        <section class="results" aria-live="polite">
+          <p class="eyebrow">{{ r.count }} {{ r.count === 1 ? 'Result' : 'Results' }} for “{{ help.query().trim() }}”</p>
+          @if (r.terms.length) {
+            <h4 class="rule">Glossary</h4>
+            <dl class="terms">
+              @for (t of r.terms; track t.id) {
+                <div class="term">
+                  <dt>{{ t.term }}</dt>
+                  <dd>{{ t.definition }}<span class="where">{{ t.where }}</span></dd>
+                </div>
+              }
+            </dl>
+          }
+          @if (r.concepts.length) {
+            <h4 class="rule">How It Works</h4>
+            @for (c of r.concepts; track c.id) {
+              <article class="concept">
+                <h5 class="c-title">{{ c.title }}</h5>
+                @for (p of c.body; track $index) {
+                  <p>{{ p }}</p>
+                }
+                @if (c.points; as points) {
+                  <ol class="points">
+                    @for (pt of points; track $index) {
+                      <li><strong>{{ pt.lead }}</strong> {{ pt.body }}</li>
+                    }
+                  </ol>
+                }
+              </article>
+            }
+          }
+          @if (r.pages.length) {
+            <h4 class="rule">Pages</h4>
+            @for (p of r.pages; track p.name) {
+              <article class="concept">
+                <h5 class="c-title">{{ p.name }}</h5>
+                <p>{{ p.lead }}</p>
+              </article>
+            }
+          }
+          @if (!r.count) {
+            <p class="nothing">Nothing matches “{{ help.query().trim() }}”. Try a word you saw on the page, such as timeline, machine or execution.</p>
+          }
+        </section>
+      } @else {
+        <div id="guide-panel" role="tabpanel" [attr.aria-labelledby]="'guide-tab-' + help.section()">
+          @switch (help.section()) {
+            @case ('page') {
+              <section class="on-page">
+                <p class="eyebrow">{{ pageHelp().area }}</p>
+                <h3 class="display">{{ pageHelp().name }}</h3>
+                <p class="lead">{{ pageHelp().lead }}</p>
+
+                <h4 class="rule">Steps</h4>
+                <ol class="steps">
+                  @for (step of pageHelp().steps; track $index) {
+                    <li><span class="n" aria-hidden="true">{{ $index + 1 }}</span><span>{{ step }}</span></li>
+                  }
+                </ol>
+
+                @if (pageHelp().done; as result) {
+                  <h4 class="rule">Result</h4>
+                  <p class="done">
+                    <i class="fas fa-check" aria-hidden="true"></i>
+                    <span>{{ result }}</span>
+                  </p>
+                }
+
+                @if (pageHelp().notes; as notes) {
+                  <h4 class="rule">Notes</h4>
+                  <ul class="notes">
+                    @for (note of notes; track $index) {
+                      <li>{{ note }}</li>
+                    }
+                  </ul>
+                }
+              </section>
+            }
+
+            @case ('how') {
+              <section class="how">
+                <p class="eyebrow">How It Works</p>
+                <h3 class="display">How GHOSTS works</h3>
+                <div class="concepts">
+                  @for (c of concepts; track c.id) {
+                    <article class="concept" [attr.data-id]="c.id" [class.focused]="help.focus() === c.id">
+                      <h4 class="c-title">{{ c.title }}</h4>
+                      @for (p of c.body; track $index) {
+                        <p>{{ p }}</p>
+                      }
+                      @if (c.points; as points) {
+                        <ol class="points">
+                          @for (pt of points; track $index) {
+                            <li><strong>{{ pt.lead }}</strong> {{ pt.body }}</li>
+                          }
+                        </ol>
+                      }
+                    </article>
+                  }
+                </div>
+              </section>
+            }
+
+            @case ('glossary') {
+              <section class="glossary">
+                <h3 class="display">Glossary</h3>
+                <nav class="letters" aria-label="Jump to a letter">
+                  @for (g of letters; track g.letter) {
+                    <button type="button" (click)="jump(g.letter)">{{ g.letter }}</button>
+                  }
+                </nav>
+                @for (g of letters; track g.letter) {
+                  <div class="letter-group" [attr.data-id]="'letter-' + g.letter">
+                    <span class="letter" aria-hidden="true">{{ g.letter }}</span>
+                    <dl class="terms">
+                      @for (t of g.terms; track t.id) {
+                        <div class="term" [attr.data-id]="t.id" [class.focused]="help.focus() === t.id">
+                          <dt>{{ t.term }}</dt>
+                          <dd>{{ t.definition }}<span class="where">{{ t.where }}</span></dd>
+                        </div>
+                      }
+                    </dl>
+                  </div>
+                }
+              </section>
+            }
+          }
+        </div>
+      }
+    </div>
+
+    <footer class="foot">
+      <div class="keys"><kbd>?</kbd> open <kbd>Esc</kbd> close</div>
+    </footer>
+  </aside>
+}

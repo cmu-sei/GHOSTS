@@ -1,0 +1,434 @@
+// The Guide reads like a well-set page: serif display, mono eyebrows, hairline rules. Colours are the --gh-* tokens,
+// which styles.scss swaps on <html data-theme>, so it follows light and dark with nothing of its own.
+:host {
+  display: contents;
+}
+
+.guide {
+  position: fixed;
+  z-index: 900; // under the CDK overlay (1000), so menus and dialogs open above it
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(440px, 100vw);
+  display: flex;
+  flex-direction: column;
+  background: var(--gh-surface);
+  border-left: 1px solid var(--gh-line);
+  box-shadow: -28px 0 60px -32px rgb(var(--gh-shadow) / 35%), -1px 0 0 rgb(var(--gh-shadow) / 4%);
+  font: 400 var(--gh-text) var(--gh-font);
+  color: var(--gh-body);
+  animation: guide-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes guide-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guide {
+    animation: none;
+  }
+}
+
+// Every control in the Guide shows where the keyboard is.
+button:focus-visible {
+  outline: 2px solid var(--gh-accent);
+  outline-offset: 2px;
+}
+
+.eyebrow {
+  display: block;
+  margin: 0;
+  font: 500 10.5px/1 var(--gh-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gh-muted);
+}
+
+// The masthead: name, close, search, sections.
+.mast {
+  flex: none;
+  padding: 18px 24px 0;
+  border-bottom: 1px solid var(--gh-line);
+}
+
+.brandline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+
+  .eyebrow {
+    color: var(--gh-ink);
+  }
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 14px;
+  color: var(--gh-muted);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--gh-canvas);
+    color: var(--gh-ink);
+  }
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--gh-line);
+  border-radius: var(--gh-radius);
+  background: var(--gh-canvas);
+  transition: border-color 120ms, box-shadow 120ms, background 120ms;
+
+  i {
+    flex: none;
+    font-size: 12px;
+    color: var(--gh-faint);
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font: 400 var(--gh-text) var(--gh-font);
+    color: var(--gh-ink);
+
+    &::placeholder {
+      color: var(--gh-faint);
+    }
+  }
+
+  &:focus-within {
+    border-color: var(--gh-accent);
+    background: var(--gh-surface);
+    box-shadow: 0 0 0 3px var(--gh-accent-soft);
+  }
+}
+
+.tabs {
+  display: flex;
+  gap: 18px;
+  margin-top: 14px;
+
+  button {
+    padding: 0 0 10px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    background: none;
+    font: 500 12.5px var(--gh-font);
+    color: var(--gh-muted);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--gh-ink);
+    }
+
+    &[aria-selected='true'] {
+      color: var(--gh-ink);
+      border-bottom-color: var(--gh-accent);
+    }
+  }
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 26px 28px 36px;
+  scroll-padding-top: 16px;
+}
+
+.results {
+  padding-bottom: 8px;
+}
+
+// Display type: the page's name and lead.
+.display {
+  margin: 10px 0 0;
+  font: 500 28px/1.15 var(--gh-serif);
+  letter-spacing: -0.012em;
+  color: var(--gh-ink);
+}
+
+.lead {
+  margin: 10px 0 0;
+  font: 400 16px/1.55 var(--gh-serif);
+  color: var(--gh-body);
+}
+
+.rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 28px 0 12px;
+  font: 500 10.5px/1 var(--gh-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gh-muted);
+
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--gh-line);
+  }
+}
+
+// Numbered steps, set with serif numerals.
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  li {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 10px;
+    line-height: 1.55;
+    color: var(--gh-body);
+  }
+
+  .n {
+    font: 500 19px/1.1 var(--gh-serif);
+    color: var(--gh-accent);
+    text-align: right;
+  }
+}
+
+.done {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+  line-height: 1.55;
+  color: var(--gh-body);
+
+  i {
+    justify-self: end;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--gh-ok-soft);
+    font-size: 10px;
+    color: var(--gh-ok);
+  }
+}
+
+.notes {
+  margin: 0;
+  padding: 0 0 0 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--gh-muted);
+  line-height: 1.55;
+
+  li::marker {
+    color: var(--gh-faint);
+  }
+}
+
+.nothing {
+  margin: 16px 0 0;
+  font: 400 15px/1.55 var(--gh-serif);
+  color: var(--gh-muted);
+}
+
+// Concepts: separated by hairlines, not boxed.
+.concepts {
+  margin-top: 22px;
+}
+
+.concept {
+  padding: 18px 0 16px;
+  border-top: 1px solid var(--gh-line);
+  scroll-margin-top: 8px;
+
+  p {
+    margin: 6px 0 0;
+    line-height: 1.6;
+    color: var(--gh-body);
+  }
+
+  &.focused {
+    animation: focused 1.6s ease-out;
+  }
+}
+
+.results .concept:first-of-type,
+.rule + .concept {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.c-title {
+  margin: 0;
+  font: 500 18px/1.25 var(--gh-serif);
+  color: var(--gh-ink);
+}
+
+.points {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  line-height: 1.55;
+  color: var(--gh-body);
+
+  li::marker {
+    font: 500 12px var(--gh-mono);
+    color: var(--gh-faint);
+  }
+
+  strong {
+    font-weight: 600;
+    color: var(--gh-ink);
+  }
+}
+
+// The glossary: a letter in the margin, terms beside it.
+.letters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 18px 0 6px;
+
+  button {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    font: 500 11px var(--gh-mono);
+    color: var(--gh-muted);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--gh-accent-soft);
+      color: var(--gh-accent);
+    }
+  }
+}
+
+.letter-group {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--gh-line);
+  margin-top: 16px;
+  scroll-margin-top: 8px;
+}
+
+.letter {
+  font: 400 26px/1 var(--gh-serif);
+  color: var(--gh-line-strong);
+}
+
+.terms {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.term {
+  scroll-margin-top: 12px;
+  border-radius: 8px;
+
+  &.focused {
+    animation: focused 1.8s ease-out;
+  }
+
+  dt {
+    font-weight: 600;
+    color: var(--gh-ink);
+  }
+
+  dd {
+    margin: 3px 0 0;
+    line-height: 1.55;
+    color: var(--gh-body);
+  }
+}
+
+.where {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--gh-muted);
+}
+
+@keyframes focused {
+  0%,
+  35% {
+    background: var(--gh-accent-soft);
+    box-shadow: 0 0 0 8px var(--gh-accent-soft);
+  }
+}
+
+.foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 12px 24px;
+  border-top: 1px solid var(--gh-line);
+  background: var(--gh-canvas);
+}
+
+.keys {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--gh-muted);
+  white-space: nowrap;
+
+  kbd {
+    margin-left: 4px;
+  }
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border: 1px solid var(--gh-line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--gh-surface);
+  font: 500 10px/1 var(--gh-mono);
+  color: var(--gh-muted);
+}
