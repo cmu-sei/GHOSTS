@@ -1,0 +1,41 @@
+# The GHOSTS UI container image (src/Ghosts.Frontend/Dockerfile), built with Crucible's shared docker-build workflow
+# (amd64 and arm64, a startup test) and published to Docker Hub as cmusei/ghosts.ui: the branch name on pushes
+# to master, the version on releases. Pull requests build and test the image without publishing it.
+# One workflow for each image: the shared workflow names its artifacts by platform alone, so two images built in one
+# run would overwrite each other's.
+name: Build and Publish GHOSTS UI Image
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - 'src/Ghosts.Frontend/**'
+      - '.dockerignore'
+      - '.github/workflows/ui.yml'
+  push:
+    branches:
+      - master
+    paths:
+      - 'src/Ghosts.Frontend/**'
+      - '.dockerignore'
+      - '.github/workflows/ui.yml'
+  release:
+    types: ["published"]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-publish:
+    name: Build and Publish
+    uses: cmu-sei/Crucible-Github-Actions/.github/workflows/docker-build.yaml@docker-v1
+    with:
+      imageName: cmusei/ghosts.ui
+      dockerfilePath: src/Ghosts.Frontend/Dockerfile
+      versionMode: npm
+      versionFiles: src/Ghosts.Frontend/package.json
+      startupTestPath: /
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
