@@ -16,7 +16,7 @@
         <link rel="prev" href="../timelines/">
       
       
-        <link rel="next" href="../../grafana/">
+        <link rel="next" href="../chronicle/">
       
       
         
@@ -1637,6 +1637,8 @@
       
         
       
+        
+      
     
     
     
@@ -1854,6 +1856,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chronicle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chronicle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1905,8 +1935,6 @@
   
     
     
-      
-        
       
         
       
@@ -1970,34 +1998,6 @@
     
   
     GHOSTS Frontend
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../scenario-builder/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Scenario Builder and authoring
   
 
     
@@ -2355,16 +2355,8 @@ doesn't answer at all.</p>
 <td>Pick images and roles for hosts, and check GraySpace can run jobs</td>
 </tr>
 <tr>
-<td><code>GET /api/v1/slices</code></td>
-<td>List stored enclaves for the authoring agent</td>
-</tr>
-<tr>
 <td><code>PUT /api/v1/slices/{slug}</code></td>
 <td>Store the scenario's enclave. It returns a version and findings</td>
-</tr>
-<tr>
-<td><code>POST /api/v1/slices/{slug}/validate</code></td>
-<td>Check a draft's terrain while authoring. Nothing is stored</td>
 </tr>
 <tr>
 <td><code>POST /api/v1/instances</code></td>
@@ -2492,9 +2484,6 @@ also show notes on anything GHOSTS couldn't carry over as written.</p>
 </table>
 <p>The execution map draws the layer and applies GraySpace's <code>feature.update</code> and <code>guest.update</code> events live. GHOSTS
 relays every event from <code>/api/v1/events</code> to the frontend as <code>TerrainEvent</code> on the execution hub.</p>
-<p>The authoring agent has two read-only tools:
-- <code>terrain_capabilities</code> returns the base, the images, roles and ISPs, and the stored enclaves.
-- <code>terrain_validate</code> checks a validated draft's terrain as GraySpace would build it.</p>
 <h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
 <p>In <code>appsettings.json</code>, or as environment variables:</p>
 <table>

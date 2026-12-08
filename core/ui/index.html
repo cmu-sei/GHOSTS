@@ -16,7 +16,7 @@
         <link rel="prev" href="../grafana/">
       
       
-        <link rel="next" href="../scenario-builder/">
+        <link rel="next" href="../../animator/">
       
       
         
@@ -1630,6 +1630,8 @@
       
         
       
+        
+      
     
     
     
@@ -1731,6 +1733,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/chronicle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chronicle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1784,8 +1814,6 @@
   
     
     
-      
-        
       
         
       
@@ -2095,34 +2123,6 @@
   
 </nav>
       
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../scenario-builder/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Scenario Builder and authoring
-  
-
-    
-  </span>
-  
-  
-
-      </a>
     </li>
   
 
@@ -2499,16 +2499,37 @@ npm<span class="w"> </span><span class="nb">test</span><span class="w">         
 <li>View and assign NPC actions via the NPC action menu</li>
 </ul>
 <h3 id="scenarios">Scenarios<a class="headerlink" href="#scenarios" title="Permanent link">&para;</a></h3>
-<p>Plan training and exercise scenarios. Each scenario has tabs for Scenario Parameters, Technical Environment, Simulation Mechanics, Timeline, Document, and Entities &amp; Graph. Scenarios can also be authored with the <a href="../scenario-builder/">Scenario Builder</a>.</p>
-<h3 id="executions">Executions<a class="headerlink" href="#executions" title="Permanent link">&para;</a></h3>
-<p>Run a scenario and follow it live:</p>
+<p>Scenarios are built in Mission Control, not here. The Scenarios page lists the scenarios GHOSTS holds, read-only:</p>
 <ul>
-<li>Create an execution from a scenario</li>
-<li>Start, pause, stop, or cancel a run</li>
+<li>A scenario made in GHOSTS before can be viewed (its timeline, parameters and technical environment) and still executed.</li>
+<li>A scenario from Mission Control is the thin row GHOSTS keeps for its executions. It is marked <strong>Mission Control</strong>,
+  names its Chronicle record, and has no Execute button: its executions are created and controlled in Mission Control.</li>
+<li>An Owner manages the scenario's members on its <strong>Members</strong> tab.</li>
+</ul>
+<h3 id="executions">Executions<a class="headerlink" href="#executions" title="Permanent link">&para;</a></h3>
+<p>Follow executions live. An execution is either made here from a scenario GHOSTS holds, or comes from Mission Control
+through Chronicle (see <a href="../api/chronicle/">Chronicle</a>).</p>
+<ul>
+<li>Create an execution from a scenario made in GHOSTS; start, pause, stop, cancel or delete it</li>
 <li>Tabs for Timeline, Overview, Events, Metrics, NPCs, and Terrain</li>
 <li>Set and clear flags; mark manual timeline items complete</li>
 <li>Open the run on a full-screen map</li>
 </ul>
+<p>An execution from Mission Control says so in the list and on its page, with its Chronicle execution record and the
+scenario record it was executed from. It has no Start, Pause, Stop, Cancel or Delete buttons here: Mission Control
+starts, pauses and ends it, and GHOSTS follows. Its <strong>Planned events</strong> tab lists every planned event in the record, in
+time order, with:</p>
+<ul>
+<li><strong>Carried out by</strong>: GHOSTS by a workflow, GHOSTS by an NPC action, or Not GHOSTS' (another app's or a person's,
+  such as exercise control's);</li>
+<li><strong>How</strong>: GHOSTS's own sentence and the workflow ref or NPC handler;</li>
+<li><strong>Assignment</strong>: Confirmed, Proposed (a model's match waiting for a person to confirm it in Mission Control) or a
+  drafted workflow waiting for approval;</li>
+<li><strong>State</strong>: the timeline item's status (Pending, Completed, Failed, Skipped...), or Not scheduled for an event GHOSTS
+  hasn't confirmed yet.</li>
+</ul>
+<p>The tab reads the record from Chronicle each time (<code>GET /api/executions/{id}/chronicle</code>). When Chronicle can't be read,
+it says so and lists only the events GHOSTS has items for.</p>
 <h3 id="assessment">Assessment<a class="headerlink" href="#assessment" title="Permanent link">&para;</a></h3>
 <p>Embedded Grafana panels for all runs, plus run-specific panels when you pick a run.</p>
 <h3 id="activities-and-social">Activities and Social<a class="headerlink" href="#activities-and-social" title="Permanent link">&para;</a></h3>
@@ -2528,6 +2549,16 @@ npm<span class="w"> </span><span class="nb">test</span><span class="w">         
 <li>Stop a running schedule at any time</li>
 </ul>
 <p><strong>Prerequisites:</strong> Set <code>N8N_API_URL</code> and <code>N8N_API_KEY</code> environment variables on the GHOSTS API container. Workflows must be <strong>Active</strong> in n8n (the toggle in the n8n workflow editor) before scheduling.</p>
+<p>Below the scheduler:</p>
+<ul>
+<li><strong>Drafted workflows waiting for approval.</strong> When nothing in the catalog fits an NPC event from Mission Control,
+  a model drafts a workflow for it (see <a href="../api/chronicle/#drafts-wait-for-a-person">Chronicle</a>). Each draft names its
+  event and record, says what it handles and takes, and can be opened to read the n8n workflow itself. <strong>Approve</strong>
+  imports it into n8n, adds it to the catalog and confirms GHOSTS's assignment of the event. <strong>Reject</strong> sets it aside
+  and withdraws the assignment. Decided drafts are listed underneath.</li>
+<li><strong>Workflow catalog.</strong> Each workflow GHOSTS matches events against: the shipped ones and approved drafts, with the
+  channels and actions it handles, its inputs and what it does.</li>
+</ul>
 <hr />
 <h2 id="real-time-updates">Real-Time Updates<a class="headerlink" href="#real-time-updates" title="Permanent link">&para;</a></h2>
 <p>The frontend maintains a SignalR WebSocket connection to <code>/api/hubs/activities</code> for:</p>
@@ -2536,7 +2567,7 @@ npm<span class="w"> </span><span class="nb">test</span><span class="w">         
 <li>Workflow execution results from the scheduler</li>
 <li>Machine connectivity events</li>
 </ul>
-<p>The execution pages connect to <code>/api/hubs/execution?executionId=…</code>, and the Scenario Builder connects to <code>/api/hubs/scenarioBuilder?scenarioId=…</code>.</p>
+<p>The execution pages connect to <code>/api/hubs/execution?executionId=…</code>.</p>
 <hr />
 <h2 id="appearance">Appearance<a class="headerlink" href="#appearance" title="Permanent link">&para;</a></h2>
 <p>The UI has light and dark themes. It follows the operating system setting until you use the toggle at the right of the top bar; that choice is saved in the browser. Colours are CSS custom properties (<code>--gh-*</code>) defined in <code>src/styles.scss</code>, and Angular Material is themed from them.</p>

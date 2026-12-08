@@ -1821,6 +1821,8 @@
       
         
       
+        
+      
     
     
     
@@ -1922,6 +1924,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../core/api/chronicle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chronicle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1973,8 +2003,6 @@
   
     
     
-      
-        
       
         
       
@@ -2038,34 +2066,6 @@
     
   
     GHOSTS Frontend
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../core/scenario-builder/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Scenario Builder and authoring
   
 
     
@@ -2377,8 +2377,13 @@
 <h1 id="whats-new-in-ghosts-9">What's New in GHOSTS 9<a class="headerlink" href="#whats-new-in-ghosts-9" title="Permanent link">&para;</a></h1>
 <h2 id="version-98">Version 9.8<a class="headerlink" href="#version-98" title="Permanent link">&para;</a></h2>
 <ul>
+<li><strong>Mission Control</strong>: scenarios are now built in Mission Control, and GHOSTS' own scenario builder and its AI
+  authoring are removed. Scenarios already in GHOSTS stay listed, viewable and runnable, but can't be changed here.
+  GHOSTS follows Mission Control's executions through <a href="../core/api/chronicle/">Chronicle</a>, shows how each of their
+  events maps, and holds drafted workflows for approval on the Workflows page. The <code>ScenarioAuthoring</code> section now
+  only names the model used to match events and draft workflows (<code>Region</code>, <code>Model</code>, <code>RequestTimeoutSeconds</code>).</li>
 <li><strong>Platform</strong>: the API, Pandora, and the Universal client target .NET 11; the frontend is on Angular 22.</li>
-<li><strong>Frontend look</strong>: restyled to match GraySpace and the Scenario Builder, with light and dark themes and a toggle in the top bar. See <a href="../core/ui/#appearance">Frontend UI</a>.</li>
+<li><strong>Frontend look</strong>: restyled to match GraySpace and Mission Control, with light and dark themes and a toggle in the top bar. See <a href="../core/ui/#appearance">Frontend UI</a>.</li>
 <li><strong>Workflows</strong>: the "RangerAI" menu item is now "Workflows".</li>
 <li><strong>Demo data</strong>: set <code>ApplicationSettings__SeedDemoData=false</code> to start with an empty database instead of the demo scenarios, machines, NPCs and map. See <a href="../core/api/#appsettingsjson-advanced">Configuration</a>.</li>
 </ul>

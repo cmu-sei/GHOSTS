@@ -1826,6 +1826,8 @@
       
         
       
+        
+      
     
     
     
@@ -1930,6 +1932,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/chronicle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chronicle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1981,8 +2011,6 @@
   
     
     
-      
-        
       
         
       
@@ -2046,34 +2074,6 @@
     
   
     GHOSTS Frontend
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../scenario-builder/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Scenario Builder and authoring
   
 
     
@@ -2388,8 +2388,8 @@
 <hr />
 <h2 id="which-mode-do-i-want">Which mode do I want?<a class="headerlink" href="#which-mode-do-i-want" title="Permanent link">&para;</a></h2>
 <p><strong>None (the default).</strong> Nobody signs in. Everyone who can reach GHOSTS is an administrator and can do everything.
-If an auth proxy in front of GHOSTS sends an <code>X-Forwarded-User</code> header, GHOSTS uses it as the person's name, so
-their drafts stay theirs. Without the header, everyone is named <code>admin</code>. Pick this for one person on a laptop, or
+If an auth proxy in front of GHOSTS sends an <code>X-Forwarded-User</code> header, GHOSTS uses it as the person's name, for
+example as who approved a drafted workflow. Without the header, everyone is named <code>admin</code>. Pick this for one person on a laptop, or
 when something in front of GHOSTS (a VPN, an auth proxy) already decides who gets in. <strong>None is not a security
 boundary.</strong> Anyone who reaches the API can do anything, and anyone can set the header.</p>
 <p><strong>Local.</strong> GHOSTS keeps its own list of users and passwords, and shows its own sign-in form. Pick this when you
@@ -2595,15 +2595,15 @@ Local mode an Administrator sets them on the Users page. API keys have the roles
 </tr>
 <tr>
 <td><code>Content Developer</code></td>
-<td>Scenario authors</td>
-<td>Create and import scenarios, edit the ones they are an Owner or Editor of, see published scenarios, use AI authoring, manage NPCs, objectives, hypotheses and saved timelines, see machines and timelines</td>
-<td>Change machines, send timelines to machines, manage n8n animations, run a scenario they aren't an Owner or Deployer of</td>
+<td>Content authors</td>
+<td>See published scenarios, manage NPCs, objectives, hypotheses and saved timelines, see machines and timelines</td>
+<td>Change machines, send timelines to machines, manage n8n animations and drafted workflows, run a scenario they aren't an Owner or Deployer of</td>
 </tr>
 <tr>
 <td><code>Range Operator</code></td>
 <td>Whoever runs exercises</td>
-<td>See every scenario and execution, start, pause, stop and steer any execution, manage machines, machine groups, timelines sent to machines and n8n animations, see NPCs</td>
-<td>Edit scenarios (unless they're an Owner or Editor of it), change NPCs, manage users</td>
+<td>See every scenario and execution, start, pause, stop and steer any execution, manage machines, machine groups, timelines sent to machines, n8n animations and drafted workflows, see NPCs</td>
+<td>Change NPCs, manage users</td>
 </tr>
 <tr>
 <td><code>Integration</code></td>
@@ -2615,6 +2615,8 @@ Local mode an Administrator sets them on the Users page. API keys have the roles
 </table>
 <p>Everyone who is signed in, with or without a role, can read the ATT&amp;CK data. In None mode everyone is an
 Administrator, so they can do everything, including seeing every draft.</p>
+<p>Scenarios are built in Mission Control, not in GHOSTS, so no role creates or edits one here. Scenarios that were
+made in GHOSTS before stay listed and can still be run.</p>
 <h3 id="scenario-members">Scenario members<a class="headerlink" href="#scenario-members" title="Permanent link">&para;</a></h3>
 <p>A scenario has members. Each member has one role on that scenario:</p>
 <table>
@@ -2622,10 +2624,9 @@ Administrator, so they can do everything, including seeing every draft.</p>
 <tr>
 <th>Member role</th>
 <th>See it</th>
-<th>Change it</th>
 <th>Run it</th>
 <th>Take part</th>
-<th>Publish, delete, manage members</th>
+<th>Delete it, manage members</th>
 </tr>
 </thead>
 <tbody>
@@ -2635,11 +2636,9 @@ Administrator, so they can do everything, including seeing every draft.</p>
 <td>yes</td>
 <td>yes</td>
 <td>yes</td>
-<td>yes</td>
 </tr>
 <tr>
 <td><code>Editor</code></td>
-<td>yes</td>
 <td>yes</td>
 <td></td>
 <td>yes</td>
@@ -2648,7 +2647,6 @@ Administrator, so they can do everything, including seeing every draft.</p>
 <tr>
 <td><code>Deployer</code></td>
 <td>yes</td>
-<td></td>
 <td>yes</td>
 <td>yes</td>
 <td></td>
@@ -2657,18 +2655,17 @@ Administrator, so they can do everything, including seeing every draft.</p>
 <td><code>Participant</code></td>
 <td>yes</td>
 <td></td>
-<td></td>
 <td>yes</td>
 <td></td>
 </tr>
 </tbody>
 </table>
-<p>"Take part" means seeing the scenario's executions and answering their timeline items.</p>
-<p>An AI authoring session belongs to whoever started it; nobody else but an Administrator can open it. The assistant
-works as that person: it only sees and changes the scenarios they could.</p>
+<p>"Take part" means seeing the scenario's executions and answering their timeline items. Editors could change a
+scenario when GHOSTS still authored them; the role is kept for the memberships that have it.</p>
 <ul>
-<li>Whoever creates a scenario is its Owner. Scenarios that existed before this version get their author as Owner the
-  first time GHOSTS starts.</li>
+<li>A scenario's author is its Owner. Scenarios that existed before memberships get their author as Owner the first
+  time GHOSTS starts. The thin scenarios GHOSTS keeps for executions from Mission Control have no members, so only
+  Range Operators and Administrators see them.</li>
 <li>An Owner adds members on the scenario's page (the <strong>Members</strong> panel), by username. They can add someone before
   that person has ever signed in.</li>
 <li>A scenario always keeps at least one Owner. To leave, make someone else Owner first.</li>
