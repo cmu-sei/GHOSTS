@@ -275,10 +275,6 @@ button:focus-visible {
     line-height: 1.6;
     color: var(--gh-body);
   }
-
-  &.focused {
-    animation: focused 1.6s ease-out;
-  }
 }
 
 .results .concept:first-of-type,
@@ -364,10 +360,6 @@ button:focus-visible {
   scroll-margin-top: 12px;
   border-radius: 8px;
 
-  &.focused {
-    animation: focused 1.8s ease-out;
-  }
-
   dt {
     font-weight: 600;
     color: var(--gh-ink);
@@ -387,13 +379,6 @@ button:focus-visible {
   color: var(--gh-muted);
 }
 
-@keyframes focused {
-  0%,
-  35% {
-    background: var(--gh-accent-soft);
-    box-shadow: 0 0 0 8px var(--gh-accent-soft);
-  }
-}
 
 .foot {
   flex: none;

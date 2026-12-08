@@ -109,7 +109,7 @@
                 <h3 class="display">How GHOSTS works</h3>
                 <div class="concepts">
                   @for (c of concepts; track c.id) {
-                    <article class="concept" [attr.data-id]="c.id" [class.focused]="help.focus() === c.id">
+                    <article class="concept" [attr.data-id]="c.id">
                       <h4 class="c-title">{{ c.title }}</h4>
                       @for (p of c.body; track $index) {
                         <p>{{ p }}</p>
@@ -140,7 +140,7 @@
                     <span class="letter" aria-hidden="true">{{ g.letter }}</span>
                     <dl class="terms">
                       @for (t of g.terms; track t.id) {
-                        <div class="term" [attr.data-id]="t.id" [class.focused]="help.focus() === t.id">
+                        <div class="term" [attr.data-id]="t.id">
                           <dt>{{ t.term }}</dt>
                           <dd>{{ t.definition }}<span class="where">{{ t.where }}</span></dd>
                         </div>

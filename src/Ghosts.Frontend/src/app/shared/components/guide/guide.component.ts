@@ -53,10 +53,9 @@ export class GuideComponent {
   private wasOpen = false;
 
   constructor() {
-    // Opening focuses the search; opening at a concept or term scrolls to it.
+    // Opening focuses the search, and each section starts at its top.
     afterRenderEffect(() => {
       const open = this.help.open();
-      const focus = this.help.focus();
       this.help.section();
       const input = this.search()?.nativeElement;
       if (!open) {
@@ -66,16 +65,13 @@ export class GuideComponent {
         input.focus({ preventScroll: true });
         this.wasOpen = true;
       }
-      if (open && focus) {
-        this.body()?.nativeElement.querySelector(`[data-id="${focus}"]`)?.scrollIntoView({ block: 'start' });
-      } else if (open) {
+      if (open) {
         this.body()?.nativeElement.scrollTo({ top: 0 });
       }
     });
   }
 
   protected pick(section: GuideSection): void {
-    this.help.focus.set(null);
     this.help.section.set(section);
   }
 

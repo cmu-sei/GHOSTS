@@ -59,8 +59,6 @@ export class HelpService {
   readonly open = signal(false);
   readonly section = signal<GuideSection>('page');
   readonly query = signal('');
-  /** A concept or term the Guide scrolls to and marks when it opens. */
-  readonly focus = signal<string | null>(null);
 
   readonly page = toSignal(
     this.router.events.pipe(filter(e => e instanceof NavigationEnd), map(e => pageOf(e.urlAfterRedirects))),
@@ -70,16 +68,15 @@ export class HelpService {
   private returnFocus: HTMLElement | null = null;
 
   /**
-   * Opens the Guide on a section, at a concept or term if given. Focus goes back to `opener` when it closes, or to
+   * Opens the Guide on a section. Focus goes back to `opener` when it closes, or to
    * whatever had focus. A menu item passes its menu's button, since the item itself is gone once the menu shuts.
    */
-  show(section: GuideSection = 'page', focus: string | null = null, opener: HTMLElement | null = null): void {
+  show(section: GuideSection = 'page', opener: HTMLElement | null = null): void {
     if (!this.open()) {
       this.returnFocus = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     }
     this.section.set(section);
     this.query.set('');
-    this.focus.set(focus);
     this.open.set(true);
   }
 

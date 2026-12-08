@@ -35,7 +35,7 @@ import { ChangePasswordDialogComponent } from './change-password-dialog.componen
           <span>Not signed in</span>
         }
       </div>
-      <button mat-menu-item type="button" class="guide-item" (click)="help.show('page', null, pill)">
+      <button mat-menu-item type="button" class="guide-item" (click)="help.show('page', pill)">
         <i class="fas fa-circle-question"></i><span>Guide</span>
       </button>
       <button mat-menu-item type="button" (click)="theme.toggle()">

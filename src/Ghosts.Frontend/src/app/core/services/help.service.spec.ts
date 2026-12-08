@@ -57,10 +57,9 @@ describe('HelpService', () => {
 
   it('opens on a section and clears the last search', () => {
     help.query.set('flag');
-    help.show('glossary', 'flag');
+    help.show('glossary');
     expect(help.open()).toBeTrue();
     expect(help.section()).toBe('glossary');
-    expect(help.focus()).toBe('flag');
     expect(help.query()).toBe('');
   });
 
@@ -144,7 +143,7 @@ describe('HelpService', () => {
 
     it('goes back to the opener it was given', () => {
       first.focus();
-      help.show('page', null, second);
+      help.show('page', second);
       help.close();
       expect(document.activeElement).toBe(second);
     });
