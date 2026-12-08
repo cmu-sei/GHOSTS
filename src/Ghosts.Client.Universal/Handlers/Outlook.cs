@@ -25,7 +25,7 @@ namespace Ghosts.Client.Universal.Handlers;
 /// <summary>
 /// Sends and reads email over SMTP/IMAP. Commands: reply, read, download, anything else sends.
 /// download: ["subject contains", "from contains or empty", "attachment file name or *", "destination folder"]
-/// saves that attachment of the newest INBOX email that matches into the folder, without overwriting.
+/// saves that attachment of the most recently received INBOX email that matches into the folder, without overwriting.
 /// </summary>
 public class Outlook(Timeline timeline, TimelineHandler handler, CancellationToken token)
     : BaseHandler(timeline, handler, token)
