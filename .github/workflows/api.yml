@@ -54,7 +54,7 @@ jobs:
     needs: test
     uses: cmu-sei/Crucible-Github-Actions/.github/workflows/docker-build.yaml@docker-v1
     with:
-      imageName: cmusei/ghosts.api
+      imageName: cmusei/ghosts-api
       dockerfilePath: src/Dockerfile-api
       # The server's status, which also reads the database
       startupTestPath: /server

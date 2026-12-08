@@ -32,7 +32,7 @@ jobs:
     name: Build and Publish
     uses: cmu-sei/Crucible-Github-Actions/.github/workflows/docker-build.yaml@docker-v1
     with:
-      imageName: cmusei/ghosts.ui
+      imageName: cmusei/ghosts-ui
       dockerfilePath: src/Ghosts.Frontend/Dockerfile
       versionMode: npm
       versionFiles: src/Ghosts.Frontend/package.json
