@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Ghosts.Domain.Code.Helpers;
 using NLog;
 
@@ -31,7 +30,7 @@ namespace Ghosts.Domain.Code
 
         public static string GetBrowserSpecific(string type)
         {
-            var file = Path.Combine(ApplicationDetails.UserAgents.Path, type, ".txt");
+            var file = Path.Combine(ApplicationDetails.UserAgents.Path, type + ".txt");
             var entries = GetEntries(file);
             return entries.PickRandom();
         }
@@ -56,9 +55,7 @@ namespace Ghosts.Domain.Code
         private static IEnumerable<string> GetEntries(string filePath)
         {
             _log.Trace(filePath);
-            var raw = File.ReadAllText(filePath);
-            var textLines = Regex.Split(raw, "\r\n|\r|\n");
-            return textLines;
+            return File.ReadAllLines(filePath).Where(line => !string.IsNullOrWhiteSpace(line));
         }
     }
 }

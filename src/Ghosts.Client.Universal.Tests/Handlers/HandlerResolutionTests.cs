@@ -91,6 +91,22 @@ public class HandlerResolutionTests
         }
     }
 
+    [Theory]
+    [InlineData(HandlerType.Excel)]
+    [InlineData(HandlerType.PowerPoint)]
+    [InlineData(HandlerType.LightWord)]
+    [InlineData(HandlerType.LightExcel)]
+    [InlineData(HandlerType.LightPowerPoint)]
+    public async Task RunHandler_OfficeHandlerNames_ResolveWithoutStartingOffice(HandlerType handlerType)
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var task = Orchestrator.RunHandler(handlerType, CreateTimeline(), CreateHandler(handlerType), cts.Token);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+    }
+
     [Fact]
     public void RunHandler_InvalidHandlerType_ThrowsNotSupportedException()
     {
