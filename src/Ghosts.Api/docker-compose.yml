@@ -23,8 +23,8 @@ services:
     restart: unless-stopped
   ghosts-frontend:
     build:
-      context: ../Ghosts.Frontend
-      dockerfile: Dockerfile
+      context: ../..
+      dockerfile: src/Ghosts.Frontend/Dockerfile
     container_name: ghosts-frontend
     ports:
       - "4200:80"
