@@ -4,6 +4,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Ghosts.Api.Infrastructure.Auth;
 using Ghosts.Api.Infrastructure.Chronicle;
 using Ghosts.Api.Infrastructure.Models;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,7 +30,9 @@ public class ChronicleEventMapTests
             Item("""{"kind":"plannedEvent","id":"pe-phish","title":"Phishing email","phase":"Initial access","offset":"00:10:00"}"""),
             Item("""{"kind":"plannedEvent","id":"pe-browse","title":"Staff browse the news","offset":"00:15:00"}"""),
             Item("""{"kind":"plannedEvent","id":"pe-call","title":"Phone call to the SOC","offset":"00:30:00"}"""),
-            Item("""{"kind":"plannedEvent","id":"pe-leak","title":"Leaked memo"}""")),
+            Item("""{"kind":"plannedEvent","id":"pe-leak","title":"Leaked memo"}"""),
+            Item("""{"kind":"plannedEvent","id":"pe-twist","visibility":"designer","title":"The twist only the designers know","offset":"00:50:00"}"""),
+            Item("""{"kind":"plannedEvent","title":"Nobody gave this one an id","offset":"00:05:00"}""")),
         ["asBuilt"] = new JsonArray(
             Item("""{"kind":"assignment","id":"as-ghosts-pe-phish","of":"pe-phish","by":"ghosts","how":"Send email workflow","reference":"ghosts-send-email","state":"confirmed"}"""),
             Item("""{"kind":"assignment","id":"as-ghosts-pe-browse","of":"pe-browse","by":"ghosts","how":"Browse the web","reference":"npc:BrowserFirefox","state":"confirmed"}"""),
@@ -56,7 +59,8 @@ public class ChronicleEventMapTests
 
         var events = ChronicleEventMap.FromRecord(view, Items());
 
-        Assert.Equal(["pe-phish", "pe-browse", "pe-call", "pe-post", "pe-leak"], events.Select(e => e.PlannedEventId));
+        // The event with no id is not listed: nothing can be assigned to it, and it must not break the map.
+        Assert.Equal(["pe-phish", "pe-browse", "pe-call", "pe-post", "pe-twist", "pe-leak"], events.Select(e => e.PlannedEventId));
 
         var phish = events[0];
         Assert.Equal((ChronicleEventMap.Workflow, "confirmed", "ghosts-send-email", "T+10m", "Initial access"), (phish.Carrier, phish.State, phish.Reference, phish.Time, phish.Phase));
@@ -69,7 +73,7 @@ public class ChronicleEventMapTests
 
         // Not yet confirmed: a proposed match and a drafted workflow waiting for approval, neither with an item
         Assert.Equal((ChronicleEventMap.Workflow, "proposed", null), (events[3].Carrier, events[3].State, events[3].ItemId));
-        Assert.Equal(("needsApproval", null, (string?)null), (events[4].State, events[4].ItemId, events[4].Time));
+        Assert.Equal(("needsApproval", null, (string?)null), (events[5].State, events[5].ItemId, events[5].Time));
     }
 
     [Fact]
@@ -101,7 +105,7 @@ public class ChronicleEventMapTests
         var map = JsonNode.Parse(await client.GetStringAsync("/api/executions/1/chronicle"))!;
         Assert.True((bool)map["recordRead"]!);
         Assert.Equal("harbor-ttx", (string?)map["scenarioChronicleId"]);
-        Assert.Equal(5, map["events"]!.AsArray().Count);
+        Assert.Equal(6, map["events"]!.AsArray().Count);
         Assert.Equal("notGhosts", (string?)map["events"]![2]!["carrier"]);
         Assert.Contains(chronicle.Paths, p => p == $"/api/chronicles/{RecordId}");
 
@@ -122,7 +126,53 @@ public class ChronicleEventMapTests
         Assert.Equal("pe-phish", (string?)map["events"]!.AsArray().Single()!["plannedEventId"]);
     }
 
-    private static GhostsApi Api(FakeChronicle chronicle, string url) => new([], s =>
+    [Fact]
+    public async Task Only_a_caller_who_may_run_the_execution_gets_the_records_events_which_ghosts_reads_as_a_designer()
+    {
+        var chronicle = new FakeChronicle();
+        using var api = Api(chronicle, "http://chronicle", new()
+        {
+            ["Authorization:Mode"] = "Local", ["Authorization:Local:AdminPassword"] = "correct horse battery",
+            ["Authorization:ApiKeys:0:Name"] = "participant", ["Authorization:ApiKeys:0:Key"] = "key-participant",
+            ["Authorization:ApiKeys:1:Name"] = "deployer", ["Authorization:ApiKeys:1:Key"] = "key-deployer",
+            ["Authorization:ApiKeys:2:Name"] = "outsider", ["Authorization:ApiKeys:2:Key"] = "key-outsider"
+        });
+        await Seed(api);
+        await using (var db = api.Db())
+        {
+            db.ScenarioMemberships.AddRange(
+                new ScenarioMembership { ScenarioId = 1, Username = "participant", Role = MembershipRoles.Participant },
+                new ScenarioMembership { ScenarioId = 1, Username = "deployer", Role = MembershipRoles.Deployer });
+            await db.SaveChangesAsync();
+        }
+        HttpClient As(string key)
+        {
+            var client = api.Client();
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", $"key-{key}");
+            return client;
+        }
+
+        // A participant sees the execution, and the events GHOSTS made items for, but not the designers' plan.
+        var participant = As("participant");
+        Assert.Equal(HttpStatusCode.OK, (await participant.GetAsync("/api/executions/1")).StatusCode);
+        var theirs = await participant.GetStringAsync("/api/executions/1/chronicle");
+        Assert.DoesNotContain("pe-twist", theirs);
+        Assert.DoesNotContain("The twist only the designers know", theirs);
+        var map = JsonNode.Parse(theirs)!;
+        Assert.False((bool)map["recordRead"]!);
+        Assert.Equal(["pe-phish"], map["events"]!.AsArray().Select(e => (string?)e!["plannedEventId"]));
+        Assert.DoesNotContain(chronicle.Paths, p => p == $"/api/chronicles/{RecordId}");
+
+        // A deployer may run it, and gets the record.
+        var whole = JsonNode.Parse(await As("deployer").GetStringAsync("/api/executions/1/chronicle"))!;
+        Assert.True((bool)whole["recordRead"]!);
+        Assert.Contains(whole["events"]!.AsArray(), e => (string?)e!["plannedEventId"] == "pe-twist");
+
+        // Someone with no membership does not learn the execution exists.
+        Assert.Equal(HttpStatusCode.NotFound, (await As("outsider").GetAsync("/api/executions/1/chronicle")).StatusCode);
+    }
+
+    private static GhostsApi Api(FakeChronicle chronicle, string url, Dictionary<string, string?>? settings = null) => new(settings ?? [], s =>
     {
         s.RemoveAll<ChronicleClient>();
         s.AddScoped(_ => new ChronicleClient(new HttpClient(chronicle), Options.Create(new ChronicleOptions { Url = url })));

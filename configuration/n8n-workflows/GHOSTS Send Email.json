@@ -5,6 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "ghosts-send-email",
+        "responseMode": "lastNode",
         "options": {}
       },
       "type": "n8n-nodes-base.webhook",

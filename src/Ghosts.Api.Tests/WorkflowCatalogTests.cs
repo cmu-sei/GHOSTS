@@ -90,6 +90,27 @@ public class WorkflowCatalogTests
         }
     }
 
+    [Theory]
+    [InlineData("GHOSTS Send Email.json")]
+    [InlineData("GHOSTS Post Chat Message.json")]
+    [InlineData("GHOSTS Post Social Media Event.json")]
+    [InlineData("GHOSTS Drop File.json")]
+    public void Each_event_workflow_answers_when_it_has_finished_so_a_failed_step_is_not_reported_as_carried_out(string workflow)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Dir, workflow)));
+        var nodes = doc.RootElement.GetProperty("nodes").EnumerateArray().ToList();
+        var webhook = nodes.Single(n => n.GetProperty("type").GetString() == "n8n-nodes-base.webhook");
+
+        // n8n's default, onReceived, answers before any other node runs; lastNode answers with an error when one fails.
+        Assert.Equal(Ghosts.Api.Infrastructure.Chronicle.WorkflowDrafts.AnswersWhenFinished, webhook.GetProperty("parameters").GetProperty("responseMode").GetString());
+        // And no node swallows its own failure, which would let the last node finish as if nothing went wrong.
+        Assert.All(nodes, n =>
+        {
+            Assert.False(n.TryGetProperty("continueOnFail", out var carriesOn) && carriesOn.GetBoolean(), $"{workflow}: {n.GetProperty("name")}");
+            Assert.False(n.TryGetProperty("onError", out var onError) && onError.GetString() != "stopWorkflow", $"{workflow}: {n.GetProperty("name")}");
+        });
+    }
+
     [Fact]
     public void An_email_says_it_is_recorded_on_the_npc_because_nothing_delivers_it()
     {

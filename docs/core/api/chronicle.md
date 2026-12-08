@@ -35,7 +35,8 @@ event to carry it out. The Integration role gives its key that rung.
 
 For each record's planned events, GHOSTS decides which are NPC activity and how it will carry each out. It publishes
 each decision into the same record as an As Built `assignment` with `by: ghosts` (id `as-ghosts-{plannedEventId}`).
-It does this when it first follows a record, and again whenever a planned event is added or changed.
+It does this when it first follows a record, and again whenever a planned event, a persona or a persona pool is added
+or changed.
 
 - **Whose event it is.** An event whose actor (`inject.from`, or `influence.actorId`) is a persona or persona pool of the
   record, by id or name, is NPC activity. An event from anyone else is left alone: it gets no assignment from GHOSTS. A
@@ -51,12 +52,16 @@ It does this when it first follows a record, and again whenever a planned event 
   unassigned.
 - **Drafting.** When an NPC event fits nothing in the catalog, and a model is configured, the model drafts an n8n
   workflow and its catalog entry, using the shipped event workflows as examples. GHOSTS checks the draft: one POST
-  webhook whose path is the entry's ref, a ref nobody else has, connections between nodes that exist, and an entry that
+  webhook whose path is the entry's ref and which answers when the last node finishes (`responseMode: lastNode`, so a
+  step that fails is reported as the event failing), a ref nobody else has, connections between nodes that exist, and an entry that
   says what it handles and does. It stores a draft that passes in `workflow_drafts` and publishes the assignment as
-  `state: needsApproval`. A draft that fails the checks is not kept, and the event stays unassigned.
+  `state: needsApproval`. A draft that fails the checks is not kept, and the event stays unassigned. When the event
+  changes and is drafted again, the new draft has its own id and the one that waited is superseded, so approving the
+  draft a person looked at can't approve a different workflow.
 
 GHOSTS keeps a fingerprint of what it decided from in `chronicle_matches`. That is the event's title, inject,
-influence, cyber event and expected response, not its time or phase. An event is decided again only when these change.
+influence, cyber event and expected response, and whether its actor is a persona or pool, not its time or phase. An
+event is decided again only when these change, so an event whose actor becomes a persona later is decided then.
 A changed decision revises the one assignment, and an event that is removed has its assignment retracted. An assignment
 of GHOSTS's that a person has confirmed is kept as the person left it.
 
@@ -79,7 +84,13 @@ no item is made for it until the draft is approved here. The endpoints, each nee
 | `POST /api/animations/workflows/drafts/{id}/reject` | Sets the draft aside and retracts its assignment |
 
 Approving the same draft again doesn't import it a second time. It only publishes the assignment again, in case that
-failed the first time.
+failed the first time: a draft's `assignmentConfirmedAt` is empty until Chronicle has taken the confirmation, and the
+frontend offers **Confirm assignment** for an approved draft until then.
+
+Chronicle copies a scenario's assignments into an execution record once, when the record is made. So approving or
+rejecting a draft also confirms or retracts the copies of its assignment that still need approval in the scenario's
+execution records that are not over, and an execution record GHOSTS first hears of later is brought up to date when
+its events are matched.
 
 ## An execution record
 
@@ -87,13 +98,16 @@ The first entry GHOSTS hears of an execution record (`role: execution`) makes a 
 
 - **The scenario.** It goes under one thin scenario row for each Chronicle scenario (`scenarios.chronicleid`, the
   record's `seededFrom`). Permissions, duration and NPC seating all hang off a scenario. The row has no timeline of its
-  own.
+  own, and nobody is made its owner: an Administrator adds its members. The API refuses to delete it (409).
 - **The timeline.** GHOSTS adds an item for each planned event that has an `assignment` with `by: ghosts` and
   `state: confirmed`. Nothing else becomes an item: the other events are for someone else to carry out. The item's time
-  is the event's offset. Its extras hold the event's id, title, phase, expected response and inject, so the workflow
+  is the event's offset; an event with no offset is at the start, unless it waits on other events (`after`) or on a
+  `condition`, which GHOSTS doesn't follow: such an event gets no item until it has an offset. Its extras hold the event's id, title, phase, expected response and inject, so the workflow
   webhook gets them. If the inject is from a persona, the persona's name is used, so a workflow can find the NPC playing
-  it. When the assignment has a `reference`, the item is carried out by that n8n workflow. Otherwise it goes to the
-  execution's NPCs. `execution_timeline_items.chronicleplannedeventid` records which event each item came from.
+  it. An event with influence activity and no inject sends that in the inject's place: its text, its actor and its
+  service. When the assignment has a `reference`, the item is carried out by that n8n workflow. Otherwise it goes to
+  the execution's NPCs: the one playing the persona the event is from, or the members of the pool it is from, and a
+  browser opens the address the event names. `execution_timeline_items.chronicleplannedeventid` records which event each item came from.
 - **The NPCs.** GHOSTS creates one NPC for each persona in the World, named as the persona. Each persona pool also gets
   enough NPCs to make up its count. Their team is the pool's name.
 
@@ -102,7 +116,8 @@ If the record has already ended by the time GHOSTS hears of it, GHOSTS builds no
 `GET /api/executions` and `GET /api/executions/{id}` give such an execution's `chronicleId` and `scenarioChronicleId`,
 and each timeline item its `chroniclePlannedEventId`. `GET /api/executions/{id}/chronicle` (needs the right to see the
 scenario's executions; 404 for an execution made in GHOSTS) reads the record and lists every planned event with how it
-maps: `carrier` is `workflow`, `npcAction` or `notGhosts`, with GHOSTS's assignment `state`, `how` and `reference`, and
+maps, for a caller who may run the execution (Owner, Deployer, Range Operator, Administrator): GHOSTS reads the record
+as a designer, so anyone else gets only the events GHOSTS has items for, with `recordRead` false. Each event has: `carrier` is `workflow`, `npcAction` or `notGhosts`, with GHOSTS's assignment `state`, `how` and `reference`, and
 the item's id and status when there is one. When Chronicle can't be read, `recordRead` is false, `error` says why, and
 the events are only those GHOSTS has items for. The frontend shows this on the execution's **Planned events** tab, and
 has no start, pause or end buttons for these executions. The API refuses to start, pause, stop, cancel or delete one

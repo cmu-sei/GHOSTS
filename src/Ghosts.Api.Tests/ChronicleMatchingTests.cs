@@ -84,7 +84,59 @@ public class ChronicleMatchingTests
         var item = Assert.Single(context.ExecutionTimelineItems);
         Assert.Equal("MachineUpdate", item.AutomationKind);
         Assert.Null(item.WorkflowId);
-        Assert.Equal("BrowserFirefox", ScenarioExtras.Read<EventExtrasDto>(item.Extras).Execution.Action.Handler);
+        var carriedOut = ScenarioExtras.Read<EventExtrasDto>(item.Extras).Execution;
+        Assert.Equal("BrowserFirefox", carriedOut.Action.Handler);
+        // The members of the pool it is from open the address it names; nobody else does, and nothing is left to chance.
+        Assert.Equal(["browse"], carriedOut.Action.Commands);
+        Assert.Equal(["http://news.example/"], carriedOut.Action.CommandArgs);
+        Assert.Equal(["Office staff"], carriedOut.Targets.Pools);
+        Assert.Null(carriedOut.Targets.Npcs);
+    }
+
+    [Fact]
+    public async Task An_npc_event_from_one_persona_goes_to_the_npc_playing_it_with_the_address_it_names()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-browse","title":"The harbor master reads the tide tables","inject":{"channel":"web","from":"p-harbor-master","content":"Open https://tides.example/today, then log out."}}""");
+        Event("""{"kind":"plannedEvent","id":"pe-idle","title":"The harbor master browses","inject":{"channel":"web","from":"p-harbor-master","content":"Whatever catches the eye."}}""");
+        await Matching(context).MatchAsync(Scenario, default);
+
+        var execution = ExecutionRecord("harbor-ttx-x1");
+        await Executions(context).HandleAsync(execution, Entry(execution.Id, 1, "world", "personaPool"), null, default);
+
+        var browse = ScenarioExtras.Read<EventExtrasDto>(context.ExecutionTimelineItems.Single(i => i.ChroniclePlannedEventId == "pe-browse").Extras).Execution;
+        Assert.Equal(["browse"], browse.Action.Commands);
+        Assert.Equal(["https://tides.example/today"], browse.Action.CommandArgs);
+        Assert.Equal(["Harbor Master"], browse.Targets.Npcs);
+        Assert.Null(browse.Targets.Pools);
+        // The target is the name the persona's NPC was given.
+        Assert.Contains(context.Npcs.AsEnumerable(), n => n.NpcProfile.Name.ToString() == browse.Targets.Npcs.Single());
+
+        // With no address, the browser does what it does by default, still only for that NPC.
+        var idle = ScenarioExtras.Read<EventExtrasDto>(context.ExecutionTimelineItems.Single(i => i.ChroniclePlannedEventId == "pe-idle").Extras).Execution;
+        Assert.Null(idle.Action.Commands);
+        Assert.Equal(["Harbor Master"], idle.Targets.Npcs);
+    }
+
+    [Fact]
+    public async Task An_event_with_only_influence_activity_reaches_its_workflow_with_its_actor_text_and_service()
+    {
+        await using var context = TestDb.New("matching");
+        _chronicle.Add(ScenarioId, "world", """{"kind":"service","id":"svc-chirp","name":"x"}""");
+        Event("""{"kind":"plannedEvent","id":"pe-post","title":"Rumour","influence":{"action":"post","actorId":"pool-office","text":"The port is closed"}}""");
+        Event("""{"kind":"plannedEvent","id":"pe-chirp","title":"Denial","influence":{"action":"post","actorId":"p-harbor-master","serviceId":"svc-chirp","text":"The port is open"}}""");
+        await Matching(context).MatchAsync(Scenario, default);
+
+        var execution = ExecutionRecord("harbor-ttx-x1");
+        await Executions(context).HandleAsync(execution, Entry(execution.Id, 1, "world", "personaPool"), null, default);
+
+        var post = context.ExecutionTimelineItems.Single(i => i.ChroniclePlannedEventId == "pe-post");
+        Assert.Equal("ghosts-social-post", post.WorkflowId);
+        var body = JsonNode.Parse(ExecutionWorkflowScheduler.WebhookBody(post))!;
+        Assert.Equal(("The port is closed", "Office staff", "social"), ((string?)body["content"], (string?)body["from"], (string?)body["channel"]));
+
+        var chirp = JsonNode.Parse(ExecutionWorkflowScheduler.WebhookBody(context.ExecutionTimelineItems.Single(i => i.ChroniclePlannedEventId == "pe-chirp")))!;
+        Assert.Equal(("The port is open", "Harbor Master", "x"), ((string?)chirp["content"], (string?)chirp["from"], (string?)chirp["channel"]));
     }
 
     [Fact]
@@ -257,6 +309,9 @@ public class ChronicleMatchingTests
         Assert.Contains("taken", Broken(r => { r["catalog"]!["ref"] = "ghosts-send-email"; r["workflow"]!["nodes"]![0]!["parameters"]!["path"] = "ghosts-send-email"; }));
         Assert.Contains("not the webhook's path", Broken(r => r["catalog"]!["ref"] = "ghosts-other"));
         Assert.Contains("does not take POST", Broken(r => r["workflow"]!["nodes"]![0]!["parameters"]!["httpMethod"] = "GET"));
+        // n8n's default answers before the workflow has done anything, which GHOSTS would take as the event carried out.
+        Assert.Contains("does not answer when the last node finishes", Broken(r => r["workflow"]!["nodes"]![0]!["parameters"]!.AsObject().Remove("responseMode")));
+        Assert.Contains("does not answer when the last node finishes", Broken(r => r["workflow"]!["nodes"]![0]!["parameters"]!["responseMode"] = "onReceived"));
         Assert.Contains("0 webhooks", Broken(r => r["workflow"]!["nodes"]![0]!["type"] = "n8n-nodes-base.code"));
         Assert.Contains("which is not a node", Broken(r => r["workflow"]!["connections"]!["Webhook"]!["main"]![0]![0]!["node"] = "Nowhere"));
         Assert.Contains("does not say what it handles", Broken(r => r["catalog"]!["handles"] = new JsonArray()));
@@ -295,7 +350,7 @@ public class ChronicleMatchingTests
         Event("""{"kind":"plannedEvent","id":"pe-phish","title":"Phishing email","inject":{"channel":"email","from":"p-harbor-master","content":"Open it."}}""");
         var matching = Matching(context);
 
-        await matching.HandleAsync(Scenario, Entry(ScenarioId, 2, "world", "persona"), default);
+        await matching.HandleAsync(Scenario, Entry(ScenarioId, 2, "world", "organization"), default);
         Assert.Empty(_chronicle.Requests);
 
         await matching.HandleAsync(Scenario, Entry(ScenarioId, 3, "intent", "plannedEvent"), default);
@@ -305,6 +360,141 @@ public class ChronicleMatchingTests
         _chronicle.Requests.Clear();
         await matching.HandleAsync(Scenario, Entry(ScenarioId, 3, "intent", "plannedEvent"), default);
         Assert.Empty(_chronicle.Requests);
+    }
+
+    [Fact]
+    public async Task An_event_whose_actor_becomes_a_persona_later_is_matched_then()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-memo","title":"Memo from the pilot","inject":{"channel":"email","from":"p-pilot","content":"Fog at the bar."}}""");
+        var matching = Matching(context);
+        await matching.HandleAsync(Scenario, Entry(ScenarioId, 3, "intent", "plannedEvent"), default);
+        Assert.Empty(_chronicle.Posted);
+
+        // Unchanged, and the pilot still nobody's persona: the event is not decided again.
+        await matching.MatchAsync(Scenario, default);
+        Assert.Empty(_chronicle.Posted);
+
+        _chronicle.Add(ScenarioId, "world", """{"kind":"persona","id":"p-pilot","name":"Harbor Pilot"}""");
+        await matching.HandleAsync(Scenario, Entry(ScenarioId, 4, "world", "persona"), default);
+
+        Assert.Equal("ghosts-send-email", (string)Assignment("pe-memo")!["reference"]!);
+        Assert.Equal("confirmed", (string)Assignment("pe-memo")!["state"]!);
+    }
+
+    [Fact]
+    public void An_events_fingerprint_is_as_it_was_unless_its_actor_is_not_a_persona_or_pool()
+    {
+        var view = new ChronicleRecordView(ScenarioId, ScenarioId, World: [JsonSerializer.SerializeToElement(new { kind = "persona", id = "p-harbor-master", name = "Harbor Master" })]);
+        string Was(PlannedEventItem e) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(
+            JsonSerializer.Serialize(new { e.Title, e.Inject, e.Influence, e.Cyber, e.ExpectedResponse }, ChronicleWire.Options))));
+        var fromPersona = new PlannedEventItem("pe-1", "Email", Inject: new PlannedInject("email", "p-harbor-master", null, "Hello"));
+        var prose = new PlannedEventItem("pe-2", "Something happens");
+        var fromSomeoneElse = new PlannedEventItem("pe-3", "Email", Inject: new PlannedInject("email", "p-pilot", null, "Hello"));
+
+        // Matches stored before the actor was part of the fingerprint stay good, so nothing is decided again for nothing.
+        Assert.Equal(Was(fromPersona), ChronicleMatching.Fingerprint(view, fromPersona));
+        Assert.Equal(Was(prose), ChronicleMatching.Fingerprint(view, prose));
+        Assert.NotEqual(Was(fromSomeoneElse), ChronicleMatching.Fingerprint(view, fromSomeoneElse));
+    }
+
+    [Fact]
+    public async Task A_draft_made_again_is_a_new_draft_so_the_one_a_person_looked_at_cannot_approve_it()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","inject":{"channel":"phone","from":"p-harbor-master","content":"Call me back."}}""");
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+        await Matching(context).MatchAsync(Scenario, default);
+        var looked = context.WorkflowDrafts.Single().Id;
+
+        // The event changes while the first draft is open in someone's browser, and the model drafts another.
+        _chronicle.Revise(ScenarioId, "intent", """{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","inject":{"channel":"phone","from":"p-harbor-master","content":"Wire the money today."}}""");
+        _model.Replies.Enqueue(Draft("ghosts-voicemail-urgent"));
+        await Matching(context).MatchAsync(Scenario, default);
+
+        var waiting = Assert.Single(context.WorkflowDrafts, d => d.Status == WorkflowDraft.Pending);
+        Assert.NotEqual(looked, waiting.Id);
+        Assert.Equal("ghosts-voicemail-urgent", waiting.Ref);
+        Assert.Equal(WorkflowDraft.Superseded, context.WorkflowDrafts.Single(d => d.Id == looked).Status);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Drafts(context).ApproveAsync(looked, "range-operator", default));
+        Assert.Empty(_n8n.Requests);
+        Assert.Equal("needsApproval", (string)Assignment("pe-voicemail")!["state"]!);
+    }
+
+    [Fact]
+    public async Task Approving_a_draft_reaches_an_execution_record_that_copied_its_assignment_while_it_waited()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","offset":"00:05:00","inject":{"channel":"phone","from":"p-harbor-master","content":"Call me back."}}""");
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+        await Matching(context).MatchAsync(Scenario, default);
+        var draft = context.WorkflowDrafts.Single();
+
+        // Mission Control makes two executions while the draft waits. GHOSTS has built the first; the second it has not heard of yet.
+        var built = ExecutionRecord("harbor-ttx-x1");
+        await Executions(context).HandleAsync(built, Entry(built.Id, 1, "world", "personaPool"), null, default);
+        await Matching(context).MatchAsync(built, default);
+        var unheard = ExecutionRecord("harbor-ttx-x2");
+        Assert.Empty(context.ExecutionTimelineItems);
+
+        await Drafts(context).ApproveAsync(draft.Id, "range-operator", default);
+
+        // The copy in the execution GHOSTS follows is confirmed, and its next entry makes the item.
+        var copy = _chronicle.Part(built.Id, "asBuilt").Single()!;
+        Assert.Equal(("confirmed", "ghosts-voicemail"), ((string?)copy["state"], (string?)copy["reference"]));
+        Assert.NotNull(draft.AssignmentConfirmedAt);
+        await Executions(context).HandleAsync(built, Entry(built.Id, 99, "asBuilt", "assignment"), null, default);
+        Assert.Equal("ghosts-voicemail", context.ExecutionTimelineItems.Single().WorkflowId);
+
+        // The other is reached when GHOSTS first matches it.
+        Assert.Equal("needsApproval", (string?)_chronicle.Part(unheard.Id, "asBuilt").Single()!["state"]);
+        await Matching(context).MatchAsync(unheard, default);
+        Assert.Equal("confirmed", (string?)_chronicle.Part(unheard.Id, "asBuilt").Single()!["state"]);
+        Assert.Single(_model.Requests);
+    }
+
+    [Fact]
+    public async Task Rejecting_a_draft_retracts_the_copies_of_its_assignment_in_execution_records_too()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","inject":{"channel":"phone","from":"p-harbor-master","content":"Call me back."}}""");
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+        await Matching(context).MatchAsync(Scenario, default);
+        var record = ExecutionRecord("harbor-ttx-x1");
+        await Executions(context).HandleAsync(record, Entry(record.Id, 1, "world", "personaPool"), null, default);
+
+        await Drafts(context).RejectAsync(context.WorkflowDrafts.Single().Id, "range-operator", default);
+
+        Assert.Empty(_chronicle.Part(ScenarioId, "asBuilt"));
+        Assert.Empty(_chronicle.Part(record.Id, "asBuilt"));
+
+        // Rejected is decided, in the execution record as in the scenario: the event is not drafted again for it.
+        await Matching(context).MatchAsync(record, default);
+        Assert.Single(_model.Requests);
+        Assert.Empty(_chronicle.Part(record.Id, "asBuilt"));
+    }
+
+    [Fact]
+    public async Task An_approval_chronicle_did_not_take_is_not_marked_confirmed_until_approving_again_gets_through()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","inject":{"channel":"phone","from":"p-harbor-master","content":"Call me back."}}""");
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+        await Matching(context).MatchAsync(Scenario, default);
+        var draft = context.WorkflowDrafts.Single();
+
+        // n8n takes the workflow, then Chronicle does not answer.
+        _chronicle.Down = true;
+        await Assert.ThrowsAsync<ChronicleException>(() => Drafts(context).ApproveAsync(draft.Id, "range-operator", default));
+        Assert.Equal(WorkflowDraft.Approved, draft.Status);
+        Assert.Null(draft.AssignmentConfirmedAt);
+        Assert.Equal("needsApproval", (string)Assignment("pe-voicemail")!["state"]!);
+
+        _chronicle.Down = false;
+        await Drafts(context).ApproveAsync(draft.Id, "range-operator", default);
+        Assert.NotNull(draft.AssignmentConfirmedAt);
+        Assert.Equal("confirmed", (string)Assignment("pe-voicemail")!["state"]!);
+        Assert.Equal(2, _n8n.Requests.Count);
     }
 
     [Fact]
@@ -417,7 +607,7 @@ public class ChronicleMatchingTests
     private static string Draft(string reference) => """
         Here is the workflow.
         {"workflow": {"name": "GHOSTS Leave Voicemail", "nodes": [
-            {"name": "Webhook", "type": "n8n-nodes-base.webhook", "typeVersion": 2.1, "position": [0, 0], "parameters": {"httpMethod": "POST", "path": "REF", "options": {}}},
+            {"name": "Webhook", "type": "n8n-nodes-base.webhook", "typeVersion": 2.1, "position": [0, 0], "parameters": {"httpMethod": "POST", "path": "REF", "responseMode": "lastNode", "options": {}}},
             {"name": "Record voicemail", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [220, 0], "parameters": {"jsCode": "return [{ json: { from: $json.body.from } }];"}}],
           "connections": {"Webhook": {"main": [[{"node": "Record voicemail", "type": "main", "index": 0}]]}},
           "settings": {"executionOrder": "v1"}, "active": true, "id": "should-not-be-sent"},
@@ -462,6 +652,10 @@ public class ChronicleMatchingTests
     private sealed class FakeChronicle : HttpMessageHandler
     {
         private readonly Dictionary<string, JsonObject> _records = new();
+
+        /// <summary>While true, nothing answers.</summary>
+        public bool Down { get; set; }
+
         public List<JsonNode> Posted { get; } = [];
         public List<string> Requests { get; } = [];
 
@@ -533,6 +727,7 @@ public class ChronicleMatchingTests
         {
             var path = request.RequestUri!.AbsolutePath;
             Requests.Add($"{request.Method} {path}");
+            if (Down) throw new HttpRequestException("Connection refused");
             var id = Uri.UnescapeDataString(path.Split('/')[3]);
             if (!_records.ContainsKey(id)) return Json(HttpStatusCode.NotFound, """{"status":404,"code":"NOT_FOUND"}""");
 

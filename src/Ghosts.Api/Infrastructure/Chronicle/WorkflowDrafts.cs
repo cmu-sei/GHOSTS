@@ -30,6 +30,9 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
 
     private const string Webhook = "n8n-nodes-base.webhook";
 
+    /// <summary>The n8n webhook node's responseMode for "When Last Node Finishes"; its default, onReceived, answers at once.</summary>
+    public const string AnswersWhenFinished = "lastNode";
+
     private const int DraftMaxTokens = 16000;
 
     private DbSet<WorkflowDraft> Drafts => context.Set<WorkflowDraft>();
@@ -47,7 +50,8 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
 
     /// <summary>
     /// Has the model draft a workflow and its catalog entry for <paramref name="e"/>, with the shipped event workflows as
-    /// examples, and stores it when it passes <see cref="Validate"/>. A draft still waiting for the same event is replaced.
+    /// examples, and stores it when it passes <see cref="Validate"/>. A draft still waiting for the same event is set
+    /// aside (superseded) and this one gets its own id, so approving the one a person looked at cannot approve this one.
     /// Null when the model failed or its draft did not pass.
     /// </summary>
     public async Task<WorkflowDraft> DraftAsync(ChronicleRecordView view, PlannedEventItem e, CancellationToken ct)
@@ -78,7 +82,8 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
 
         var workflow = reply["workflow"]!.AsObject();
         var entry = reply["catalog"]!.AsObject();
-        var draft = waiting ?? Drafts.Add(new WorkflowDraft { Id = Guid.NewGuid(), ChronicleId = view.Id, PlannedEventId = e.Id }).Entity;
+        var draft = Drafts.Add(new WorkflowDraft { Id = Guid.NewGuid(), ChronicleId = view.Id, PlannedEventId = e.Id }).Entity;
+        if (waiting != null) waiting.Status = WorkflowDraft.Superseded;
         draft.EventTitle = e.Title;
         draft.AssignmentId = view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == e.Id)?.Id ?? $"as-{ChronicleWire.App}-{e.Id}";
         draft.Ref = (string)entry["ref"];
@@ -104,8 +109,9 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
     }
 
     /// <summary>
-    /// Imports the draft into n8n (once), which adds it to the catalog, and confirms its assignment in its record.
-    /// Approving an approved draft again only publishes its assignment, for when that failed the first time.
+    /// Imports the draft into n8n (once), which adds it to the catalog, and confirms its assignment in its record and
+    /// in the copies of it that the scenario's execution records hold. Approving an approved draft again only publishes
+    /// its assignment, for when that failed the first time; AssignmentConfirmedAt says when it last got through.
     /// </summary>
     /// <exception cref="KeyNotFoundException">There is no such draft.</exception>
     /// <exception cref="InvalidOperationException">It was rejected or superseded, or n8n isn't configured.</exception>
@@ -129,10 +135,16 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
         var entry = JsonSerializer.Deserialize<WorkflowCatalogEntry>(draft.Catalog, CatalogJson);
         await ChronicleMatching.PublishAsync(chronicle, view, draft.PlannedEventId, Assignment(view, draft),
             new ChronicleMatching.Decision(ChronicleMatching.Confirmed, ChronicleMatching.How(entry), draft.Ref), ct);
+        await ResolveCopiesAsync(draft, ct);
+        draft.AssignmentConfirmedAt = DateTime.UtcNow;
+        await context.SaveChangesAsync(ct);
         return draft;
     }
 
-    /// <summary>Sets the draft aside and retracts its assignment, so nobody carries the event out until it changes.</summary>
+    /// <summary>
+    /// Sets the draft aside and retracts its assignment, in its record and in the copies of it that the scenario's
+    /// execution records hold, so nobody carries the event out until it changes.
+    /// </summary>
     /// <exception cref="KeyNotFoundException">There is no such draft.</exception>
     /// <exception cref="InvalidOperationException">It was approved already.</exception>
     public async Task<WorkflowDraft> RejectAsync(Guid id, string by, CancellationToken ct)
@@ -154,7 +166,68 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
         var assignment = Assignment(view, draft);
         if (assignment is { State: ChronicleMatching.NeedsApproval } && assignment.Reference == draft.Ref)
             await ChronicleMatching.PublishAsync(chronicle, view, draft.PlannedEventId, assignment, null, ct);
+        await ResolveCopiesAsync(draft, ct);
         return draft;
+    }
+
+    /// <summary>
+    /// Brings a decided draft's decision to the execution records of its scenario that are not over. Chronicle copies a
+    /// scenario's assignments into an execution record once, when it is made, so one copied while the draft waited
+    /// would need approval forever. An execution record GHOSTS has not built yet is reached when it is first matched.
+    /// </summary>
+    private async Task ResolveCopiesAsync(WorkflowDraft draft, CancellationToken ct)
+    {
+        var over = new[] { ExecutionStatus.Completed, ExecutionStatus.Failed, ExecutionStatus.Cancelled };
+        var records = await context.Set<Execution>()
+            .Where(e => e.ChronicleId != null && e.Scenario.ChronicleId == draft.ChronicleId && !over.Contains(e.Status))
+            .Select(e => e.ChronicleId).ToListAsync(ct);
+        foreach (var record in records)
+        {
+            ChronicleRecordView view;
+            try
+            {
+                view = await chronicle.GetRecordAsync(record, ct);
+            }
+            catch (ChronicleException ex) when (ex.Status == 404)
+            {
+                continue; // the record is gone from Chronicle, so there is no copy to decide
+            }
+            await ResolveCopyAsync(view, draft, view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == draft.PlannedEventId), ct);
+        }
+    }
+
+    /// <summary>
+    /// For an execution record's copy of an assignment that still needs approval: confirms it when the draft it names
+    /// was approved, and retracts it when the draft was rejected. A copy of a draft nobody has decided is left waiting.
+    /// </summary>
+    public async Task ResolveCopyAsync(ChronicleRecordView view, AssignmentItem copy, CancellationToken ct)
+    {
+        if (copy?.Reference == null) return;
+        var decided = await Drafts.Where(d => d.Ref == copy.Reference && d.PlannedEventId == copy.Of
+                                              && (d.Status == WorkflowDraft.Approved || d.Status == WorkflowDraft.Rejected)).ToListAsync(ct);
+        // A ref a rejected draft had may be an approved draft's now; the approved one is the workflow in n8n.
+        var draft = decided.FirstOrDefault(d => d.Status == WorkflowDraft.Approved) ?? decided.FirstOrDefault();
+        if (draft != null) await ResolveCopyAsync(view, draft, copy, ct);
+    }
+
+    /// <summary>Only a copy that still needs approval and names this draft's workflow: one a person changed since is theirs.</summary>
+    private async Task ResolveCopyAsync(ChronicleRecordView view, WorkflowDraft draft, AssignmentItem copy, CancellationToken ct)
+    {
+        if (copy is not { State: ChronicleMatching.NeedsApproval } || copy.Reference != draft.Ref) return;
+        var decision = draft.Status == WorkflowDraft.Approved
+            ? new ChronicleMatching.Decision(ChronicleMatching.Confirmed, ChronicleMatching.How(JsonSerializer.Deserialize<WorkflowCatalogEntry>(draft.Catalog, CatalogJson)), draft.Ref)
+            : null;
+        await ChronicleMatching.PublishAsync(chronicle, view, draft.PlannedEventId, copy, decision, ct);
+        if (decision != null || view.PlannedEvents.FirstOrDefault(p => p.Id == draft.PlannedEventId) is not { } e) return;
+
+        // The event is decided in this record now, as the rejection decided it in the draft's. Without that, having no
+        // assignment here, it would be drafted again for this record when it is next matched.
+        var matches = context.Set<ChronicleMatch>();
+        var match = await matches.FindAsync([view.Id, draft.PlannedEventId], ct)
+                    ?? matches.Add(new ChronicleMatch { ChronicleId = view.Id, PlannedEventId = draft.PlannedEventId }).Entity;
+        match.Fingerprint = ChronicleMatching.Fingerprint(view, e);
+        match.MatchedAt = DateTime.UtcNow;
+        await context.SaveChangesAsync(ct);
     }
 
     private static AssignmentItem Assignment(ChronicleRecordView view, WorkflowDraft draft) =>
@@ -163,7 +236,8 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
 
     /// <summary>
     /// What is wrong with a model's draft: it must hold a workflow (a name, nodes each with a unique name, a type, a
-    /// position and parameters, and connections between nodes it has) started by exactly one POST webhook, and a catalog
+    /// position and parameters, and connections between nodes it has) started by exactly one POST webhook that answers
+    /// when the last node finishes (so a step that fails is reported as the event failing), and a catalog
     /// entry whose ref is that webhook's path, is not taken, and which says what it handles and does.
     /// </summary>
     public static List<string> Validate(JsonObject reply, IReadOnlySet<string> takenRefs)
@@ -199,6 +273,9 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
             if (path == null) errors.Add("the webhook has no path");
             if (!string.Equals(n["parameters"]?["httpMethod"]?.ToString(), "POST", StringComparison.OrdinalIgnoreCase))
                 errors.Add("the webhook does not take POST");
+            // n8n answers a webhook as soon as it is called unless told otherwise, and GHOSTS takes the answer as the event carried out.
+            if (n["parameters"]?["responseMode"]?.ToString() != AnswersWhenFinished)
+                errors.Add($"the webhook does not answer when the last node finishes (responseMode {AnswersWhenFinished})");
         }
         if (webhooks != 1) errors.Add($"the workflow has {webhooks} webhooks, not one");
 
@@ -234,7 +311,7 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
     private const string DraftSystem = """
         You write n8n workflows for GHOSTS, which simulates the people (NPCs) of a cyber exercise. A workflow carries out
         one kind of event for an execution's NPCs. It starts with exactly one webhook node (type n8n-nodes-base.webhook,
-        httpMethod POST); GHOSTS calls it with ?executionId=&timelineItemId= in the query string and the event in the
+        httpMethod POST, responseMode lastNode so that a failed step fails the call); GHOSTS calls it with ?executionId=&timelineItemId= in the query string and the event in the
         JSON body: executionId, timelineItemId, timelineItemNumber, description, plannedEventId, title, channel, from,
         to (a list), content, targets and expectedResponse. It reaches GHOSTS's API and the NPCs' services as the example
         workflows do. Answer with one JSON object and nothing else:

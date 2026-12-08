@@ -343,7 +343,9 @@ public class PermissionTests
         {
             db.Scenarios.AddRange(
                 new Scenario { Id = 7, Name = "Old", Author = "alice", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow },
-                new Scenario { Id = 8, Name = "Kept", Author = "bob", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+                new Scenario { Id = 8, Name = "Kept", Author = "bob", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow },
+                // From Chronicle: "chronicle" says where it came from, and a user of that name must not come to own it
+                new Scenario { Id = 9, Name = "Harbor TTX", Author = "chronicle", ChronicleId = "harbor-ttx", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
             db.ScenarioMemberships.Add(new ScenarioMembership { ScenarioId = 8, Username = "carol", Role = MembershipRoles.Owner });
             await db.SaveChangesAsync();
         }

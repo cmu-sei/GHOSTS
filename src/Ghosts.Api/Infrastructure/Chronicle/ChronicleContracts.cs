@@ -116,7 +116,16 @@ public record PlannedEventItem(
     PlannedInject Inject = null,
     string ExpectedResponse = null,
     JsonElement? Cyber = null,
-    JsonElement? Influence = null);
+    JsonElement? Influence = null,
+    List<string> After = null,
+    string Condition = null)
+{
+    /// <summary>
+    /// Whether it has no time of its own and waits on other events or on a condition. GHOSTS schedules by offset only,
+    /// so it makes no item for such an event: at T+0 it would happen before what it waits on.
+    /// </summary>
+    public bool WaitsWithNoOffset => Offset == null && (After is { Count: > 0 } || !string.IsNullOrWhiteSpace(Condition));
+}
 
 /// <summary>A planned event's message for people.</summary>
 public record PlannedInject(string Channel, string From = null, List<string> To = null, string Content = null);

@@ -451,7 +451,9 @@ public class ExecutionsController : ControllerBase
     /// For an execution from Mission Control: its Chronicle record and scenario, and how each planned event maps in
     /// GHOSTS (a workflow, an NPC action, or not GHOSTS'), with GHOSTS's assignment state and its item's state. The
     /// record is read from Chronicle; when that fails, the events are those GHOSTS made items for. 404 for an execution
-    /// made in GHOSTS.
+    /// made in GHOSTS. GHOSTS reads the record as a designer, which sees every planned event, so only a caller who may
+    /// run the execution gets the record's events; anyone else who may see the execution gets the events GHOSTS made
+    /// items for, which its timeline shows them already.
     /// </summary>
     // GET: api/executions/5/chronicle
     [ExecutionAccess(ScenarioRight.ViewExecutions)]
@@ -465,7 +467,9 @@ public class ExecutionsController : ControllerBase
 
         var items = await _dbContext.ExecutionTimelineItems.AsNoTracking().Where(i => i.ExecutionId == id).ToListAsync(ct);
         string error;
-        if (!options.Value.Enabled)
+        if (await _access.CheckExecutionAsync(User, id, ScenarioRight.Run, ct) != AccessResult.Allowed)
+            error = "Only those who may run this execution see every planned event of its record.";
+        else if (!options.Value.Enabled)
             error = "The Chronicle link is off (Chronicle:Url is empty).";
         else
         {

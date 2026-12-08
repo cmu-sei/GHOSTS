@@ -73,9 +73,9 @@ public class WorkflowDraftsController(WorkflowDrafts drafts, CurrentUser user) :
 /// <summary>A workflow draft; its workflow only when one draft is asked for.</summary>
 public record WorkflowDraftDto(
     Guid Id, string ChronicleId, string PlannedEventId, string EventTitle, string Ref, string Name, string Status,
-    string N8nId, DateTime CreatedAt, DateTime? DecidedAt, string DecidedBy, JToken Catalog, JToken Workflow)
+    string N8nId, DateTime CreatedAt, DateTime? DecidedAt, string DecidedBy, DateTime? AssignmentConfirmedAt, JToken Catalog, JToken Workflow)
 {
     public static WorkflowDraftDto From(WorkflowDraft d, bool withWorkflow) => new(
-        d.Id, d.ChronicleId, d.PlannedEventId, d.EventTitle, d.Ref, d.Name, d.Status, d.N8nId, d.CreatedAt, d.DecidedAt, d.DecidedBy,
+        d.Id, d.ChronicleId, d.PlannedEventId, d.EventTitle, d.Ref, d.Name, d.Status, d.N8nId, d.CreatedAt, d.DecidedAt, d.DecidedBy, d.AssignmentConfirmedAt,
         JToken.Parse(d.Catalog), withWorkflow ? JToken.Parse(d.Workflow) : null);
 }

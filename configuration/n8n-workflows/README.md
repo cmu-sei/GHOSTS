@@ -84,13 +84,15 @@ lacks are left out.
 | `executionId`, `timelineItemId`, `timelineItemNumber`, `description`, `assigned` | The timeline item |
 | `plannedEventId` | The event's id (`extras.id`), the planned event's id in Chronicle |
 | `title` | `extras.title`, else the item's description |
-| `channel`, `from`, `to`, `content` | `extras.inject`, in Chronicle's `plannedEvent.inject` shape; `to` is a list |
-| `targets` | `extras.execution.targets`: pools, segments or hosts |
+| `channel`, `from`, `to`, `content` | `extras.inject`, in Chronicle's `plannedEvent.inject` shape; `to` is a list. An event from Chronicle with influence activity and no inject sends that here: its text as `content`, its actor as `from` and its service (else `chat` or `social`) as `channel` |
+| `targets` | `extras.execution.targets`: pools, segments, hosts or NPC names |
 | `expectedResponse` | `extras.expectedResponse` |
 
 A workflow on a schedule is always called by GET, so only point-in-time items reach a POST workflow with a body.
-The bundled webhooks answer as soon as they are called, so the item is marked completed when n8n accepts the call,
-not when the workflow finishes.
+The event workflows (the POST ones) answer when their last node finishes (`"responseMode": "lastNode"` on the webhook
+node), so a step that fails makes n8n answer with an error and the item is marked failed, not completed. The GET
+workflows answer as soon as they are called, n8n's default, so their items are marked completed when n8n accepts
+the call.
 
 Workflows reach the GHOSTS API at `http://ghosts-api:5000` and send `Authorization: Bearer $GHOSTS_API_KEY` when the
 n8n container has that variable (an API key with the `Integration` role; see `docs/core/authentication.md`). They

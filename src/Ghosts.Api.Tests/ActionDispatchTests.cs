@@ -117,6 +117,29 @@ public class ActionDispatchTests
         Assert.Equal(reached.Order(), _sent.Select(s => machines[s.Machine]).Order());
     }
 
+    [Fact]
+    public async Task A_target_that_names_an_npc_reaches_that_npc_only()
+    {
+        await using var context = TestDb.New("actions");
+        var execution = await Running(context, Item(1, "The harbor master reads the tide tables",
+            """{"execution":{"action":{"handler":"BrowserFirefox","commands":["browse"],"commandArgs":["https://tides.example/today"]},"targets":{"npcs":["harbor master"]}}}"""));
+        var machines = new Dictionary<Guid, string>();
+        foreach (var (first, last, host) in new[] { ("Harbor", "Master", "desk-01"), ("Dock", "Clerk", "desk-02") })
+        {
+            var npc = context.Npcs.Single(n => n.Id == Npc(context, execution.Id, "office staff", host));
+            npc.NpcProfile = new NpcProfile { Name = new NameProfile { First = first, Last = last } };
+            context.SaveChanges();
+            machines[Machine(context, host)] = host;
+        }
+
+        await Dispatcher(context).DispatchDueAsync(DateTime.UtcNow, default);
+
+        var sent = Assert.Single(_sent);
+        Assert.Equal("desk-01", machines[sent.Machine]);
+        var browse = Assert.Single(sent.Update.Update.TimeLineHandlers[0].TimeLineEvents);
+        Assert.Equal(("browse", "https://tides.example/today"), (browse.Command, browse.CommandArgs.Single().ToString()));
+    }
+
     [Theory]
     [InlineData("""{"hosts":["desk-02"]}""")]
     [InlineData("""{"segments":["Office LAN"]}""")]

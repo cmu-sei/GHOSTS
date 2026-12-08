@@ -9,7 +9,8 @@ import { WorkflowCatalogEntry, WorkflowDraft } from '../../../core/models';
 /**
  * The workflow catalog GHOSTS matches Chronicle's events against, and the workflows a model drafted for events nothing
  * in it fits. A draft waits here: approving it imports it into n8n and adds it to the catalog; rejecting it sets it
- * aside. Nothing a model drafted runs before a person approves it.
+ * aside. Nothing a model drafted runs before a person approves it. An approved draft whose assignment Chronicle did
+ * not confirm stays listed with the action that confirms it, since its event is not carried out until then.
  */
 @Component({
   selector: 'app-workflow-catalog',
@@ -31,6 +32,8 @@ export class WorkflowCatalogComponent implements OnInit {
 
   protected readonly waiting = computed(() => this.drafts().filter(d => d.status === 'Pending'));
   protected readonly decided = computed(() => this.drafts().filter(d => d.status !== 'Pending'));
+  /** Approved and in n8n, but Chronicle did not take the assignment's confirmation: approving again sends only that. */
+  protected readonly unconfirmed = computed(() => this.drafts().filter(d => d.status === 'Approved' && !d.assignmentConfirmedAt));
 
   ngOnInit(): void {
     this.load();

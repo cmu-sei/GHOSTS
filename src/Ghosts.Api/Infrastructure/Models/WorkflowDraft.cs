@@ -52,4 +52,10 @@ public class WorkflowDraft
     public DateTime? DecidedAt { get; set; }
 
     public string DecidedBy { get; set; }
+
+    /// <summary>
+    /// When an approved draft's assignment was last confirmed in Chronicle. Null on an approved draft means that failed
+    /// after n8n took the workflow, so its event still needs approval there until it is approved again.
+    /// </summary>
+    public DateTime? AssignmentConfirmedAt { get; set; }
 }

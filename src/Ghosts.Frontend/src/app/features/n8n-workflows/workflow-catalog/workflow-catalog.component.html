@@ -11,6 +11,18 @@
     </mat-card-subtitle>
   </mat-card-header>
   <mat-card-content>
+    @for (draft of unconfirmed(); track draft.id) {
+    <div class="unconfirmed" role="status">
+      <div>
+        <strong>{{ draft.name }}</strong> <code>{{ draft.ref }}</code>
+        <div class="muted">
+          Approved and in n8n, but Chronicle has not confirmed its assignment for "{{ draft.eventTitle }}"
+          ({{ draft.plannedEventId }}) in record <code>{{ draft.chronicleId }}</code>. The event is not carried out until it has.
+        </div>
+      </div>
+      <button mat-raised-button color="primary" type="button" [disabled]="busy() === draft.id" (click)="approve(draft)">Confirm assignment</button>
+    </div>
+    }
     @for (draft of waiting(); track draft.id) {
     <div class="draft">
       <div class="draft-head">

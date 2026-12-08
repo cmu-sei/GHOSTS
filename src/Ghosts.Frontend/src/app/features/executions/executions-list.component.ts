@@ -56,10 +56,10 @@ export class ExecutionsListComponent implements OnInit {
   }
 
 
-  /** Whether the caller has this right on the execution's scenario. The API decides; this only hides. */
   /** An execution from Mission Control is started, paused and ended there, so it has no controls here. */
   protected readonly fromMissionControl = fromMissionControl;
 
+  /** Whether the caller has this right on the execution's scenario. The API decides; this only hides. */
   protected may(execution: { rights?: string[] | null }, right: string): boolean {
     return !execution.rights || execution.rights.includes(right);
   }

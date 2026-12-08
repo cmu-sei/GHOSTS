@@ -137,7 +137,8 @@ namespace Ghosts.Api.Infrastructure.Data
                         decidedat      TIMESTAMP WITHOUT TIME ZONE,
                         decidedby      TEXT,
                         CONSTRAINT pk_workflow_drafts PRIMARY KEY (id)
-                    );";
+                    );
+                    ALTER TABLE workflow_drafts ADD COLUMN IF NOT EXISTS assignmentconfirmedat TIMESTAMP WITHOUT TIME ZONE;";
                 await cmd.ExecuteNonQueryAsync();
             }
             catch (Exception ex)

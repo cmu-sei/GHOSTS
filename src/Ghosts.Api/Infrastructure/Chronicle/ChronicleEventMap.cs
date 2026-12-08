@@ -47,6 +47,7 @@ public static class ChronicleEventMap
             .GroupBy(a => a.Of).ToDictionary(g => g.Key, g => g.Last());
         var itemOf = ItemsByEvent(items);
         return view.PlannedEvents
+            .Where(e => e.Id != null) // nothing can be assigned to an event with no id, and it cannot key a lookup
             .OrderBy(e => e.Offset ?? TimeSpan.MaxValue) // a stable sort: events at one time keep the record's order
             .Select(e =>
             {

@@ -71,6 +71,11 @@ export interface WorkflowDraft {
   createdAt: string;
   decidedAt?: string | null;
   decidedBy?: string | null;
+  /**
+   * When an approved draft's assignment was last confirmed in Chronicle. Empty on an approved draft means n8n has the
+   * workflow but Chronicle did not take the confirmation, so approving it again is still needed.
+   */
+  assignmentConfirmedAt?: string | null;
   catalog: Partial<WorkflowCatalogEntry> | null;
   /** The n8n workflow itself; only when one draft is asked for. */
   workflow?: unknown;

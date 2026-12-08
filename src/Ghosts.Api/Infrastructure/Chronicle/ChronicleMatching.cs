@@ -62,10 +62,13 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
 
     private bool ModelConfigured => !string.IsNullOrWhiteSpace(modelOptions.Value.Model);
 
-    /// <summary>Matches the record's planned events when an entry adds or changes one it has not matched since.</summary>
+    /// <summary>
+    /// Matches the record's planned events when an entry it has not matched since adds or changes one, or adds or
+    /// changes a persona or pool: an event is GHOSTS's when its actor is one, and the actor may be added after the event.
+    /// </summary>
     public async Task HandleAsync(ChronicleSummary record, ChronicleEntry entry, CancellationToken ct)
     {
-        if (entry.Kind != "plannedEvent") return;
+        if (entry.Kind is not ("plannedEvent" or "persona" or "personaPool")) return;
         var cursor = await context.Set<ChronicleCursor>().FindAsync([record.Id], ct);
         if (cursor != null && entry.Sequence <= cursor.MatchedSequence) return;
         await MatchAsync(record, ct);
@@ -85,7 +88,7 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
 
         foreach (var e in view.PlannedEvents.Where(e => e.Id != null))
         {
-            var fingerprint = Fingerprint(e);
+            var fingerprint = Fingerprint(view, e);
             var mine = known.FirstOrDefault(m => m.ChronicleId == record.Id && m.PlannedEventId == e.Id);
             var current = view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == e.Id);
             // Decided in the scenario and copied with its assignment. One decided there after the copy was made has no
@@ -93,7 +96,12 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
             var copied = mine == null && current != null
                          && known.Any(m => m.ChronicleId == record.ScenarioId && m.PlannedEventId == e.Id && m.Fingerprint == fingerprint);
             if (mine?.Fingerprint == fingerprint || copied)
+            {
+                // A copy made while its drafted workflow waited is decided where the draft is; the decision is brought here.
+                if (copied && current.State == NeedsApproval)
+                    await drafts.ResolveCopyAsync(view, current, ct);
                 continue;
+            }
 
             if (current != null && current.State == Confirmed && !ByGhosts(view, current.Id))
             {
@@ -131,7 +139,7 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
     public async Task<(bool Decided, Decision Decision)> DecideAsync(ChronicleRecordView view, PlannedEventItem e, IReadOnlyList<WorkflowCatalogEntry> catalog, CancellationToken ct)
     {
         var influenceAction = Text(e.Influence, "action")?.ToLowerInvariant();
-        var actor = Text(e.Influence, "actorId") ?? e.Inject?.From;
+        var actor = Actor(e);
 
         if (actor == null)
         {
@@ -181,13 +189,25 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
         return ChannelNames.GetValueOrDefault(name, name);
     }
 
-    private static string Text(JsonElement? element, string property) =>
+    internal static string Text(JsonElement? element, string property) =>
         element is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty(property, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
 
-    /// <summary>What decides how an event is carried out; its time, phase and objectives don't.</summary>
-    public static string Fingerprint(PlannedEventItem e) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-            JsonSerializer.Serialize(new { e.Title, e.Inject, e.Influence, e.Cyber, e.ExpectedResponse }, ChronicleWire.Options))));
+    /// <summary>Who an event says acts: its influence actor, else who its inject is from.</summary>
+    private static string Actor(PlannedEventItem e) => Text(e.Influence, "actorId") ?? e.Inject?.From;
+
+    /// <summary>
+    /// What decides how an event is carried out; its time, phase and objectives don't. Whether its actor is a persona
+    /// or pool of the record does, so an event from someone who becomes one later is decided again. Only an actor who
+    /// is not one is marked (a null is left out), so an event whose actor is one, or that names none, keeps the
+    /// fingerprint it had before this was part of it and is not decided again for nothing.
+    /// </summary>
+    public static string Fingerprint(ChronicleRecordView view, PlannedEventItem e)
+    {
+        var actor = Actor(e);
+        var actorIsNotNpc = actor != null && !IsNpc(view, actor) ? true : (bool?)null;
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            JsonSerializer.Serialize(new { e.Title, e.Inject, e.Influence, e.Cyber, e.ExpectedResponse, actorIsNotNpc }, ChronicleWire.Options))));
+    }
 
     /// <summary>Whether GHOSTS wrote the item last, so a change of mind may replace it.</summary>
     private static bool ByGhosts(ChronicleRecordView view, string itemId) =>

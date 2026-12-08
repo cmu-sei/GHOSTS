@@ -98,6 +98,9 @@ public class ScenariosController : ControllerBase
     {
         try
         {
+            // Deleting it would delete its executions, which Mission Control controls and GHOSTS could not rebuild as they were.
+            if (await _context.Scenarios.AnyAsync(s => s.Id == id && s.ChronicleId != null, ct))
+                return Conflict(new { error = "This scenario came from Mission Control, which controls its executions: it cannot be deleted here." });
             await _scenarioService.DeleteAsync(id, ct);
             return NoContent();
         }

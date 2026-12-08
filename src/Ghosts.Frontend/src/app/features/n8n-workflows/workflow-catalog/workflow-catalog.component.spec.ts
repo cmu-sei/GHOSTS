@@ -12,7 +12,7 @@ describe('WorkflowCatalogComponent', () => {
   ];
   const draft = (id: string, status: WorkflowDraft['status']): WorkflowDraft => ({
     id, chronicleId: 'harbor-ttx', plannedEventId: 'pe-leak', eventTitle: 'Leaked memo', ref: 'ghosts-leak-memo', name: 'Leak a memo',
-    status, createdAt: '2026-12-07T09:00:00Z', catalog: { description: 'Posts a memo.', handles: [{ channel: 'file', action: 'drop' }], inputs: [] }
+    status, createdAt: '2026-12-07T09:00:00Z', assignmentConfirmedAt: status === 'Approved' ? '2026-12-07T09:05:00Z' : null, catalog: { description: 'Posts a memo.', handles: [{ channel: 'file', action: 'drop' }], inputs: [] }
   });
 
   let backend: HttpTestingController;
@@ -74,6 +74,22 @@ describe('WorkflowCatalogComponent', () => {
     backend.expectOne(r => r.method === 'POST' && r.url === '/api/animations/workflows/drafts/d1/reject').flush(draft('d1', 'Rejected'));
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('.decided')!.textContent).toContain('Rejected');
+    backend.verify();
+  });
+
+  it('offers to confirm the assignment of an approved draft Chronicle did not take, and stops when it has', () => {
+    // n8n took the workflow, then Chronicle failed: after a reload the draft is Approved with no confirmation.
+    const fixture = render([{ ...draft('d1', 'Approved'), assignmentConfirmedAt: null }]);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.unconfirmed')!.textContent).toContain('Chronicle has not confirmed its assignment');
+
+    button(el, 'Confirm assignment').click();
+    backend.expectOne(r => r.method === 'POST' && r.url === '/api/animations/workflows/drafts/d1/approve').flush(draft('d1', 'Approved'));
+    backend.expectOne('/api/animations/workflows/catalog').flush(catalog);
+    backend.expectOne('/api/animations/workflows/drafts').flush([draft('d1', 'Approved')]);
+    fixture.detectChanges();
+
+    expect(el.querySelector('.unconfirmed')).toBeNull();
     backend.verify();
   });
 

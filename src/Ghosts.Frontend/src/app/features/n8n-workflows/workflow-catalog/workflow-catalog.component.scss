@@ -19,6 +19,15 @@
   padding: 12px 0;
 }
 
+.unconfirmed {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  border-bottom: 1px solid var(--gh-line);
+  padding: 12px 0;
+}
+
 .draft-head {
   display: flex;
   justify-content: space-between;

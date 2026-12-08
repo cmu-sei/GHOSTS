@@ -123,6 +123,96 @@ public class ChronicleLinkTests
     }
 
     [Fact]
+    public async Task Executions_first_heard_of_together_still_share_one_thin_scenario_row()
+    {
+        var database = $"chronicle-{Guid.NewGuid()}";
+        _chronicle.AnyRecord = true;
+        var records = Enumerable.Range(1, 8).Select(n => Record with { Id = $"harbor-ttx-x{n}", Name = $"Run {n}" }).ToList();
+        using var together = new ManualResetEventSlim();
+
+        // Each record is followed on its own task with its own context, as the link follows them.
+        var followed = records.Select(record => Task.Run(async () =>
+        {
+            await using var context = TestDb.Named(database);
+            together.Wait();
+            await Handler(context).HandleAsync(record, Entry(1, "world", "personaPool", chronicleId: record.Id), Scenario.Name, default);
+        })).ToList();
+        together.Set();
+        await Task.WhenAll(followed);
+
+        await using var after = TestDb.Named(database);
+        Assert.Equal("harbor-ttx", Assert.Single(after.Scenarios).ChronicleId);
+        Assert.Equal(8, after.Executions.Count());
+        Assert.Single(after.Executions.Select(e => e.ScenarioId).Distinct());
+    }
+
+    [Fact]
+    public async Task A_thin_scenario_made_before_its_record_was_listed_is_named_from_chronicle()
+    {
+        await using var context = TestDb.New("chronicle");
+        _chronicle.ScenarioRecord = new JsonObject { ["id"] = "harbor-ttx", ["name"] = "Harbor TTX", ["role"] = "scenario" };
+
+        await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+
+        Assert.Equal("Harbor TTX", context.Scenarios.Single().Name);
+    }
+
+    [Fact]
+    public async Task A_thin_scenario_named_by_its_id_takes_its_name_when_a_later_execution_knows_it()
+    {
+        await using var context = TestDb.New("chronicle");
+        // Chronicle does not give the scenario record here, so the first execution leaves the id as the name.
+        await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+        Assert.Equal("harbor-ttx", context.Scenarios.Single().Name);
+
+        var second = Record with { Id = "harbor-ttx-x2", Name = "Second run" };
+        _chronicle.Record["id"] = second.Id;
+        await Handler(context).HandleAsync(second, Entry(1, "world", "personaPool", chronicleId: second.Id), Scenario.Name, default);
+
+        Assert.Equal("Harbor TTX", Assert.Single(context.Scenarios).Name);
+    }
+
+    [Fact]
+    public async Task A_planned_event_with_no_id_is_passed_over_and_the_record_is_still_followed()
+    {
+        await using var context = TestDb.New("chronicle");
+        _chronicle.Record["intent"]!.AsArray().Add(Item("""{"kind":"plannedEvent","title":"Nobody gave this one an id","offset":"00:05:00"}"""));
+        var handler = Handler(context);
+
+        Assert.True(await handler.HandleAsync(Record, Entry(1, "world", "personaPool"), Scenario.Name, default));
+        _chronicle.Record["history"] = History(9);
+        Assert.True(await handler.HandleAsync(Record, Entry(9, "intent", "plannedEvent"), Scenario.Name, default));
+
+        Assert.Equal("pe-phish", Assert.Single(context.ExecutionTimelineItems).ChroniclePlannedEventId);
+        Assert.Equal(9, context.Executions.Single().ChronicleSequence);
+    }
+
+    [Fact]
+    public async Task An_event_with_no_offset_that_waits_on_another_is_left_unscheduled_until_it_has_a_time()
+    {
+        await using var context = TestDb.New("chronicle");
+        var intent = _chronicle.Record["intent"]!.AsArray();
+        // As Mission Control writes an event that follows another: no offset, and the event it waits on.
+        intent.Add(Item("""{"kind":"plannedEvent","id":"pe-follow-up","title":"Follow-up email","after":["pe-phish"],"inject":{"channel":"email","from":"p-harbor-master","content":"Did you open it?"}}"""));
+        intent.Add(Item("""{"kind":"plannedEvent","id":"pe-if","title":"Reminder","condition":"Nobody has reported the email","inject":{"channel":"email","from":"p-harbor-master","content":"Please report it."}}"""));
+        intent.Add(Item("""{"kind":"plannedEvent","id":"pe-opening","title":"Opening email","inject":{"channel":"email","from":"p-harbor-master","content":"Welcome."}}"""));
+        foreach (var id in new[] { "pe-follow-up", "pe-if", "pe-opening" })
+            _chronicle.Record["asBuilt"]!.AsArray().Add(Assignment(id, "ghosts", "confirmed", "ghosts-send-email"));
+        var handler = Handler(context);
+
+        await handler.HandleAsync(Record, Entry(1, "world", "personaPool"), Scenario.Name, default);
+
+        // An event that only has no offset still happens at the start; one that waits gets no item, so it cannot fire first.
+        Assert.Equal(["pe-opening:T+0m", "pe-phish:T+10m"], context.ExecutionTimelineItems.AsEnumerable().Select(i => $"{i.ChroniclePlannedEventId}:{i.Time}").Order());
+
+        intent[4] = Item("""{"kind":"plannedEvent","id":"pe-follow-up","title":"Follow-up email","offset":"00:20:00","after":["pe-phish"],"inject":{"channel":"email","from":"p-harbor-master","content":"Did you open it?"}}""");
+        _chronicle.Record["history"] = History(9);
+        await handler.HandleAsync(Record, Entry(9, "intent", "plannedEvent", op: "revise"), Scenario.Name, default);
+
+        Assert.Equal("T+20m", context.ExecutionTimelineItems.Single(i => i.ChroniclePlannedEventId == "pe-follow-up").Time);
+    }
+
+    [Fact]
     public async Task A_scenario_record_is_not_acted_on()
     {
         await using var context = TestDb.New("chronicle");
@@ -461,6 +551,12 @@ public class ChronicleLinkTests
         Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>((await controller.CancelExecution(id, default)).Result);
         Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>(await controller.DeleteExecution(id, default));
         Assert.Equal(ExecutionStatus.Created, context.Executions.Single().Status);
+
+        // Nor is its scenario deleted, which would take the execution with it.
+        var scenarios = new Ghosts.Api.Controllers.Api.ScenariosController(new Mock<IScenarioService>(MockBehavior.Strict).Object, null!, null!,
+            (ApplicationDbContext)context, Microsoft.Extensions.Logging.Abstractions.NullLogger<Ghosts.Api.Controllers.Api.ScenariosController>.Instance);
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>(await scenarios.DeleteScenario(context.Scenarios.Single().Id, default));
+        Assert.Single(context.Scenarios);
     }
 
     // ── the link ─────────────────────────────────────────────────────────
@@ -475,6 +571,30 @@ public class ChronicleLinkTests
         await link.StopAsync(default);
 
         Assert.Empty(_chronicle.Requests);
+    }
+
+    [Fact]
+    public async Task A_stream_is_idle_only_while_it_waits_for_the_next_event_not_while_one_is_handled()
+    {
+        var path = $"/api/chronicles/{ExecutionId}/entries/stream";
+        var first = Sse("entry", EntryJson(1, "world", "personaPool").ToJsonString());
+        _chronicle.Streams[path] = first + Sse("entry", EntryJson(2, "world", "persona").ToJsonString());
+        // The second event arrives in a read of its own, which a stream already taken as dead would refuse.
+        _chronicle.FirstReads[path] = Encoding.UTF8.GetByteCount(first);
+        var client = new ChronicleClient(new HttpClient(_chronicle), Options.Create(new ChronicleOptions { Url = "http://chronicle" }))
+        {
+            StreamIdleTimeout = TimeSpan.FromMilliseconds(400)
+        };
+
+        await using var entries = client.EntriesAsync(ExecutionId, 0, default).GetAsyncEnumerator();
+        Assert.True(await entries.MoveNextAsync());
+        // Handling the first entry takes longer than the stream may be quiet.
+        await Task.Delay(TimeSpan.FromMilliseconds(1200));
+        Assert.True(await entries.MoveNextAsync());
+        Assert.Contains("\"sequence\":2", entries.Current.Data);
+
+        // Nothing more comes: now the stream is quiet, and it is taken as dead.
+        await Assert.ThrowsAsync<TimeoutException>(async () => await entries.MoveNextAsync());
     }
 
     [Fact]
@@ -611,6 +731,15 @@ public class ChronicleLinkTests
         /// <summary>While true, nothing answers.</summary>
         public bool Down { get; set; }
 
+        /// <summary>While true, the record is given under whichever id is asked for, as several executions of one scenario.</summary>
+        public bool AnyRecord { get; set; }
+
+        /// <summary>The scenario record, when Chronicle gives it.</summary>
+        public JsonObject? ScenarioRecord { get; set; }
+
+        /// <summary>For a stream, how many bytes its first read gives; the rest come in the next.</summary>
+        public Dictionary<string, int> FirstReads { get; } = new();
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.AbsolutePath;
@@ -619,7 +748,7 @@ public class ChronicleLinkTests
                 throw new HttpRequestException("Connection refused");
 
             if (Streams.TryGetValue(path, out var events))
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new OpenStream(Encoding.UTF8.GetBytes(events))) };
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new OpenStream(Encoding.UTF8.GetBytes(events), FirstReads.GetValueOrDefault(path, int.MaxValue))) };
 
             if (request.Method == HttpMethod.Post && path.EndsWith("/entries"))
             {
@@ -635,6 +764,17 @@ public class ChronicleLinkTests
             if (request.Method == HttpMethod.Get && path == $"/api/chronicles/{(string)Record["id"]!}")
                 return Json(HttpStatusCode.OK, Record.ToJsonString());
 
+            if (request.Method == HttpMethod.Get && ScenarioRecord != null && path == $"/api/chronicles/{(string)ScenarioRecord["id"]!}")
+                return Json(HttpStatusCode.OK, ScenarioRecord.ToJsonString());
+
+            if (request.Method == HttpMethod.Get && AnyRecord)
+            {
+                JsonObject copy;
+                lock (Record) copy = Record.DeepClone().AsObject();
+                copy["id"] = path.Split('/').Last();
+                return Json(HttpStatusCode.OK, copy.ToJsonString());
+            }
+
             return Json(HttpStatusCode.NotFound, """{"status":404,"code":"NOT_FOUND"}""");
         }
 
@@ -642,16 +782,20 @@ public class ChronicleLinkTests
             new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
     }
 
-    /// <summary>A response body that sends its bytes and then waits, as a quiet server-sent events stream does.</summary>
-    private sealed class OpenStream(byte[] bytes) : Stream
+    /// <summary>
+    /// A response body that sends its bytes and then waits, as a quiet server-sent events stream does. Its first read
+    /// gives no more than <paramref name="firstRead"/> bytes, and a read the caller has given up on gives none.
+    /// </summary>
+    private sealed class OpenStream(byte[] bytes, int firstRead = int.MaxValue) : Stream
     {
         private int _position;
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
         {
+            ct.ThrowIfCancellationRequested();
             if (_position >= bytes.Length)
                 await Task.Delay(Timeout.Infinite, ct);
-            var count = Math.Min(buffer.Length, bytes.Length - _position);
+            var count = Math.Min(Math.Min(buffer.Length, bytes.Length - _position), _position == 0 ? firstRead : int.MaxValue);
             bytes.AsMemory(_position, count).CopyTo(buffer);
             _position += count;
             return count;

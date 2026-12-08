@@ -142,8 +142,11 @@ public record EventExecutionDto(string Mode = null, string WorkflowRef = null, N
 /// <summary>What the NPC's client runs: an everyday handler, its initial value, its commands and the arguments each command gets.</summary>
 public record NpcActionDto(string Handler = null, string Initial = null, List<string> Commands = null, Dictionary<string, string> Args = null, List<string> CommandArgs = null);
 
-/// <summary>Which NPCs carry out an event: by pool role, by the segments they sit on, or by host name.</summary>
-public record TargetsDto(List<string> Pools = null, List<string> Segments = null, List<string> Hosts = null);
+/// <summary>
+/// Which NPCs carry out an event: by pool role, by the segments they sit on, by host name, or by their own names
+/// (an event from Chronicle that one persona carries out names the NPC playing it).
+/// </summary>
+public record TargetsDto(List<string> Pools = null, List<string> Segments = null, List<string> Hosts = null, List<string> Npcs = null);
 
 /// <summary>One answer to a decision point, and what choosing it sets.</summary>
 public record ChoiceDto(string Id = null, string Label = null, EffectsDto Effects = null);

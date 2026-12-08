@@ -28,7 +28,10 @@ public class ChronicleException(int status, string code, string message) : Excep
 /// </summary>
 public class ChronicleClient(HttpClient http, IOptions<ChronicleOptions> options)
 {
-    /// <summary>How long a stream may go without an event (Chronicle sends a heartbeat every 15 seconds) before it is taken as dead.</summary>
+    /// <summary>
+    /// How long a stream may go without an event (Chronicle sends a heartbeat every 15 seconds) before it is taken as
+    /// dead. Only the wait for the next event counts, not the time the caller takes to handle one.
+    /// </summary>
     public TimeSpan StreamIdleTimeout { get; init; } = TimeSpan.FromMinutes(1);
 
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(30);
@@ -153,6 +156,8 @@ public class ChronicleClient(HttpClient http, IOptions<ChronicleOptions> options
                     throw new TimeoutException($"Chronicle's {path} was quiet for {StreamIdleTimeout.TotalSeconds:F0}s");
                 }
                 if (!more) yield break;
+                // The clock stops while the caller handles the event: matching and drafting can take minutes.
+                idle.CancelAfter(Timeout.InfiniteTimeSpan);
                 yield return events.Current;
             }
         }
