@@ -3,11 +3,15 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Ghosts.Client.Universal.Handlers;
 using Ghosts.Domain;
 using MailKit;
+using MailKit.Search;
 using MimeKit;
+using Moq;
 using Xunit;
 
 namespace Ghosts.Client.Universal.Tests.Handlers;
@@ -191,6 +195,41 @@ public class OutlookHandlerTests
             Assert.Throws<FileNotFoundException>(() => Outlook.PickAttachment(MessageWith(), "*")).Message);
     }
 
+    [Fact]
+    public async Task SaveAttachment_WritesTheDecodedContent()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.bin");
+
+        await Outlook.SaveAttachment(MessageWith("a.bin").Attachments.Single(), path, CancellationToken.None);
+
+        Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(path));
+        File.Delete(path);
+    }
+
+    [Fact]
+    public async Task SaveAttachment_LeavesNoPartialFile_WhenTheWriteFails()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.bin");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            Outlook.SaveAttachment(MessageWith("a.bin").Attachments.Single(), path, new CancellationToken(true)));
+
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task SaveAttachment_KeepsAnExistingFile()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.bin");
+        File.WriteAllText(path, "keep");
+
+        await Assert.ThrowsAsync<IOException>(() =>
+            Outlook.SaveAttachment(MessageWith("a.bin").Attachments.Single(), path, CancellationToken.None));
+
+        Assert.Equal("keep", File.ReadAllText(path));
+        File.Delete(path);
+    }
+
     [Theory]
     [InlineData(@"..\..\Windows\evil.exe", "evil.exe")]
     [InlineData("../../etc/evil.sh", "evil.sh")]
@@ -242,5 +281,74 @@ public class OutlookHandlerTests
 
         Assert.Equal(Path.Combine(root, "Downloads", "a.txt"), Outlook.SavePath("%GHOSTS_TEST_DIR%/Downloads", "a.txt"));
         Assert.Equal(Path.Combine(root, "Downloads", "a.txt"), Outlook.SavePath("$GHOSTS_TEST_DIR/Downloads", "a.txt"));
+    }
+
+    [Theory]
+    [InlineData("read", 0)]
+    [InlineData("READ", 0)]
+    [InlineData("reply", 8)]
+    public void MatchFilter_ReadsSubjectAndFrom_AtTheCommandsPosition(string command, int first)
+    {
+        var args = new List<object>();
+        for (var i = 0; i < first; i++)
+            args.Add($"arg{i}");
+        args.Add("Invoice");
+        args.Add("boss@");
+
+        Assert.Equal(("Invoice", "boss@"), Outlook.MatchFilter(command, args));
+    }
+
+    [Fact]
+    public void MatchFilter_IsEmpty_ForOldTimelines()
+    {
+        var replyWith8Args = new List<object> { "{{email}}", "All", "All", "All", "Parent", "Parent+Random", "Parent", "" };
+
+        Assert.Equal(("", ""), Outlook.MatchFilter("reply", replyWith8Args));
+        Assert.Equal(("", ""), Outlook.MatchFilter("reply", null));
+        Assert.Equal(("", ""), Outlook.MatchFilter("read", null));
+        Assert.Equal(("", ""), Outlook.MatchFilter("read", new List<object>()));
+        Assert.Equal(("Invoice", ""), Outlook.MatchFilter("read", new List<object> { "Invoice" }));
+    }
+
+    private static Mock<IMailFolder> Inbox(uint[] unread, params IMessageSummary[] all)
+    {
+        var inbox = new Mock<IMailFolder>();
+        inbox.Setup(f => f.SearchAsync(SearchQuery.NotSeen, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(unread.Select(u => new UniqueId(u)).ToList());
+        inbox.Setup(f => f.FetchAsync(0, -1, It.IsAny<IFetchRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(all.ToList());
+        return inbox;
+    }
+
+    [Fact]
+    public async Task PickUid_TakesTheOldestUnread_WithoutASubject()
+    {
+        var inbox = Inbox([4, 7], Summary(9, "Invoice", "boss@example.com"));
+
+        Assert.Equal(4u, (await Outlook.PickUid(inbox.Object, "", "boss@", CancellationToken.None))?.Id);
+    }
+
+    [Fact]
+    public async Task PickUid_IsNull_WithoutASubjectAndNothingUnread()
+    {
+        var inbox = Inbox([], Summary(9, "Invoice", "boss@example.com"));
+
+        Assert.Null(await Outlook.PickUid(inbox.Object, "", "", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task PickUid_TakesTheNewestMatch_ReadOrUnread_WithASubject()
+    {
+        var inbox = Inbox([4], Summary(4, "Lunch", "boss@example.com"), Summary(9, "Invoice", "boss@example.com"));
+
+        Assert.Equal(9u, (await Outlook.PickUid(inbox.Object, "invoice", "boss@", CancellationToken.None))?.Id);
+    }
+
+    [Fact]
+    public async Task PickUid_Throws_WhenTheSubjectMatchesNothing_EvenWithUnreadEmail()
+    {
+        var inbox = Inbox([4], Summary(4, "Lunch", "boss@example.com"));
+
+        await Assert.ThrowsAsync<FileNotFoundException>(() => Outlook.PickUid(inbox.Object, "Invoice", "", CancellationToken.None));
     }
 }
