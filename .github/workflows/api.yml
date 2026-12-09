@@ -1,6 +1,6 @@
 # The GHOSTS API container image (src/Dockerfile-api), built with Crucible's shared docker-build workflow
-# (amd64 and arm64, a startup test) and published to Docker Hub as cmusei/ghosts.api: the branch name on pushes
-# to master, the version on releases. Pull requests build and test the image without publishing it.
+# (amd64 and arm64, a startup test) and published to Docker Hub as cmusei/ghosts-api: master and the current
+# version (from src/Ghosts.Api/Ghosts.Api.csproj) on pushes to master, the version on releases. Pull requests build and test the image without publishing it.
 # One workflow for each image: the shared workflow names its artifacts by platform alone, so two images built in one
 # run would overwrite each other's.
 name: Build and Publish GHOSTS API Image
@@ -63,3 +63,37 @@ jobs:
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
+
+  # Pushes to master also publish the image under the version in src/Ghosts.Api/Ghosts.Api.csproj, so a
+  # deployment can pin a version. It's the image just published as master, tagged again: nothing is rebuilt.
+  # A release gets its version tags from the shared workflow.
+  tag-version:
+    name: Tag Version
+    needs: build-and-publish
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read version
+        id: version
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's:.*<AssemblyVersion>\([0-9]*\.[0-9]*\.[0-9]*\).*</AssemblyVersion>.*:\1:p' src/Ghosts.Api/Ghosts.Api.csproj | head -n1)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::No x.y.z version in src/Ghosts.Api/Ghosts.Api.csproj (read '$version')"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_PASSWORD }}
+
+      - name: Tag master as the version
+        run: docker buildx imagetools create -t "cmusei/ghosts-api:$VERSION" "cmusei/ghosts-api:master"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
