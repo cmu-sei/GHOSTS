@@ -252,6 +252,7 @@ open:
 | `GET /api/clientid`, `POST /api/clientresults`, `POST /api/clientsurvey`, `POST /api/clienttimeline`, `GET /api/clientupdates` (and the `/secure` variants) | Client report-in |
 | `/clientHub` and `/api/clientHub` | The clients' live connection |
 | `GET /server` | Version and health check |
+| `GET /api/apps` | The other Ranger apps, for the top bar's app switcher; it holds no data |
 | `/stubs/grayspace/...` | The GraySpace simulator, which checks its own token |
 | `/swagger/...` | The API description; it holds no data |
 

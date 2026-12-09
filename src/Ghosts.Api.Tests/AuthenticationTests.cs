@@ -82,6 +82,7 @@ public class AuthenticationTests
         { "GET", "/swagger/v9/swagger.json" },
         { "GET", "/swagger/index.html" },
         { "GET", "/api/me" },
+        { "GET", "/api/apps" },
         { "GET", "/api/auth/login?returnUrl=%2F" }
     };
 

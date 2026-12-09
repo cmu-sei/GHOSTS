@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { MatMenuModule } from '@angular/material/menu';
 import { ChangeDetectionStrategy } from '@angular/core';
+import { AppSwitcherComponent } from '../app-switcher/app-switcher.component';
 import { FooterComponent } from '../footer/footer.component';
 import { ProfileMenuComponent } from '../profile-menu/profile-menu.component';
 import { MeService } from '../../../core/services/me.service';
@@ -23,15 +24,26 @@ interface NavItem {
     RouterLink,
     RouterLinkActive,
     MatMenuModule,
+    AppSwitcherComponent,
     FooterComponent,
     ProfileMenuComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="bar">
+      <app-switcher self="ghosts" />
       <a [routerLink]="'/'" class="brand">
         <span class="mark" aria-hidden="true"></span>
         GHOSTS
+        @if (haunt()) {
+          <span class="haunt" aria-hidden="true" (animationend)="gone($event)">
+            <span class="wisp w1"></span><span class="wisp w2"></span>
+            <svg class="ghost" viewBox="0 0 10 12">
+              <path class="sheet" d="M1 11V5A4 4 0 0 1 9 5V11Q8 9.6 7 11Q6 9.6 5 11Q4 9.6 3 11Q2 9.6 1 11Z" />
+              <g class="eyes"><ellipse cx="3.7" cy="5.4" rx=".75" ry=".95" /><ellipse cx="6.3" cy="5.4" rx=".75" ry=".95" /></g>
+            </svg>
+          </span>
+        }
       </a>
 
       <nav class="tabs">
@@ -109,6 +121,82 @@ interface NavItem {
       border-radius: 4px;
       background: linear-gradient(135deg, var(--gh-brand-light) 0 50%, var(--gh-brand-dark) 50% 100%);
     }
+
+    /* The other Ranger apps, in front of the name; closer to it than the bar's gap, as in Mission Control. */
+    app-switcher {
+      margin-right: -6px;
+    }
+
+    /* On the first load only: a small ghost after the name blinks, bobs, then drifts up and away, fading as it goes.
+       Its place then closes, the margin cancelling the brand's gap, so the rest of the bar settles back without a jump. */
+    .haunt {
+      position: relative;
+      flex: none;
+      width: 10px;
+      height: 12px;
+      margin-left: -2px;
+      pointer-events: none;
+      animation: stow 0.3s 2.1s ease-in-out forwards;
+    }
+
+    .ghost {
+      position: absolute;
+      inset: 0;
+      width: 10px;
+      height: 12px;
+      overflow: visible;
+      filter: drop-shadow(0 0 2.5px var(--gh-brand-glow));
+      animation: drift 1.7s 0.4s cubic-bezier(0.45, 0, 0.7, 0.6) both;
+    }
+
+    /* A pale sheet with a green edge on light; on dark the same sheet glows, as the mark's ghost does. */
+    .sheet {
+      fill: color-mix(in srgb, var(--gh-brand-light) 18%, #fff);
+      stroke: var(--gh-brand);
+      stroke-width: 1;
+      stroke-linejoin: round;
+      transform-box: fill-box;
+      transform-origin: 50% 0;
+      animation: sway 0.28s 0.7s ease-in-out 5 alternate both;
+    }
+
+    .eyes {
+      fill: #0f3d24;
+      transform-box: fill-box;
+      transform-origin: 50% 50%;
+      animation: blink 0.22s 0.45s ease-in-out both;
+    }
+
+    .wisp {
+      position: absolute;
+      bottom: 0;
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--gh-brand) 45%, var(--gh-surface));
+      opacity: 0;
+      animation: wisp 0.9s 0.9s ease-out both;
+    }
+
+    .w1 { left: 1px; --dx: -3px; }
+    .w2 { left: 5px; --dx: 1px; animation-delay: 1.05s; }
+
+    @keyframes drift {
+      0% { transform: translate(0, 0); opacity: 1; }
+      12% { transform: translate(0, -1.5px); }
+      24% { transform: translate(0, 0); }
+      55% { opacity: 0.9; }
+      100% { transform: translate(8px, -18px) scale(0.85); opacity: 0; }
+    }
+    @keyframes sway { from { transform: skewX(-7deg); } to { transform: skewX(7deg); } }
+    @keyframes blink { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.1); } }
+    @keyframes wisp {
+      0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+      25% { opacity: 0.8; }
+      100% { opacity: 0; transform: translate(var(--dx), 2px) scale(1.3); }
+    }
+    @keyframes stow { to { width: 0; margin-left: -8px; } }
+    @media (prefers-reduced-motion: reduce) { .haunt { display: none; } }
 
     .tabs {
       display: flex;
@@ -204,6 +292,14 @@ interface NavItem {
 })
 export class NavigationComponent {
   private readonly me = inject(MeService);
+
+  /** The ghost after the name, until it has gone: once per page load, as the app has one bar and keeps it. */
+  protected readonly haunt = signal(true);
+
+  /** The ghost has gone and its place has closed (not a blink's, a wisp's or the drift's own end, which bubble up). */
+  protected gone(event: AnimationEvent): void {
+    if (event.target === event.currentTarget) this.haunt.set(false);
+  }
 
   /** The tabs and menu entries the caller's permissions allow. */
   protected readonly visibleItems = computed(() => {
