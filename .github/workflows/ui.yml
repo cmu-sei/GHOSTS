@@ -1,6 +1,7 @@
 # The GHOSTS UI container image (src/Ghosts.Frontend/Dockerfile), built with Crucible's shared docker-build workflow
-# (amd64 and arm64, a startup test) and published to Docker Hub as cmusei/ghosts-ui: master and the current
-# version (from src/Ghosts.Frontend/package.json) on pushes to master, the version on releases. Pull requests build and test the image without publishing it.
+# (amd64 and arm64, a startup test) and published to Docker Hub as cmusei/ghosts-ui and to GHCR as
+# ghcr.io/cmu-sei/ghosts/frontend: master and the current version (from src/Ghosts.Frontend/package.json) on pushes to
+# master, the version on releases. Pull requests build and test the image without publishing it.
 # One workflow for each image: the shared workflow names its artifacts by platform alone, so two images built in one
 # run would overwrite each other's.
 name: Build and Publish GHOSTS UI Image
@@ -41,36 +42,67 @@ jobs:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
 
-  # Pushes to master also publish the image under the version in src/Ghosts.Frontend/package.json, so a
-  # deployment can pin a version. It's the image just published as master, tagged again: nothing is rebuilt.
-  # A release gets its version tags from the shared workflow.
-  tag-version:
-    name: Tag Version
+  # The shared workflow publishes one tag to Docker Hub: master on a push to master, the version on a release. This
+  # job gives that image its other names, so Docker Hub and GHCR carry the same image under the same tags:
+  #   - a push to master: cmusei/ghosts-ui:<version>, ghcr.io/cmu-sei/ghosts/frontend:master and :<version>, where the version is
+  #     the one in src/Ghosts.Frontend/package.json (so the version tag follows master until the version changes)
+  #   - a release: ghcr.io/cmu-sei/ghosts/frontend:<version>, from the release's tag
+  # Nothing is rebuilt: the manifest list is tagged again on Docker Hub and copied to GHCR.
+  publish-tags:
+    name: Tag Version and Publish to GHCR
     needs: build-and-publish
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      HUB_IMAGE: cmusei/ghosts-ui
+      GHCR_IMAGE: ghcr.io/cmu-sei/ghosts/frontend
     steps:
       - uses: actions/checkout@v7
 
-      - name: Read version
-        id: version
+      - name: Work out the tags
+        id: tags
         run: |
           set -euo pipefail
-          version=$(jq -r .version src/Ghosts.Frontend/package.json)
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            source="$HUB_IMAGE:$version"
+            tags=("$GHCR_IMAGE:$version")
+          else
+            version=$(jq -r .version src/Ghosts.Frontend/package.json)
+            source="$HUB_IMAGE:master"
+            tags=("$HUB_IMAGE:$version" "$GHCR_IMAGE:master" "$GHCR_IMAGE:$version")
+          fi
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::No x.y.z version in src/Ghosts.Frontend/package.json (read '$version')"
+            echo "::error::Expected an x.y.z version, read '$version'"
             exit 1
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          echo "tags=${tags[*]}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v4
 
-      - uses: docker/login-action@v4
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PASSWORD }}
 
-      - name: Tag master as the version
-        run: docker buildx imagetools create -t "cmusei/ghosts-ui:$VERSION" "cmusei/ghosts-ui:master"
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag and copy
+        run: |
+          set -euo pipefail
+          args=()
+          for tag in $TAGS; do args+=(-t "$tag"); done
+          docker buildx imagetools create "${args[@]}" "$SOURCE"
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          SOURCE: ${{ steps.tags.outputs.source }}
+          TAGS: ${{ steps.tags.outputs.tags }}
