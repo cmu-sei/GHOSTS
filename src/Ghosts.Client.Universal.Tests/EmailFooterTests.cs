@@ -45,6 +45,50 @@ public class EmailFooterTests
             else File.WriteAllBytes(path, original);
         }
     }
+
+    [Fact]
+    public void FooterFillsUserTokensWithLoginNameOffWindows()
+    {
+        var path = ApplicationDetails.ConfigurationFiles.EmailsFooter;
+        var original = File.Exists(path) ? File.ReadAllBytes(path) : null;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "[{{email}}|{{samaccountname}}|{{firstname}}|{{lastname}}|{{name}}]");
+            var getFooter = typeof(EmailConfiguration).GetMethod("GetFooter", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            Assert.Equal($"[|{Environment.UserName}|||{Environment.UserName}]", getFooter.Invoke(null, ["a@b.c", Guid.NewGuid()]));
+        }
+        finally
+        {
+            if (original == null) File.Delete(path);
+            else File.WriteAllBytes(path, original);
+        }
+    }
+
+    [Fact]
+    public void RecipientCountIncludesMax()
+    {
+        var property = typeof(EmailConfiguration).Assembly.GetType("Ghosts.Client.Universal.Program")!
+            .GetProperty("Configuration", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var configuration = property.GetValue(null);
+        try
+        {
+            property.SetValue(null, new ClientConfiguration
+            {
+                Email = new ClientConfiguration.EmailSettings { RecipientsToMin = 1, RecipientsToMax = 2 },
+                EmailContent = new Dictionary<string, string>()
+            });
+            var args = new List<object> { "a@b.c", "random:x@b.c,y@b.c", "", "", "Subject", "Body", "PlainText", "" };
+            var counts = new HashSet<int>();
+            for (var i = 0; i < 200; i++)
+                counts.Add(new EmailConfiguration(args).To.Count);
+            Assert.Equal(new HashSet<int> { 1, 2 }, counts);
+        }
+        finally
+        {
+            property.SetValue(null, configuration);
+        }
+    }
 }
 
 

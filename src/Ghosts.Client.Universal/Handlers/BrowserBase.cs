@@ -51,6 +51,25 @@ public abstract class BaseBrowserHandler(Timeline timeline, TimelineHandler hand
 
     private OutlookHelper _outlookHelper;
 
+    /// <summary>
+    /// Clears per-browser state before a new driver is built, pausing first if a restart was requested
+    /// </summary>
+    protected void PrepareNewBrowser()
+    {
+        if (Restart)
+        {
+            if (Token.WaitHandle.WaitOne(2000)) Token.ThrowIfCancellationRequested();
+            Restart = false;
+        }
+
+        _actionsCount = 0;
+        //helpers hold the driver they were made with
+        _outlookHelper = null;
+        _socialHelper = null;
+        _sharePointHelper = null;
+        _blogHelper = null;
+    }
+
     private Task LaunchThread(TimelineHandler handler, TimelineEvent timelineEvent, string site)
     {
         var o = new BrowserCrawl(this.Timeline, handler, this.Token);

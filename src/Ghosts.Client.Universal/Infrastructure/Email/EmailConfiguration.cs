@@ -130,10 +130,37 @@ public class EmailConfiguration
         if (!File.Exists(ApplicationDetails.ConfigurationFiles.EmailsFooter))
             return string.Empty;
 
+        var user = _currentUser.Value;
         return File.ReadAllText(ApplicationDetails.ConfigurationFiles.EmailsFooter)
             .Replace("{{from}}", from.Equals("CurrentUser", StringComparison.OrdinalIgnoreCase) ? _currentUserName.Value : from)
             .Replace("{{now}}", DateTime.Now.ToString())
-            .Replace("{{id}}", id.ToString());
+            .Replace("{{id}}", id.ToString())
+            .Replace("{{email}}", user.Email)
+            .Replace("{{samaccountname}}", user.SamAccountName)
+            .Replace("{{firstname}}", user.FirstName)
+            .Replace("{{lastname}}", user.LastName)
+            .Replace("{{name}}", user.Name);
+    }
+
+    private record CurrentUser(string Email, string SamAccountName, string FirstName, string LastName, string Name);
+
+    private static readonly Lazy<CurrentUser> _currentUser = new(GetCurrentUser);
+
+    // The signed-in user's directory entry on Windows; elsewhere, or if the lookup fails, only the login name is known.
+    private static CurrentUser GetCurrentUser()
+    {
+#if WINDOWS_BUILD
+        try
+        {
+            using var user = System.DirectoryServices.AccountManagement.UserPrincipal.Current;
+            return new CurrentUser(user.EmailAddress ?? "", user.SamAccountName ?? "", user.GivenName ?? "", user.Surname ?? "", user.Name ?? "");
+        }
+        catch (Exception e)
+        {
+            _log.Debug($"Can't read the current user principal: {e.Message}");
+        }
+#endif
+        return new CurrentUser("", Environment.UserName, "", "", Environment.UserName);
     }
 
     private static readonly Lazy<string> _currentUserName = new(GetCurrentUserName);
@@ -182,7 +209,7 @@ public class EmailConfiguration
         if (string.IsNullOrEmpty(raw)) return list;
 
         var rnd = new Random();
-        var numberOfRecipients = rnd.Next(min, max);
+        var numberOfRecipients = rnd.Next(min, max + 1);
 
         if (numberOfRecipients < 1)
             return list;

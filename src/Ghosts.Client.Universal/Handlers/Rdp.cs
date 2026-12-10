@@ -186,7 +186,6 @@ public class Rdp(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
                             ExecuteRdp(timelineEvent, cmd.ToString());   
 #endif
                     }
-                    if (Token.WaitHandle.WaitOne(Jitter.JitterFactorDelay(timelineEvent.DelayAfterActual, _jitterFactor))) Token.ThrowIfCancellationRequested();
                     break;
             }
 

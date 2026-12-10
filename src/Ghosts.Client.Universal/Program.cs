@@ -40,6 +40,23 @@ internal static class Program
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     private static extern bool SetConsoleMode(IntPtr hConsoleHandle, uint dwMode);
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern IntPtr GetConsoleWindow();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    private const int SwHide = 0;
+    private const int SwShow = 5;
+
+    private static void ShowConsole(bool show)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            ShowWindow(GetConsoleWindow(), show ? SwShow : SwHide);
+        }
+    }
+
     internal static void DisableQuickEdit()
     {
         // QuickEdit selections block console logging threads until the selection is cleared.
@@ -58,10 +75,10 @@ internal static class Program
             // of Office (2013/2016/2019) was installed
             // The typical file is C:\Windows\assembly\GAC_MSIL\office\15.0.0.0_71e9bce111e9429c\OFFICE.DLL
             // but do not hardcode the path
-            string startPath = "C:\\Windows\\assembly\\GAC_MSIL\\office";
-            // Check if this is Office 32 bit or Office 64-bit
-            if (Directory.Exists(startPath))
+            foreach (var startPath in OfficeAssemblyPaths())
             {
+                if (!Directory.Exists(startPath)) continue;
+
                 // search this path
                 string searchPattern = "OFFICE.DLL";
                 try
@@ -71,16 +88,33 @@ internal static class Program
                     {
                         // return first one, there should only be one
                         return Assembly.LoadFrom(file);
-                    }   
+                    }
                 }
                 catch (System.Exception)
                 {
                     //ignore
                 }
-    
-            }      
+            }
         }
         return null;
+    }
+
+    private static IEnumerable<string> OfficeAssemblyPaths()
+    {
+        yield return "C:\\Windows\\assembly\\GAC_MSIL\\office";
+
+        // Click-to-Run installs may keep their GAC assemblies only in the virtual file system under the Office root,
+        // e.g. C:\Program Files\Microsoft Office\root\vfs\Windows\assembly\GAC_MSIL
+        string[] programFiles =
+        [
+            Environment.GetEnvironmentVariable("ProgramW6432"), //64-bit Program Files, even from a 32-bit process
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)
+        ];
+        foreach (var dir in programFiles.Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            yield return Path.Combine(dir, "Microsoft Office", "root", "vfs", "Windows", "assembly", "GAC_MSIL", "office");
+        }
     }
 
     private static async Task Main(string[] args)
@@ -95,6 +129,7 @@ internal static class Program
         }
         catch (System.Exception e)
         {
+            ShowConsole(true);
             Console.WriteLine($"Fatal exception in {ApplicationDetails.Name} {ApplicationDetails.Version}: {e}",
                 Color.Red);
             _log.Fatal(e);
@@ -132,6 +167,12 @@ internal static class Program
             Console.WriteLine(o, Color.Red);
             Console.ReadLine();
             return;
+        }
+
+        //show window if debugging or if --debug flag passed in
+        if (!IsDebug)
+        {
+            ShowConsole(false);
         }
 
         Scheduler = await QuartzSchedulerBuilder.Create().BuildScheduler();

@@ -132,6 +132,9 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
         {
             InitialDisplay();
 
+            _log.Trace($"Outlookv2:: Waiting {_initialDelay} ms for Outlook to start");
+            if (Token.WaitHandle.WaitOne(_initialDelay)) Token.ThrowIfCancellationRequested();
+
             if (Handler.Loop)
             {
                 while (true)
@@ -141,7 +144,7 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
                     {
                         _totalErrorCount = 0;
                         _log.Trace("Outlookv2:: Total successive error count exceeded threshold, Outlookv2 restarting.");
-                        //doRestart();
+                        DoRestart();
                     }
                 }
             }
@@ -200,7 +203,6 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
 
             _log.Trace($"Outlookv2:: Performing action {action}.");
             var started = DateTime.UtcNow;
-            var success = false;
             EmailConfiguration emailConfig;
 
             try
@@ -267,15 +269,8 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
                 }
                 _log.Error($"Outlookv2:: Error during action '{action}': {e.Message}");
                 _log.Debug(e);
-            }
-
-            if (success)
-            {
-                _totalErrorCount = 0;
-            }
-            else
-            {
                 _totalErrorCount++;
+                if (Token.WaitHandle.WaitOne(10000)) Token.ThrowIfCancellationRequested();
             }
 
             Report(new ReportItem
@@ -295,13 +290,6 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
             }
 
             if (_actionCount < 100) _actionCount++;
-        }
-
-        if (_totalErrorCount > _restartThreshold)
-        {
-            _log.Trace("Outlookv2:: Total successive error count exceeded threshold, resetting counts.");
-            _totalErrorCount = 0;
-            _replyErrorCount = 0;
         }
     }
 
@@ -353,6 +341,25 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
         if (_app.Explorers.Count > 0) return;
         _log.Trace("Launching Outlook");
         _folderInboxMapi.Display();
+    }
+
+    private void DoRestart()
+    {
+        try
+        {
+            ProcessManager.KillProcessAndChildrenByName("OUTLOOK");
+            if (Token.WaitHandle.WaitOne(10000)) Token.ThrowIfCancellationRequested();
+            MakeRdoSession();
+            InitialDisplay();
+        }
+        catch (System.Exception e)
+        {
+            if (e is ThreadAbortException || e is ThreadInterruptedException || e is OperationCanceledException)
+            {
+                throw;
+            }
+            _log.Error($"Outlookv2:: Restart error {e}");
+        }
     }
 
     private async Task<bool> CreateEmail(TimelineEvent timelineEvent)
@@ -698,7 +705,7 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
         if (args.ContainsKey("initial-outlook-delay"))
         {
             int.TryParse(args["initial-outlook-delay"].ToString(), out _initialDelay);
-            if (_initialDelay < 0) _initialDelay = 0;
+            if (_initialDelay < 0 || _initialDelay > 5 * 60 * 1000) _initialDelay = 0;
         }
 
         if (args.ContainsKey("read-probability"))
@@ -890,7 +897,8 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
                     if (folderItem == null || !folderItem.UnRead) continue;
                     bool reject = false;
                     // read sender/body via Redemption to avoid Outlook's security prompt
-                    var safeFolderItem = new SafeMailItem { Item = folderItem };
+                    var safeFolderItem = RedemptionLoader.new_SafeMailItem();
+                    safeFolderItem.Item = folderItem;
                     if (WasRepliedTo(safeFolderItem)) continue;
                     var targetEmail = safeFolderItem.SenderEmailAddress.ToLower();
                     // Exchange senders give an X.500 address here, so compare SMTP addresses.
@@ -921,15 +929,13 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
                     if (string.IsNullOrWhiteSpace(emailReply.Reply)) return false;
                     var replyMail = emailReply.CreateReply(folderItem, _selfName);
 
-                    var rdoMail = new SafeMailItem
-                    {
-                        Item = replyMail
-                    };
+                    var rdoMail = RedemptionLoader.new_SafeMailItem();
+                    rdoMail.Item = replyMail;
 
                     rdoMail.Recipients.ResolveAll();
                     rdoMail.Send();
 
-                    var mapiUtils = new MAPIUtils();
+                    var mapiUtils = RedemptionLoader.new_MAPIUtils();
                     mapiUtils.DeliverNow();
 
                     // mark as read and as replied, as Outlook does, so it is never replied to again
@@ -1142,10 +1148,8 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
             }
 
             _log.Trace("Attempting new Redemtion SafeMailItem...");
-            var rdoMail = new SafeMailItem
-            {
-                Item = mailItem
-            };
+            var rdoMail = RedemptionLoader.new_SafeMailItem();
+            rdoMail.Item = mailItem;
 
             //Parse To
             if (emailConfig.To.Count > 0)
@@ -1201,7 +1205,7 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
             _log.Trace("Attempting to send Redemtion SafeMailItem...");
             rdoMail.Send();
 
-            var mapiUtils = new MAPIUtils();
+            var mapiUtils = RedemptionLoader.new_MAPIUtils();
             mapiUtils.DeliverNow();
 
             //Done
@@ -1306,7 +1310,8 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
             try
             {
                 // read HTMLBody via Redemption to avoid Outlook's security prompt
-                var safeItem = new SafeMailItem { Item = folderItem };
+                var safeItem = RedemptionLoader.new_SafeMailItem();
+                safeItem.Item = folderItem;
                 if (folderItem.BodyFormat == OlBodyFormat.olFormatHTML && safeItem.HTMLBody.Contains("<a href="))
                 {
                     var list = DenyListManager.RemoveDeniedFromList(safeItem.HTMLBody.GetHrefUrls());
