@@ -661,6 +661,14 @@ public class Rdp(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
                     //wait 15 seconds for connection window
                     if (!FindRdpWindow(target, 15))
                     {
+                        // A failure dialog (wrong password, locked account...) uses the same caption as the certificate
+                        // prompt: report it before the keys below dismiss it
+                        if (ErrorClassifier.FromText(DialogText(au)) != null)
+                        {
+                            ReportRdpFailure(au, "Unable to connect to remote desktop");
+                            Cleanup(au, caption, process);
+                            return;
+                        }
                         //may have a certificate problem
                         _log.Trace("RDP:: Unable to find a RDP window, attempting to accept an untrusted certificate");
                         CheckGenericPrompt(au, "{TAB}{TAB}{TAB}{ENTER}");  //this is for a certificate prompt
@@ -701,8 +709,7 @@ public class Rdp(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
     /// </summary>
     private void ReportRdpFailure(AutoItX3 au, string what)
     {
-        var dialog = FindDialogWindow("Remote Desktop Connection");
-        var text = dialog == IntPtr.Zero ? null : au.WinGetText($"[HANDLE:0x{dialog.ToInt64():X}]");
+        var text = DialogText(au);
         var code = ErrorClassifier.FromText(text);
         if (code == null && (Winuser.FindWindow("Credential Dialog Xaml Host", "Windows Security") != IntPtr.Zero
                              || FindDialogWindow("Windows Security") != IntPtr.Zero))
@@ -712,6 +719,13 @@ public class Rdp(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
             text = "Credential prompt shown again, logon failed (wrong password, or account disabled/locked)";
         }
         ReportError(Handler.HandlerType.ToString(), code ?? ErrorCode.ConnectionFailed, $"{what}: {text?.Trim()}", _currentTarget);
+    }
+
+    /// <summary>The text of the mstsc "Remote Desktop Connection" dialog, or null when none is open.</summary>
+    private string DialogText(AutoItX3 au)
+    {
+        var dialog = FindDialogWindow("Remote Desktop Connection");
+        return dialog == IntPtr.Zero ? null : au.WinGetText($"[HANDLE:0x{dialog.ToInt64():X}]");
     }
 
     public bool FindRdpWindow(string target,int timeout)
