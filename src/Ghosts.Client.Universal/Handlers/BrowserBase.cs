@@ -935,10 +935,6 @@ public abstract class BaseBrowserHandler(Timeline timeline, TimelineHandler hand
         });
     }
 
-    /// <summary>
-    /// The browser's own process id where it can be found (Chromium as the driver's child process, Firefox in its capabilities),
-    /// otherwise the id of the driver process that launched the browser
-    /// </summary>
     internal static void KillProcessTree(int? processId)
     {
         if (processId is not { } id) return;
@@ -952,6 +948,10 @@ public abstract class BaseBrowserHandler(Timeline timeline, TimelineHandler hand
         }
     }
 
+    /// <summary>
+    /// The browser's own process id where it can be found (Chromium as the driver's child process, Firefox in its capabilities),
+    /// otherwise the id of the driver process that launched the browser
+    /// </summary>
     internal static int? GetBrowserProcessId(IWebDriver driver, int driverProcessId)
     {
         try
