@@ -33,7 +33,7 @@ public class Clicks(Timeline entireTimeline, TimelineHandler timelineHandler, Ca
 
                 _log.Trace($"Click: {pos.X}:{pos.Y}");
                 // CommandArgs = [base ms, low jitter ms, high jitter ms] is optional: the shipped
-                // samples and ISA's templates leave it empty and pace clicks with DelayAfter alone.
+                // samples leave it empty and pace clicks with DelayAfter alone.
                 if (timelineEvent.CommandArgs.Count >= 3 && Token.WaitHandle.WaitOne(Jitter.Randomize(
                     timelineEvent.CommandArgs[0],
                     timelineEvent.CommandArgs[1],
