@@ -369,6 +369,15 @@ public abstract class BaseBrowserHandler(Timeline timeline, TimelineHandler hand
     }
 
 
+    /// <summary>
+    /// Driver.Quit() leaves the browser running when the driver connection is already broken
+    /// </summary>
+    internal void KillBrowserProcess()
+    {
+        KillProcessTree(ProcessId, _processStartTime);
+        ProcessId = null; // the next run may fail before it starts a browser, and the id may be reused
+    }
+
     /// This is used to kill the browser process since the driver.Quit() method does not always do this
     public void KillBrowser()
     {
@@ -376,9 +385,7 @@ public abstract class BaseBrowserHandler(Timeline timeline, TimelineHandler hand
         {
             if (!OperatingSystem.IsLinux())
             {
-                // Driver.Quit() leaves the browser running when the driver connection is already broken
-                KillProcessTree(ProcessId, _processStartTime);
-                ProcessId = null; // the next run may fail before it starts a browser, and the id may be reused
+                KillBrowserProcess();
                 return;
             }
             if (BrowserProcessTag == null) return; //no process tag, don't know which browser(s) to kill
@@ -980,9 +987,10 @@ public abstract class BaseBrowserHandler(Timeline timeline, TimelineHandler hand
             using var process = Process.GetProcessById(id);
             return process.StartTime;
         }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception)
         {
-            return null; //already exited, or not ours to read
+            _log.Trace($"Process {id} start time unavailable, so cleanup will not kill it: {e.Message}");
+            return null;
         }
     }
 
@@ -996,16 +1004,29 @@ public abstract class BaseBrowserHandler(Timeline timeline, TimelineHandler hand
         try
         {
             using var process = Process.GetProcessById(id);
-            if (process.StartTime != started)
+            if (!StartedAt(process, started))
             {
                 _log.Trace($"Process {id} is no longer the browser ghosts started, leaving it alone");
                 return;
             }
             process.Kill(entireProcessTree: true);
         }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) //already exited
         {
-            //already exited, or not ours to read
+        }
+    }
+
+    private static bool StartedAt(Process process, DateTime started)
+    {
+        try
+        {
+            //Windows keeps an id from reuse while a handle to its process is open; without one, the id could change hands between this check and the kill
+            if (OperatingSystem.IsWindows()) _ = process.SafeHandle;
+            return process.StartTime == started;
+        }
+        catch (Win32Exception) //not ours to read, so not the browser
+        {
+            return false;
         }
     }
 
