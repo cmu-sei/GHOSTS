@@ -69,12 +69,23 @@ namespace Ghosts.Domain
             var host = Dns.GetHostName();
             try
             {
-                return Dns.GetHostEntry(host).HostName.ToLower();
+                host = Dns.GetHostEntry(host).HostName;
             }
             catch
             {
-                return host.ToLower();
+                // not resolvable: keep the OS hostname
             }
+            return QualifiedName(host, GetDomain());
+        }
+
+        /// <summary>
+        /// The name in lower case, with the domain added when the name is short: two short names in different domains
+        /// would otherwise be the same FQDN.
+        /// </summary>
+        public static string QualifiedName(string name, string domain)
+        {
+            name = name.ToLower();
+            return name.Contains('.') || string.IsNullOrEmpty(domain) ? name : $"{name}.{domain.ToLower()}";
         }
 
         private static string GetResolvedHost() => GetHost();
