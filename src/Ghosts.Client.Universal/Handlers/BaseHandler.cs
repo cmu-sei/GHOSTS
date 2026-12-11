@@ -80,6 +80,13 @@ public abstract class BaseHandler : IHandler
         }
     }
 
+    /// <summary>
+    /// Wait before a handler retries after a failed run. Without it a handler that cannot start its application
+    /// (Word stuck on a dialog, a browser driver that will not start) retries every few seconds, leaves a process
+    /// behind each time and runs the workstation out of memory.
+    /// </summary>
+    protected static readonly TimeSpan FailureDelay = TimeSpan.FromMinutes(1);
+
     protected abstract Task RunOnce();
 
     public static void Report(ReportItem reportItem)
