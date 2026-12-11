@@ -38,6 +38,8 @@ Maintainers review every PR by hand, so there are two limits. Maintainers (anyon
 - **At most 3 open PRs per contributor.** A PR opened beyond that is closed automatically. Once one of your others is merged or closed, reopen it, or ask a maintainer to reopen it if you can't.
 - **At most 30 changed files per PR.** A larger one is closed automatically, when it is opened or when later commits take it over the limit. Split it into smaller PRs, or open an issue describing the change. A maintainer who agrees to it as one change adds the `large-change-approved` label and reopens the PR.
 
+**Resolve Copilot's review comments first.** If Copilot raises issues on your PR, fix each one or reply saying why it doesn't apply, and resolve the thread. A maintainer won't look at the PR until they are all resolved.
+
 ### PR Checklist
 
 - [ ] Builds without errors

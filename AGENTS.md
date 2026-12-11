@@ -24,6 +24,7 @@ Maintainers review every PR by hand. These rules apply to people and to AI agent
 - Maintainers (write access) and bots are exempt from both limits.
 - Do not open PRs in bulk, such as one per finding from a scan. Open one issue that lists the findings and wait for a maintainer to reply.
 - Before opening a PR: build, run the tests, and have the diff reviewed by a person or by a different model than the one that wrote it. Fix what the review finds.
+- After opening a PR: if Copilot raises issues on it, fix each one or reply saying why it doesn't apply, and resolve the thread. Maintainers won't look at the PR until all are resolved.
 - In the description, say which AI tools were used, what was tested and what was not.
 - Follow `CONTRIBUTING.md`.
 
