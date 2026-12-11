@@ -1,35 +1,52 @@
 name: PR Limit
 
-# Closes a new pull request when its author already has MAX_OPEN open.
+# Closes a pull request that changes more than MAX_FILES files, or whose author already has MAX_OPEN others open.
 # pull_request_target runs with the base repository's token, so it can close a PR from a fork.
 # It never checks out or runs the PR's code.
 
 on:
   pull_request_target:
-    types: [opened]
+    types: [opened, reopened]
 
 permissions:
   pull-requests: write
 
 jobs:
   limit:
-    name: Limit open PRs per author
+    name: Limit PR size and open PRs per author
     runs-on: ubuntu-latest
-    # Maintainers and bots such as Dependabot are not limited
+    # Maintainers and bots such as Dependabot are not limited.
+    # A reopen is checked only when the author did it, so a maintainer's reopen stands.
     if: >-
       github.event.pull_request.user.type != 'Bot' &&
-      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) &&
+      (github.event.action == 'opened' || github.event.sender.login == github.event.pull_request.user.login)
     env:
+      # both limits are also stated in AGENTS.md and CONTRIBUTING.md
       MAX_OPEN: 4
+      MAX_FILES: 30
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       AUTHOR: ${{ github.event.pull_request.user.login }}
       PR: ${{ github.event.pull_request.number }}
+      ACTION: ${{ github.event.action }}
     steps:
-      - name: Close the PR when its author is over the limit
+      - name: Close the PR when it is over a limit
+        shell: bash # fails the step when an API call fails, rather than counting zero
         run: |
-          open=$(gh api "repos/$GH_REPO/pulls?state=open&per_page=100" --paginate --jq '.[].user.login' | grep -cxF "$AUTHOR" || true)
-          echo "$AUTHOR has $open open pull requests (limit $MAX_OPEN)"
-          if [ "$open" -gt "$MAX_OPEN" ]; then
-            gh pr close "$PR" --comment "Thanks for the contribution. This project reviews at most $MAX_OPEN open pull requests per contributor at a time, and you already have $MAX_OPEN open, so this one was closed automatically. Nothing is lost: reopen it once one of the others is merged or closed. See the Pull Requests section of CONTRIBUTING.md."
+          files=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .changed_files)
+          echo "PR $PR changes $files files (limit $MAX_FILES)"
+          if [ "$files" -gt "$MAX_FILES" ]; then
+            gh pr close "$PR" --comment "Thanks for the contribution. This pull request changes $files files, and this project takes at most $MAX_FILES per pull request from contributors, so it was closed automatically. Please split it into smaller pull requests, or open an issue describing the change; if a maintainer agrees to it as one change, they can reopen this. See the Pull Requests section of CONTRIBUTING.md."
+            exit 0
+          fi
+
+          # A new PR counts the author's earlier ones, so PRs opened together are closed from the newest back.
+          # A reopened PR counts all the author's others.
+          others=$(gh api "repos/$GH_REPO/pulls?state=open&per_page=100" --paginate --jq '
+            .[] | select(.user.login == env.AUTHOR and .number != (env.PR | tonumber)
+                         and (env.ACTION == "reopened" or .number < (env.PR | tonumber))) | .number' | wc -l)
+          echo "$AUTHOR has $others other open pull requests (limit $MAX_OPEN)"
+          if [ "$others" -ge "$MAX_OPEN" ]; then
+            gh pr close "$PR" --comment "Thanks for the contribution. This project reviews at most $MAX_OPEN open pull requests per contributor at a time, and you have $others others open, so this one was closed automatically. Once one of the others is merged or closed, reopen this one, or ask a maintainer to reopen it if you can't. See the Pull Requests section of CONTRIBUTING.md."
           fi

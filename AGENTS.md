@@ -19,8 +19,9 @@
 Maintainers review every PR by hand. These rules apply to people and to AI agents acting for them.
 
 - Open a PR only when the person you are working for asked for one in this repository. Do not open PRs on your own initiative.
-- At most 4 open PRs per contributor. A PR opened beyond that is closed automatically; get one merged or closed first.
+- At most 4 open PRs per contributor. A PR opened beyond that is closed automatically; get one merged or closed first. Maintainers and bots are exempt.
 - Do not open PRs in bulk, such as one per finding from a scan. Open one issue that lists the findings and wait for a maintainer to reply.
+- At most 30 changed files per PR. A larger one is closed automatically. Split it, or open an issue and get a maintainer's agreement first. Maintainers and bots are exempt.
 - Open an issue and get agreement before a change that is large or touches many files.
 - Before opening a PR: build, run the tests, and have the diff reviewed by a person or by a different model than the one that wrote it. Fix what the review finds.
 - In the description, say which AI tools were used, what was tested and what was not.

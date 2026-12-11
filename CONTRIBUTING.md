@@ -33,7 +33,9 @@ For security vulnerabilities, see [SECURITY.md](SECURITY.md) instead.
 4. Ensure the project builds cleanly (`dotnet build` for .NET, `npm run build` for Frontend).
 5. Submit a pull request with a clear title and description explaining **what** changed and **why**.
 
-Maintainers review every PR by hand, so each contributor may have at most 4 open PRs at a time. A PR opened beyond that is closed automatically; reopen it once one of your others is merged or closed. Maintainers are exempt.
+Maintainers review every PR by hand, so each contributor may have at most 4 open PRs at a time. A PR opened beyond that is closed automatically. Once one of your others is merged or closed, reopen it, or ask a maintainer to reopen it if you can't. Maintainers and bots are exempt.
+
+A PR may change at most 30 files. A larger one is closed automatically: split it into smaller PRs, or open an issue describing the change, and a maintainer who agrees to it as one change can reopen the PR. Maintainers and bots are exempt.
 
 ### PR Checklist
 
