@@ -85,7 +85,7 @@ public class AgentErrorTests
     [Fact]
     public void SessionWatch_ReconnectedOverRdp_IsFine()
     {
-        // usersim-agent reconnects to the agent's own session on every start, under a new rdp-tcp#N name
+        // an orchestrator that starts the client over RDP reconnects to the agent's own session on every start, under a new rdp-tcp#N name
         Assert.Null(SessionWatch.Check(Header + ">administrator         rdp-tcp#2           2  Active      .   12/1/2026 11:02 AM\r\n"));
     }
 }

@@ -120,7 +120,7 @@ public class OutlookHandlerTests
         Assert.True(ex == null || ex is OperationCanceledException);
     }
 
-    // A failed send shows in ISA like a failed Word or PowerPoint run, not only in the workstation's app.log.
+    // A failed send reaches the server like a failed Word or PowerPoint run, not only in the workstation's app.log.
     [Fact]
     public void Outlook_Run_ReportsAFailedSendToTheServer()
     {
