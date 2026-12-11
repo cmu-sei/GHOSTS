@@ -132,6 +132,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="ct">Cancellation Token</param>
         /// <returns>Event and machine counts per handler, with event counts per bucket</returns>
         [SwaggerOperation("MachinesGetHandlerActivity")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("activity/handlers")]
         public async Task<IActionResult> HandlerActivity(int hours, int bucketMinutes, CancellationToken ct)
         {
