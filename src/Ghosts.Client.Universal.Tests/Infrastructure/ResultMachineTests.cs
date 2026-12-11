@@ -68,6 +68,37 @@ public class ResultMachineTests
         Assert.NotEqual("-9", machine.ClientIp);
     }
 
+    [Fact]
+    public void Fqdn_IsThisMachinesNameNotLocalhost()
+    {
+        var machine = new ResultMachine();
+        string canonical;
+        try
+        {
+            canonical = Dns.GetHostEntry(Dns.GetHostName()).HostName;
+        }
+        catch
+        {
+            canonical = Dns.GetHostName();
+        }
+        var expected = ResultMachine.QualifiedName(canonical, IPGlobalProperties.GetIPGlobalProperties().DomainName);
+
+        // Linux answers a "localhost" lookup with "localhost", so every Linux client sent the same FQDN.
+        Assert.NotEqual("localhost", machine.FQDN);
+        Assert.Equal(expected, machine.FQDN);
+        Assert.Equal(expected, machine.ResolvedHost);
+    }
+
+    [Theory]
+    [InlineData("WS1-1", "int.cb01", "ws1-1.int.cb01")]
+    [InlineData("ws1-1.int.cb01", "int.cb02", "ws1-1.int.cb01")]
+    [InlineData("ws1-1", "", "ws1-1")]
+    [InlineData("ws1-1", null, "ws1-1")]
+    public void QualifiedName_AddsTheDomainToAShortName(string name, string domain, string expected)
+    {
+        Assert.Equal(expected, ResultMachine.QualifiedName(name, domain));
+    }
+
     private static IPAddress ResolveHostname()
     {
         try
