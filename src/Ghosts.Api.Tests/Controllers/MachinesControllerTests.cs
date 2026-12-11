@@ -29,7 +29,9 @@ public class MachinesControllerTests
     [Theory]
     [InlineData(0, 60)]
     [InlineData(24, 0)]
-    public async Task HandlerActivity_ReturnsBadRequest_WhenHoursOrBucketIsNotPositive(int hours, int bucketMinutes)
+    [InlineData(8761, 60)]
+    [InlineData(int.MaxValue, 60)]
+    public async Task HandlerActivity_ReturnsBadRequest_WhenHoursOrBucketIsOutOfRange(int hours, int bucketMinutes)
     {
         var result = await new MachinesController(_service.Object).HandlerActivity(hours, bucketMinutes, CancellationToken.None);
 
