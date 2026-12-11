@@ -1,7 +1,7 @@
 ﻿// Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using System;
-using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Ghosts.Domain;
@@ -24,7 +24,7 @@ public abstract class BaseHandler : IHandler
     private static readonly Logger _timelineLog = LogManager.GetLogger("TIMELINE");
     internal static readonly Logger _log = LogManager.GetCurrentClassLogger();
     internal static readonly Random _random = new();
-    private static readonly ConcurrentDictionary<string, DateTime> _lastErrorSent = new();
+    private static readonly Dictionary<string, DateTime> _lastErrorSent = new();
     internal static readonly TimeSpan ErrorThrottle = TimeSpan.FromMinutes(5);
 
     public int JitterFactor = 0;
@@ -133,9 +133,12 @@ public abstract class BaseHandler : IHandler
 
     internal static bool ShouldSendError(string key, DateTime now)
     {
-        if (_lastErrorSent.TryGetValue(key, out var last) && now - last < ErrorThrottle) return false;
-        _lastErrorSent[key] = now;
-        return true;
+        lock (_lastErrorSent) // check and update together, so two handlers failing at once send one error
+        {
+            if (_lastErrorSent.TryGetValue(key, out var last) && now - last < ErrorThrottle) return false;
+            _lastErrorSent[key] = now;
+            return true;
+        }
     }
 
     public bool CheckProbabilityVar(string name, int value)

@@ -4,10 +4,13 @@ using System;
 using System.ComponentModel;
 using System.IO;
 using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
 using Ghosts.Client.Universal.Handlers;
 using Ghosts.Client.Universal.Health;
 using Ghosts.Client.Universal.Infrastructure;
 using Ghosts.Domain.Messages.MesssagesForServer;
+using MailKit.Security;
 using Renci.SshNet.Common;
 using Xunit;
 
@@ -44,7 +47,20 @@ public class AgentErrorTests
         Assert.Equal(ErrorCode.FileMissing, ErrorClassifier.FromException(new DirectoryNotFoundException()));
         Assert.Equal(ErrorCode.ConnectionFailed, ErrorClassifier.FromException(new SocketException()));
         Assert.Equal(ErrorCode.DependencyMissing, ErrorClassifier.FromException(new Win32Exception(2)));
+        Assert.Equal(ErrorCode.WrongPassword, ErrorClassifier.FromException(new AuthenticationException()));
         Assert.Equal(ErrorCode.HandlerCrashed, ErrorClassifier.FromException(new InvalidOperationException(), ErrorCode.HandlerCrashed));
+    }
+
+    [Fact]
+    public void ShouldSendError_SendsOnce_WhenHandlersFailAtTheSameTime()
+    {
+        var key = Guid.NewGuid().ToString();
+        var now = DateTime.UtcNow;
+        var sent = 0;
+
+        Parallel.For(0, 64, _ => { if (BaseHandler.ShouldSendError(key, now)) Interlocked.Increment(ref sent); });
+
+        Assert.Equal(1, sent);
     }
 
     [Fact]

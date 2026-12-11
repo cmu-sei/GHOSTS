@@ -6,6 +6,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using Ghosts.Domain.Messages.MesssagesForServer;
+using MailKit.Security;
 using Renci.SshNet.Common;
 
 namespace Ghosts.Client.Universal.Infrastructure;
@@ -17,7 +18,7 @@ public static class ErrorClassifier
 {
     public static ErrorCode FromException(Exception e, ErrorCode fallback = ErrorCode.Unknown) => e switch
     {
-        SshAuthenticationException => ErrorCode.WrongPassword,
+        SshAuthenticationException or AuthenticationException => ErrorCode.WrongPassword,
         WebException { Response: FtpWebResponse { StatusCode: FtpStatusCode.NotLoggedIn } } => ErrorCode.WrongPassword,
         FileNotFoundException or DirectoryNotFoundException => ErrorCode.FileMissing,
         SocketException or SshConnectionException => ErrorCode.ConnectionFailed,
