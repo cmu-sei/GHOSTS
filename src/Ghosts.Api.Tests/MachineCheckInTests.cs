@@ -48,6 +48,23 @@ public class MachineCheckInTests
         Assert.Equal(0, await context.Machines.CountAsync());
     }
 
+    [Fact]
+    public async Task Check_in_with_only_an_id_is_refused_and_leaves_the_record_alone()
+    {
+        Program.ApplicationSettings ??= new ApplicationSettings();
+        await using var context = TestDb.Named($"checkin-{Guid.NewGuid()}");
+        var service = new MachineService(context, new Mock<IHubContext<ActivityHub>>().Object, new Mock<INpcService>().Object);
+        var id = (await service.FindOrCreate(CheckIn("ws1-02"), default)).Machine.Id;
+        var idOnly = new DefaultHttpContext();
+        idOnly.Request.Headers["ghosts-id"] = id.ToString();
+
+        var response = await service.FindOrCreate(idOnly, default);
+
+        Assert.False(response.IsValid());
+        var stored = await context.Machines.SingleAsync();
+        Assert.Equal(("ws1-02", "ws1-02.int.example", "npc"), (stored.Name, stored.FQDN, stored.CurrentUsername));
+    }
+
     private static HttpContext CheckIn(string name)
     {
         var context = new DefaultHttpContext();

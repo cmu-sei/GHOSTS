@@ -59,6 +59,13 @@ namespace Ghosts.Api.Infrastructure.Services
         public async Task<FindMachineResponse> FindOrCreate(HttpContext httpContext, CancellationToken ct)
         {
             var httpHeadersMachine = WebRequestReader.GetMachine(httpContext);
+            // Without a name there is nothing to match or update by: a request carrying only ghosts-id would
+            // otherwise blank the stored name, FQDN, IP and user of that machine.
+            if (string.IsNullOrEmpty(httpHeadersMachine.Name))
+            {
+                return new FindMachineResponse { Error = "Invalid machine request" };
+            }
+
             var matchBy = Program.ApplicationSettings.MatchMachinesBy;
             var m = await FindCheckInAsync(_context.Machines, httpHeadersMachine, matchBy, ct);
 
