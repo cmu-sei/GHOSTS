@@ -359,8 +359,14 @@ public abstract class BaseBrowserHandler(Timeline timeline, TimelineHandler hand
     {
         try
         {
+            if (!OperatingSystem.IsLinux())
+            {
+                // Driver.Quit() leaves the browser running when the driver connection is already broken
+                KillProcessTree(ProcessId);
+                ProcessId = null; // the next run may fail before it starts a browser, and the id may be reused
+                return;
+            }
             if (BrowserProcessTag == null) return; //no process tag, don't know which browser(s) to kill
-            if (!OperatingSystem.IsLinux()) return; //relies on bash and ps; elsewhere Driver.Quit() closes the browser
 
             // this will kill all processes that have the BrowserProcessTag as part of their command string
             // get pid, cmd | search for browser tag | use awk to remove leading white space | cut first value which is PID | kill
@@ -946,6 +952,19 @@ public abstract class BaseBrowserHandler(Timeline timeline, TimelineHandler hand
             StartedUtc = started,
             ProcessId = ProcessId
         });
+    }
+
+    internal static void KillProcessTree(int? processId)
+    {
+        if (processId is not { } id) return;
+        try
+        {
+            using var process = Process.GetProcessById(id);
+            process.Kill(entireProcessTree: true);
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) //already exited
+        {
+        }
     }
 
     /// <summary>
