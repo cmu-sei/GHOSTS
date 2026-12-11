@@ -13,7 +13,7 @@ namespace Ghosts.Client.Universal.Health;
 /// <summary>
 /// Windows only. Reports SessionTakenOver when another user is active while the agent's own logon session is disconnected.
 /// A reconnect to the agent's own session (new rdp-tcp#N name) is not reported: an orchestrator that starts the client over RDP does that on every start.
-/// Reads `quser`, whose output is English on the exercise images.
+/// Reads `quser`, so it expects an English Windows display language.
 /// </summary>
 public static class SessionWatch
 {
