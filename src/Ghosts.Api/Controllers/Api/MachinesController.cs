@@ -147,6 +147,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="minutes">How many minutes back to look</param>
         /// <param name="ct">Cancellation Token</param>
         [SwaggerOperation("MachinesGetErrorSummary")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("errors/summary")]
         public async Task<IActionResult> ErrorSummary(int minutes, CancellationToken ct)
         {
@@ -163,6 +164,7 @@ namespace Ghosts.Api.Controllers.Api
         /// <param name="take">How many records to return</param>
         /// <param name="ct">Cancellation Token</param>
         [SwaggerOperation("MachinesGetErrorsById")]
+        [Permission(Permission.ViewMachines)]
         [HttpGet("{id:guid}/errors")]
         public async Task<IActionResult> Errors([FromRoute] Guid id, int skip, int take, CancellationToken ct)
         {
