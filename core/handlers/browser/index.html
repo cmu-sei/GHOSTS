@@ -2464,7 +2464,7 @@
 
 <h1 id="web-browser-handler-configuration">Web Browser Handler Configuration<a class="headerlink" href="#web-browser-handler-configuration" title="Permanent link">&para;</a></h1>
 <p>The browser handlers simulate realistic web browsing behavior using Firefox or Chrome. GHOSTS can control browser activities including page navigation, form interaction, file downloads, and more.</p>
-<p>Sample browser timelines are available in the <a href="https://github.com/cmu-sei/GHOSTS/tree/master/src/Ghosts.Client.Windows/Sample%20Timelines">GHOSTS GitHub repository</a>.</p>
+<p>Sample browser timelines are available in the <a href="https://github.com/cmu-sei/GHOSTS/tree/master/src/Ghosts.Client.Universal/Sample%20Timelines">GHOSTS GitHub repository</a>.</p>
 <h2 id="prerequisites">Prerequisites<a class="headerlink" href="#prerequisites" title="Permanent link">&para;</a></h2>
 <p>Each browser handler needs a WebDriver that matches the installed browser. GHOSTS looks for it in the same folder as the GHOSTS executable first; if it is not there, Selenium Manager searches <code>PATH</code> and, if the host has internet access, downloads a matching driver.</p>
 <p>Geckodriver ships with the GHOSTS clients (except the Universal <code>linux-arm64</code> build). Chromedriver and msedgedriver are not bundled because they must match the browser's major version, so on offline hosts place a matching one next to the GHOSTS executable:</p>

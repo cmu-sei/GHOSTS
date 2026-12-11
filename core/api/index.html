@@ -2712,7 +2712,7 @@ know the old address keep working while you move them.</p>
 </thead>
 <tbody>
 <tr>
-<td>NPC clients (Universal, Windows, Lite)</td>
+<td>NPC clients (Universal, Lite)</td>
 <td><code>ApiRootUrl</code> in <code>application.json</code></td>
 <td><code>http://range.example.org/ghosts/api</code></td>
 </tr>
@@ -2738,7 +2738,7 @@ know the old address keep working while you move them.</p>
 </tr>
 </tbody>
 </table>
-<p>The clients find their live connection from <code>ApiRootUrl</code>: Universal and Windows use <code>&lt;ApiRootUrl&gt;/clientHub</code>
+<p>The clients find their live connection from <code>ApiRootUrl</code>: Universal uses <code>&lt;ApiRootUrl&gt;/clientHub</code>
 (<code>/ghosts/api/clientHub</code>), and Lite uses the address without <code>/api</code> (<code>/ghosts/clientHub</code>). GraySpace's addresses
 are configuration, not worked out by GHOSTS, so set them with the path.</p>
 <p><strong>In development</strong>, <code>GHOSTS_BASE_PATH=/ghosts npm start</code> serves the UI at <code>http://localhost:4200/ghosts/</code> and forwards

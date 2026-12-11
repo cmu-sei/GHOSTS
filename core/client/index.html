@@ -660,15 +660,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#the-windows-client" class="md-nav__link">
+  <a href="#windows-client" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The Windows Client
+        Windows Client
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="The Windows Client">
+    <nav class="md-nav" aria-label="Windows Client">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -961,21 +961,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#universallinux-client-wont-start" class="md-nav__link">
+  <a href="#linux-client-wont-start" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Universal/Linux Client Won't Start
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#windows-client-net-framework-not-found" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Windows Client: .NET Framework Not Found
+        Linux Client Won't Start
       
     </span>
   </a>
@@ -2601,12 +2590,12 @@
 <p>The API server is optional but provides logging, reporting, and remote administration features. Without the API, client management must be handled through other means such as Ansible or similar.</p>
 </details>
 <p>The GHOSTS client should be run as a regular user, not as an administrator or root, to accurately simulate user behavior.</p>
-<h2 id="the-windows-client">The Windows Client<a class="headerlink" href="#the-windows-client" title="Permanent link">&para;</a></h2>
-<p>GHOSTS on Windows (supporting Win7, 10, 11, and corresponding server versions) is a .NET Console application that performs various user activities. Install the client in a directory like <code>c:\exercise\ghosts\</code>. Verify one client before deploying to multiple machines and configure it with the API base URL.</p>
+<h2 id="windows-client">Windows Client<a class="headerlink" href="#windows-client" title="Permanent link">&para;</a></h2>
+<p>GHOSTS on Windows (supporting Windows 10, 11, and corresponding server versions) is a .NET Console application that performs various user activities. Install the client in a directory like <code>c:\exercise\ghosts\</code>. Verify one client before deploying to multiple machines and configure it with the API base URL.</p>
 <h3 id="windows-installation">Windows Installation<a class="headerlink" href="#windows-installation" title="Permanent link">&para;</a></h3>
 <ul>
-<li>Ensure the <a href="https://go.microsoft.com/fwlink/?LinkId=2099467">Microsoft DotNet 4.6.1 runtime</a> is installed.</li>
-<li><a href="https://github.com/cmu-sei/GHOSTS/releases/latest">Download the latest client</a> and unzip it to <code>c:\exercise\ghosts</code>.</li>
+<li>Ensure the <a href="https://dotnet.microsoft.com/download/dotnet/11.0">.NET 11 Desktop Runtime</a> is installed.</li>
+<li><a href="https://github.com/cmu-sei/GHOSTS/releases/latest">Download the latest Windows client</a> and unzip it to <code>c:\exercise\ghosts</code>.</li>
 <li>Adjust <code>config/application.{json|yaml}</code> to point to your API server.</li>
 <li>Run the executable at <code>c:\exercise\ghosts\ghosts.exe</code> to setup and start GHOSTS.</li>
 </ul>
@@ -2818,7 +2807,7 @@
 <span class="nt">HandlersIsEnabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 <span class="nt">DisableStartup</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 </code></pre></div>
-<p><code>ResourceControl.ManageProcesses</code> (default <code>true</code>) lets GHOSTS close the applications its timeline handlers run, such as browsers and their drivers and Office apps. This happens at startup, at shutdown, when a timeline is stopped, and when a handler goes idle outside its <code>UtcTimeOn</code>/<code>UtcTimeOff</code> window (Outlook is left open then). Processes are matched by name, so this also closes copies of those applications that GHOSTS did not start. On Windows, only processes in GHOSTS' own session are closed, so when GHOSTS runs in a user's session, services, SYSTEM tasks and other users' sessions are left alone. Shells (<code>cmd</code>, <code>powershell</code>) and <code>curl</code> are not closed by name, since their handlers wait for them to exit. Set it to <code>false</code> on machines where people work alongside GHOSTS. <code>ResourceControl.ManageBrowserProcesses</code> (default <code>false</code>) additionally lets the universal client close excess browser processes while running.</p>
+<p><code>ResourceControl.ManageProcesses</code> (default <code>true</code>) lets GHOSTS close the applications its timeline handlers run, such as browsers and their drivers and Office apps. This happens at startup, at shutdown, when a timeline is stopped, and when a handler goes idle outside its <code>UtcTimeOn</code>/<code>UtcTimeOff</code> window (Outlook is left open then). Processes are matched by name, so this also closes copies of those applications that GHOSTS did not start. On Windows, only processes in GHOSTS' own session are closed, so when GHOSTS runs in a user's session, services, SYSTEM tasks and other users' sessions are left alone. Shells (<code>cmd</code>, <code>powershell</code>) and <code>curl</code> are not closed by name, since their handlers wait for them to exit. Set it to <code>false</code> on machines where people work alongside GHOSTS. <code>ResourceControl.ManageBrowserProcesses</code> (default <code>false</code>) additionally lets the client close excess browser processes while running.</p>
 <hr />
 <h3 id="timeline-configuration">Timeline configuration<a class="headerlink" href="#timeline-configuration" title="Permanent link">&para;</a></h3>
 <p>The <code>timeline.{json|yaml}</code> file defines the agent’s daily tasks, such as browsing websites, creating documents, and executing commands. The default settings provide a solid starting point, showcasing a variety of possible configurations. However, the customization options are vast—so feel free to experiment and tailor the setup to suit your needs.</p>
@@ -2920,7 +2909,7 @@
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <h3 id="clients-arent-running-immediately-exiting-throwing-exceptions-etc">Clients aren't running (immediately exiting, throwing exceptions, etc.)<a class="headerlink" href="#clients-arent-running-immediately-exiting-throwing-exceptions-etc" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong>.NET Framework</strong>: Is the .NET Framework runtime 4.x installed on the machine?</li>
+<li><strong>.NET</strong>: Is the .NET 11 runtime installed on the machine?</li>
 <li><strong>GPO Whitelisting</strong>: If GPO is whitelisting apps, is <code>ghosts.exe</code> on the whitelist?</li>
 <li><strong>Manual Execution</strong>: Does the client run when you double-click the <code>.exe</code> file?</li>
 <li><strong>Event Logs</strong>: Are there any reports in the Windows application event logs?</li>
@@ -2956,20 +2945,13 @@
 ./kill-ghosts.sh
 </code></pre></div></p>
 <p>Both scripts stop the GHOSTS client and any browser/driver processes it spawned.</p>
-<h3 id="universallinux-client-wont-start">Universal/Linux Client Won't Start<a class="headerlink" href="#universallinux-client-wont-start" title="Permanent link">&para;</a></h3>
+<h3 id="linux-client-wont-start">Linux Client Won't Start<a class="headerlink" href="#linux-client-wont-start" title="Permanent link">&para;</a></h3>
 <ul>
-<li><strong>Check .NET version:</strong> Run <code>dotnet --version</code> and confirm .NET 11 (or later) is installed. The Universal client targets .NET 11.</li>
+<li><strong>Check .NET version:</strong> Run <code>dotnet --version</code> and confirm .NET 11 (or later) is installed. The client targets .NET 11.</li>
 <li><strong>Permission denied:</strong> Ensure <code>ghosts.client.universal.dll</code> is readable. Do not run as root — browser drivers may fail under root.</li>
 <li><strong>Missing libicu:</strong> On minimal Linux images, install ICU: <code>sudo apt install libicu-dev</code> (Debian/Ubuntu) or <code>sudo dnf install libicu</code> (Fedora/RHEL).</li>
 <li><strong>Configuration errors:</strong> Verify <code>config/application.yaml</code> exists and <code>ApiRootUrl</code> points to a reachable API (include the <code>/api</code> suffix).</li>
 </ul>
-<h3 id="windows-client-net-framework-not-found">Windows Client: .NET Framework Not Found<a class="headerlink" href="#windows-client-net-framework-not-found" title="Permanent link">&para;</a></h3>
-<p>If you see an error like "This application requires .NET Framework 4.6.1 or later":</p>
-<ol>
-<li>Download the <a href="https://go.microsoft.com/fwlink/?LinkId=2099467">.NET Framework 4.6.1 runtime</a>.</li>
-<li>Run the installer and restart the machine.</li>
-<li>Verify with: <code>reg query "HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" /v Release</code></li>
-</ol>
 <h3 id="client-reports-connection-refused-to-api">Client Reports "Connection Refused" to API<a class="headerlink" href="#client-reports-connection-refused-to-api" title="Permanent link">&para;</a></h3>
 <ol>
 <li>Verify the API is running: <code>curl http://YOUR-API-HOST:5000/api</code></li>
@@ -2981,7 +2963,7 @@
 <div class="highlight"><pre><span></span><code><span class="c1"># Windows</span>
 ghosts.exe<span class="w"> </span>--version
 
-<span class="c1"># Universal</span>
+<span class="c1"># Linux</span>
 dotnet<span class="w"> </span>ghosts.client.universal.dll<span class="w"> </span>--version
 </code></pre></div>
 
