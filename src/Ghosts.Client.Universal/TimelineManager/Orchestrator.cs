@@ -9,6 +9,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using Ghosts.Client.Infrastructure;
 using Ghosts.Client.Universal.Handlers;
 using Ghosts.Client.Universal.Infrastructure;
 using Ghosts.Domain.Code;
@@ -237,6 +238,8 @@ public class Orchestrator
             try
             {
                 _log.Trace("SafetyNet loop beginning");
+
+                FileListing.FlushList();
 
                 foreach (var handler in timeline.TimeLineHandlers)
                 {

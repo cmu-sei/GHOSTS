@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Ghosts.Domain.Code;
@@ -22,36 +23,24 @@ public static class FileListing
     private static readonly Logger _log = LogManager.GetCurrentClassLogger();
     private static readonly string _fileName = ApplicationDetails.InstanceFiles.FilesCreated;
     private static readonly object _locked = new object();
-    private static readonly object _safetyLocked = new object();
     private static readonly int _sleepTime = 10000;
 
     // Need CancellationToken to sleep the correct task and also to throw if the task is cancelled
-    // DO NOT CALL THIS. It hangs up GHOSTS with a continual file locked problem for the PPT/Excel/Word/LightHandlers that call this.
-    // The FlushList() method is that uses this file is never called, so there is no need to add to the file listing.
-    // A watcher handler should be used to delete files that are older than a certain age, and the file listing is not needed for that.
     public static void Add(string path, HandlerType handlerType, CancellationToken Token)
     {
         try
         {
-            if (!File.Exists(_fileName))
-                File.Create(_fileName);
-
-            if (!Monitor.IsEntered(_safetyLocked)) //checking if safety net is currently flushing cache
+            lock (_locked) //if a thread has entered, the others will wait
             {
-                lock (_locked) //if a thread has entered, the others will wait
+                // IsFileLocked reports a missing file as locked; AppendAllText creates it
+                while (File.Exists(_fileName) && new FileInfo(_fileName).IsFileLocked())
                 {
-                    while (new FileInfo(_fileName).IsFileLocked())
-                    {
-                        _log.Trace($"{_fileName} is locked, sleeping for {_sleepTime}...");
-                        if (Token.WaitHandle.WaitOne(_sleepTime)) Token.ThrowIfCancellationRequested();
-                    }
-
-                    File.AppendAllText(_fileName, $"{DateTime.UtcNow}|{handlerType}|{path}{Environment.NewLine}");
+                    _log.Trace($"{_fileName} is locked, sleeping for {_sleepTime}...");
+                    if (Token.WaitHandle.WaitOne(_sleepTime)) Token.ThrowIfCancellationRequested();
                 }
-            }
-            else //sleep if safety net is being safe
-            {
-                if (Token.WaitHandle.WaitOne(5000)) Token.ThrowIfCancellationRequested();
+
+                File.AppendAllText(_fileName,
+                    $"{DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)}|{handlerType}|{path}{Environment.NewLine}");
             }
         }
         catch (Exception e)
@@ -63,15 +52,17 @@ public static class FileListing
     public static int GetFileCount(HandlerType handlerType, int maxAgeInHours)
     {
         if (!File.Exists(_fileName))
-        {
-            File.Create(_fileName);
             return 0;
-        }
 
         return File.ReadAllLines(_fileName).Where(x => x.Contains($"|{handlerType}|") && !x.EndsWith(".pdf"))
-            .Select(line => Convert.ToDateTime(line.Split("|").ToArray()[0]))
+            .Select(line => TryParseDate(line.Split("|").ToArray()[0], out var date) ? date : DateTime.MinValue)
             .Count(date => date > (DateTime.UtcNow.AddHours(-maxAgeInHours)));
     }
+
+    // Entries written by older clients used the current culture's default format
+    private static bool TryParseDate(string value, out DateTime date) =>
+        DateTime.TryParseExact(value, "o", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out date) ||
+        DateTime.TryParse(value, out date);
 
     public static string GetRandomFile(HandlerType handlerType)
     {
@@ -109,7 +100,12 @@ public static class FileListing
                 var arr = line.Split("|").ToArray();
                 if (arr.Count() > 2)
                 {
-                    var date = Convert.ToDateTime(arr[0]);
+                    if (!TryParseDate(arr[0], out var date))
+                    {
+                        _log.Warn($"Could not parse date of entry {line}, removing it");
+                        deletedFiles.Add(line);
+                        continue;
+                    }
                     var handlerType = arr[1];
                     var path = arr[2];
                     if (date < (DateTime.UtcNow.AddHours(-Program.Configuration.OfficeDocsMaxAgeInHours)))
@@ -165,7 +161,7 @@ public static class FileListing
 
             if (deletedFiles.Count < 0) return;
 
-            lock (_safetyLocked)
+            lock (_locked)
             {
                 var recordsToWrite = new List<string>();
                 foreach (var line in File.ReadAllLines(_fileName))

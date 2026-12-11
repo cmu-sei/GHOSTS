@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-windows'">
+      <AssemblyName>ghosts</AssemblyName>
       <DefineConstants>$(DefineConstants);WINDOWS_BUILD</DefineConstants>
       <UseWindowsForms>true</UseWindowsForms>
       <RuntimeIdentifiers>win-x64;win-x86</RuntimeIdentifiers>
@@ -51,6 +52,7 @@
     <PackageReference Include="MailKit" Version="4.18.2"/>
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.0"/>
     <PackageReference Include="System.Management" Version="11.0.0"/>
+    <PackageReference Include="System.DirectoryServices.AccountManagement" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0-windows'"/>
     <PackageReference Include="Microsoft.Office.Interop.Outlook" Version="15.0.4797.1004">
       <EmbedInteropTypes>true</EmbedInteropTypes>   
     </PackageReference>

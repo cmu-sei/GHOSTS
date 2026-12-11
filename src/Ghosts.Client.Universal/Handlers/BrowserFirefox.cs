@@ -107,6 +107,7 @@ public class BrowserFirefox(Timeline timeline, TimelineHandler handler, Cancella
     protected override Task RunOnce()
     {
         BrowserType = HandlerType.BrowserFirefox;
+        PrepareNewBrowser();
         try
         {
             Driver = GetDriver(this.Handler, out var processId);
@@ -131,7 +132,7 @@ public class BrowserFirefox(Timeline timeline, TimelineHandler handler, Cancella
 
             if (this.Handler.Loop)
             {
-                while (true)
+                while (!Restart)
                 {
                     if (Driver.CurrentWindowHandle == null)
                     {

@@ -23,6 +23,7 @@ namespace Ghosts.Client.Universal.Handlers;
         protected override Task RunOnce()
         {
             BrowserType = HandlerType.BrowserEdge;
+            PrepareNewBrowser();
             try
             {
                 using (Driver = GetDriver(this.Handler, out var processId))
@@ -47,7 +48,7 @@ namespace Ghosts.Client.Universal.Handlers;
 
                     if (this.Handler.Loop)
                     {
-                        while (true)
+                        while (!Restart)
                         {
                             if (Driver.CurrentWindowHandle == null)
                             {

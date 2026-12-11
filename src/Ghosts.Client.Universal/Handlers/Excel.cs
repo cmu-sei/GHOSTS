@@ -207,7 +207,7 @@ public class Excel(Timeline entireTimeline, TimelineHandler timelineHandler, Can
                     if (string.IsNullOrEmpty(document.Path))
                     {
                         document.SaveAs(path);
-                        //FileListing.Add(path, handler.HandlerType);
+                        FileListing.Add(path, handler.HandlerType, Token);
                         _log.Trace($"{handler.HandlerType} saving new file: {path}");
                     }
                     else
@@ -232,7 +232,7 @@ public class Excel(Timeline entireTimeline, TimelineHandler timelineHandler, Can
                             ? $"{defaultSaveDirectory}\\{RandomFilename.Generate()}.pdf"
                             : path.Replace(".xlsx", ".pdf");
                         // Save document into PDF Format
-                        document.ExportAsFixedFormat(17,
+                        document.ExportAsFixedFormat(0, //0 = xlTypePDF
                             pdfFileName);
                         // end save as pdf
 
@@ -244,7 +244,7 @@ public class Excel(Timeline entireTimeline, TimelineHandler timelineHandler, Can
                             Trackable = timelineEvent.TrackableId,
                             StartedUtc = started
                         });
-                        //FileListing.Add(pdfFileName, handler.HandlerType);
+                        FileListing.Add(pdfFileName, handler.HandlerType, Token);
                     }
 
                     if (_random.Next(100) < 50)

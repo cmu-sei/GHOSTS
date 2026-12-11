@@ -35,7 +35,7 @@ namespace Ghosts.Client.Universal.Infrastructure
 
                 if (!Program.Configuration.AllowMultipleInstances)
                 {
-                    // Other instances run as "Ghosts.Client.Universal", or as "dotnet" when started with "dotnet Ghosts.Client.Universal.dll"
+                    // Other instances run under the application name, or as "dotnet" when started with "dotnet Ghosts.Client.Universal.dll"
                     cleanupList.Add(ApplicationDetails.Name);
                     foreach (var pid in ProcessManager.GetDotnetHostedPids(ApplicationDetails.Name))
                     {
