@@ -7,7 +7,7 @@ This guide covers deploying the GHOSTS API stack and connecting clients to it. T
 **New to GHOSTS?** Start with the API stack first, then connect one or more clients.
 
 ???+ info "Stability"
-    GHOSTS 9 is released and actively used in production exercises. The **API**, **domain models**, **Docker Compose stack**, and **Windows/Universal clients** are stable. Newer features — the **Chronicle link** to Mission Control, **n8n integration**, and **Belief Engine** — are under active development and may change between minor releases.
+    GHOSTS 9 is released and actively used in production exercises. The **API**, **domain models**, **Docker Compose stack**, and **Universal client** are stable. Newer features — the **Chronicle link** to Mission Control, **n8n integration**, and **Belief Engine** — are under active development and may change between minor releases.
 
 ---
 
@@ -128,11 +128,10 @@ GHOSTS clients simulate realistic user activity on target machines. Install one 
 
 | Client | Runtime | OS | Best For |
 |--------|---------|----|----------|
-| **Windows** | [.NET Framework 4.6.1+](https://go.microsoft.com/fwlink/?LinkId=2099467) | Windows 7/10/11, Server 2012+ | Full Office/browser/RDP automation. Use when participants observe the desktop. |
-| **Universal** | [.NET 11](https://dotnet.microsoft.com/download/dotnet/11.0) | Windows, Linux, macOS | Cross-platform, 38+ handlers. **Default choice** for Linux or mixed environments. |
+| **Universal** | [.NET 11](https://dotnet.microsoft.com/download/dotnet/11.0) | Windows, Linux, macOS | Full Office/browser/RDP automation, 38+ handlers. **Default choice**; use when participants observe the desktop. |
 | **Lite** | [.NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) | Windows, Linux | Lightweight traffic generation without real apps. Run 100-500+ NPCs per host. |
 
-> **Not sure?** Start with **Universal**. Switch to **Windows** only if you need Office automation, or to **Lite** if you need high NPC density on limited hardware.
+> **Not sure?** Start with **Universal**. Switch to **Lite** if you need high NPC density on limited hardware.
 
 ### Prerequisites
 
@@ -144,11 +143,11 @@ For browser automation, GHOSTS uses the WebDriver in the same directory as the G
 - **Chrome/Chromium**: [ChromeDriver](https://chromedriver.chromium.org/downloads)
 - **Edge**: [msedgedriver](https://developer.microsoft.com/en-us/microsoft-edge/tools/webdriver/)
 
-### :material-microsoft-windows: Windows Client
+### :material-microsoft-windows: Universal Client on Windows
 
-**Requirements:** [.NET Framework 4.6.1 runtime](https://go.microsoft.com/fwlink/?LinkId=2099467) or later (runtime only, SDK not required).
+**Requirements:** [.NET 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/11.0) (runtime only, SDK not required).
 
-1. [Download the latest Windows client](https://github.com/cmu-sei/GHOSTS/releases/latest)
+1. [Download the latest Universal client for Windows](https://github.com/cmu-sei/GHOSTS/releases/latest) (`win-x64` or `win-x86`)
 2. Extract to a directory (e.g., `C:\ghosts`)
 3. Edit `config/application.json`:
    ```json
@@ -158,13 +157,13 @@ For browser automation, GHOSTS uses the WebDriver in the same directory as the G
    ```
 4. Run `ghosts.exe`
 
-### :material-linux: Linux / Universal Client
+### :material-linux: Universal Client on Linux
 
 **Requirements:** [.NET 11 runtime](https://dotnet.microsoft.com/download/dotnet/11.0) (runtime only, SDK not required).
 
 For Ubuntu 24.04, use the [snap installation](https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu-install?pivots=os-linux-ubuntu-2404&tabs=dotnet8).
 
-1. [Download the latest Universal client](https://github.com/cmu-sei/GHOSTS/releases/latest)
+1. [Download the latest Universal client for Linux](https://github.com/cmu-sei/GHOSTS/releases/latest)
 2. Extract to a directory (e.g., `~/ghosts`)
 3. Edit `config/application.yaml`:
    ```yaml

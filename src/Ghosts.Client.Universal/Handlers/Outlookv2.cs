@@ -1209,7 +1209,7 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
 
             _log.Trace("Redemtion SafeMailItem was sent successfully");
 
-            // Cached Exchange mode holds Redemption-submitted mail until Outlook syncs (Windows client does this too).
+            // Cached Exchange mode holds Redemption-submitted mail until Outlook syncs.
             if (config.SetForcedSendReceive)
             {
                 _log.Trace("Forcing mapi - send and receive, then sleeping for 3000");

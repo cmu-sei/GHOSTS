@@ -1,6 +1,6 @@
 # Remote Desktop Protocol (RDP) Configuration
 
-The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Windows/Sample%20Timelines/Rdp.json>
+The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Universal/Sample%20Timelines/Rdp.json>
 
 Each CommandArg is of the form shown below, if multiple CommandArgs are present a random one is chosen for execution on each cycle.
 

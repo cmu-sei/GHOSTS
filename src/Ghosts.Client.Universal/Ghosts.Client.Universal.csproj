@@ -134,6 +134,9 @@
     <None Update="kill-ghosts.sh">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Update="kill-ghosts.bat">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <Content Update="config\Aws.json">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>

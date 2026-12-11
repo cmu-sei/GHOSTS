@@ -122,13 +122,13 @@ know the old address keep working while you move them.
 
 | Caller | Setting | Example |
 |---|---|---|
-| NPC clients (Universal, Windows, Lite) | `ApiRootUrl` in `application.json` | `http://range.example.org/ghosts/api` |
+| NPC clients (Universal, Lite) | `ApiRootUrl` in `application.json` | `http://range.example.org/ghosts/api` |
 | Pandora | `ApplicationConfiguration:Ghosts:ApiUrl` | `http://range.example.org/ghosts/api` |
 | n8n workflows | the GHOSTS address in their HTTP nodes | `http://range.example.org/ghosts/api/...` |
 | MCP tool | `GHOSTS_API_BASE_URL` | `http://range.example.org/ghosts` |
 | GraySpace terrain | `TerrainProvider:GhostsApiUrl` and `ClientUrl` | include `/ghosts` |
 
-The clients find their live connection from `ApiRootUrl`: Universal and Windows use `<ApiRootUrl>/clientHub`
+The clients find their live connection from `ApiRootUrl`: Universal uses `<ApiRootUrl>/clientHub`
 (`/ghosts/api/clientHub`), and Lite uses the address without `/api` (`/ghosts/clientHub`). GraySpace's addresses
 are configuration, not worked out by GHOSTS, so set them with the path.
 

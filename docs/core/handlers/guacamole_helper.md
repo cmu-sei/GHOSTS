@@ -1,11 +1,11 @@
 # Guacamole Helper Configuration
 
 
-The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Windows/Sample%20Timelines/BrowserChromeGuacamole.json>)
+The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Universal/Sample%20Timelines/BrowserChromeGuacamole.json>)
 
 The 'guacamole' command for a browser handler drives an [Apache Guacamole](https://guacamole.apache.org/) web gateway: it logs into the Guacamole website, opens a connection, types commands into it or holds it open for a while, and then logs out.
 
-It is a `"Command": "guacamole"` event on the `BrowserChrome` or `BrowserFirefox` handlers and works in both the Windows and the Universal clients. `BrowserEdge` uses the same base handler, but it is untested. It has been tested against Guacamole 1.6.0 and 1.5.5.
+It is a `"Command": "guacamole"` event on the `BrowserChrome` or `BrowserFirefox` handlers. `BrowserEdge` uses the same base handler, but it is untested. It has been tested against Guacamole 1.6.0 and 1.5.5.
 
 The handlerArgs for the guacamole command are:
 

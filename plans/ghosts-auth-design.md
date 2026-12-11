@@ -139,7 +139,7 @@ the scenario of the execution named in `?executionId=`. All three are checked wh
 
 | Caller | Change |
 |---|---|
-| NPC clients (Universal, Windows, Lite) | None |
+| NPC clients (Universal, Lite) | None |
 | Pandora | Sends `Authorization: Bearer $GHOSTS_API_KEY` when the variable is set (`GhostsService.cs`) |
 | n8n workflows | Their HTTP Request nodes send `Bearer {{$env.GHOSTS_API_KEY}}`. The n8n container already lets nodes read env vars. |
 | MCP tool | None; it already sends `GHOSTS_API_TOKEN` as a bearer token |

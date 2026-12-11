@@ -243,7 +243,7 @@ scenario when GHOSTS still authored them; the role is kept for the memberships t
 
 ## Machine callers
 
-**NPC clients (Universal, Windows, Lite) need nothing.** Their report-in endpoints and their live connection stay
+**NPC clients (Universal, Lite) need nothing.** Their report-in endpoints and their live connection stay
 open in every mode, because clients already deployed on range machines can't be given credentials. These are always
 open:
 

@@ -1,7 +1,7 @@
 # Blog Helper Configuration
 
 
-The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Windows/Sample%20Timelines/BrowserChromeBlogDrupal.json>
+The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Universal/Sample%20Timelines/BrowserChromeBlogDrupal.json>
 
 The 'blog' command for a browser handler allows browse/deletion/upload/reply from a blog site.
 

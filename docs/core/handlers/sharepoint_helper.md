@@ -1,7 +1,7 @@
 # Sharepoint Helper Configuration
 
 
-The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Windows/Sample%20Timelines/BrowserChromeSharepoint.json>
+The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Universal/Sample%20Timelines/BrowserChromeSharepoint.json>
 
 The 'sharepoint' command for a browser handler allows download/deletion/upload from a sharepoint site.  
 
