@@ -1,8 +1,11 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Ghosts.Client.Universal.Infrastructure.Email;
@@ -18,6 +21,12 @@ using ReportItem = Ghosts.Domain.Code.ReportItem;
 
 namespace Ghosts.Client.Universal.Handlers;
 
+/// <summary>
+/// Sends and reads email over SMTP/IMAP. Commands: reply, read, download, anything else sends.
+/// download: ["subject contains", "from contains or empty", "attachment file name or *", "destination folder", optional "open"]
+/// saves that attachment of the most recently received INBOX email that matches into the folder, without overwriting,
+/// and with "open" starts it with its default program.
+/// </summary>
 public class Outlook(Timeline timeline, TimelineHandler handler, CancellationToken token)
     : BaseHandler(timeline, handler, token)
 {
@@ -84,6 +93,9 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
                     case "READ":
                         await HandleRead(imapHost, imapPort, imapUseSsl, username, password, timelineEvent);
                         break;
+                    case "DOWNLOAD":
+                        await HandleDownload(imapHost, imapPort, imapUseSsl, username, password, timelineEvent);
+                        break;
                     default:
                         await HandleSend(smtpHost, smtpPort, smtpUseSsl, username, password, timelineEvent);
                         break;
@@ -142,15 +154,14 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
         var inbox = imap.Inbox;
         await inbox.OpenAsync(FolderAccess.ReadWrite, Token);
 
-        var uids = await inbox.SearchAsync(SearchQuery.NotSeen, Token);
-        if (!uids.Any())
+        var (subject, from) = MatchFilter(timelineEvent.Command, timelineEvent.CommandArgs);
+        if (await PickUid(inbox, subject, from, Token) is not { } uid)
         {
             _log.Trace("Outlook REPLY: no unread messages found");
             await imap.DisconnectAsync(true, Token);
             return;
         }
 
-        var uid = uids.First();
         var original = await inbox.GetMessageAsync(uid, Token);
 
         // Compose reply
@@ -215,15 +226,14 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
         var inbox = imap.Inbox;
         await inbox.OpenAsync(FolderAccess.ReadWrite, Token);
 
-        var uids = await inbox.SearchAsync(SearchQuery.NotSeen, Token);
-        if (!uids.Any())
+        var (subject, from) = MatchFilter(timelineEvent.Command, timelineEvent.CommandArgs);
+        if (await PickUid(inbox, subject, from, Token) is not { } uid)
         {
             _log.Trace("Outlook READ: no unread messages found");
             await imap.DisconnectAsync(true, Token);
             return;
         }
 
-        var uid = uids.First();
         var message = await inbox.GetMessageAsync(uid, Token);
 
         // Mark as read
@@ -239,6 +249,133 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
             Trackable = timelineEvent.TrackableId,
             StartedUtc = started
         });
+    }
+
+    private async Task HandleDownload(string imapHost, int imapPort, bool imapUseSsl,
+        string username, string password, TimelineEvent timelineEvent)
+    {
+        var started = DateTime.UtcNow;
+        var args = timelineEvent.CommandArgs ?? [];
+        string Arg(int i) => args.ElementAtOrDefault(i)?.ToString() ?? string.Empty;
+
+        using var imap = new ImapClient();
+        await imap.ConnectAsync(imapHost, imapPort, imapUseSsl, Token);
+        await imap.AuthenticateAsync(username, password, Token);
+
+        var inbox = imap.Inbox;
+        await inbox.OpenAsync(FolderAccess.ReadWrite, Token);
+
+        // Fetches every envelope in INBOX; a server-side SEARCH would scale better for large inboxes
+        var summaries = await inbox.FetchAsync(0, -1, MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope, Token);
+        var uid = NewestMatch(summaries, Arg(0), Arg(1)).UniqueId;
+        var message = await inbox.GetMessageAsync(uid, Token);
+        var attachment = PickAttachment(message, Arg(2));
+
+        var path = SavePath(Arg(3), attachment.ContentDisposition?.FileName ?? attachment.ContentType.Name);
+        await SaveAttachment(attachment, path, Token);
+
+        await inbox.AddFlagsAsync(uid, MessageFlags.Seen, true, Token);
+        await imap.DisconnectAsync(true, Token);
+
+        var open = string.Equals(Arg(4), "open", StringComparison.OrdinalIgnoreCase);
+        if (open)
+            Process.Start(OpenStartInfo(path))?.Dispose();
+
+        _log.Trace($"Outlook downloaded {path} from {message.Subject}{(open ? " and opened it" : "")}");
+        Report(new ReportItem
+        {
+            Handler = Handler.HandlerType.ToString(),
+            Command = timelineEvent.Command,
+            Arg = $"{message.Subject} -> {path}{(open ? " (opened)" : "")}",
+            Trackable = timelineEvent.TrackableId,
+            StartedUtc = started
+        });
+    }
+
+    /// <summary>
+    /// The email to read or reply to: the oldest unread one (null when none is unread) without a subject, otherwise the
+    /// newest one, read or unread, whose subject (and sender, if given) contains the text.
+    /// </summary>
+    internal static async Task<UniqueId?> PickUid(IMailFolder inbox, string subject, string from, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(subject))
+        {
+            var uids = await inbox.SearchAsync(SearchQuery.NotSeen, token);
+            return uids.Count > 0 ? uids[0] : null;
+        }
+
+        var summaries = await inbox.FetchAsync(0, -1, MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope, token);
+        return NewestMatch(summaries, subject, from).UniqueId;
+    }
+
+    /// <summary>The subject and sender to match: read's args 0 and 1, reply's args 8 and 9 (after its send args).</summary>
+    internal static (string Subject, string From) MatchFilter(string command, List<object> commandArgs)
+    {
+        var first = string.Equals(command, "reply", StringComparison.OrdinalIgnoreCase) ? 8 : 0;
+        string Arg(int i) => commandArgs?.ElementAtOrDefault(i)?.ToString() ?? string.Empty;
+        return (Arg(first), Arg(first + 1));
+    }
+
+    internal static IMessageSummary NewestMatch(IEnumerable<IMessageSummary> messages, string subject, string from)
+    {
+        return messages
+                   .Where(m => (m.Envelope?.Subject ?? string.Empty).Contains(subject, StringComparison.OrdinalIgnoreCase))
+                   .Where(m => string.IsNullOrEmpty(from) ||
+                               (m.Envelope?.From?.ToString() ?? string.Empty).Contains(from, StringComparison.OrdinalIgnoreCase))
+                   .MaxBy(m => m.UniqueId.Id)
+               ?? throw new FileNotFoundException(string.IsNullOrEmpty(from)
+                   ? $"no email with subject '{subject}'"
+                   : $"no email with subject '{subject}' from '{from}'");
+    }
+
+    internal static MimeEntity PickAttachment(MimeMessage message, string fileName)
+    {
+        return message.Attachments.FirstOrDefault(a => fileName == "*" ||
+                   string.Equals(a.ContentDisposition?.FileName ?? a.ContentType.Name, fileName, StringComparison.OrdinalIgnoreCase))
+               ?? throw new FileNotFoundException($"no attachment '{fileName}' in '{message.Subject}'");
+    }
+
+    internal static async Task SaveAttachment(MimeEntity attachment, string path, CancellationToken token)
+    {
+        var file = new FileStream(path, FileMode.CreateNew);
+        try
+        {
+            await using (file)
+            {
+                if (attachment is MessagePart attached)
+                    await attached.Message.WriteToAsync(file, token);
+                else
+                    await ((MimePart)attachment).Content.DecodeToAsync(file, token);
+            }
+        }
+        catch
+        {
+            File.Delete(path);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The path to save an attachment to: the folder with %VAR% and $VAR expanded (created if missing), the attachment's
+    /// own file name without any path from the email, and " (1)", " (2)"... added instead of overwriting.
+    /// </summary>
+    /// <summary>Starts the file with the program the OS associates with its extension; an executable runs itself.</summary>
+    internal static ProcessStartInfo OpenStartInfo(string path) => new(path) { UseShellExecute = true };
+
+    internal static string SavePath(string folder, string attachmentName)
+    {
+        folder = Regex.Replace(Environment.ExpandEnvironmentVariables(folder), @"\$(\w+)",
+            m => Environment.GetEnvironmentVariable(m.Groups[1].Value) ?? m.Value);
+        Directory.CreateDirectory(folder);
+
+        var name = Regex.Replace(Path.GetFileName((attachmentName ?? string.Empty).Replace('\\', '/')), @"[\x00-\x1f:*?""<>|]", "_");
+        if (name.Trim('.', ' ').Length == 0)
+            name = "attachment";
+
+        var path = Path.Combine(folder, name);
+        for (var i = 1; File.Exists(path) || Directory.Exists(path); i++)
+            path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(name)} ({i}){Path.GetExtension(name)}");
+        return path;
     }
 
     internal static string ReplySender(List<object> commandArgs, string username)

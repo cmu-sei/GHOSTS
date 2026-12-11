@@ -127,3 +127,30 @@ For replying to emails (reply):
 - [5] "Random+Parent": Body of the reply. "Random+Parent" format is the reply then the original message below - as is typically seen in email threads.
 - [6] "Parent": HTML or plain text. "Parent" uses the format of the original message.
 - [7] "": Not used in replies.
+- [8] Optional: text the subject contains (case-insensitive). Empty or missing replies to the oldest unread email, as before. Otherwise the most recently received matching email is used, read or unread; if none matches, the event fails and nothing is sent.
+- [9] Optional: text the sender contains, or "" for any sender. Only used with [8].
+
+```json
+{ "Command": "reply", "CommandArgs": ["{{email}}", "All", "All", "All", "Parent", "Parent+Random", "Parent", "", "Invoice", "boss@"] }
+```
+
+For reading an email (read), the universal client reads INBOX over IMAP and marks the email read:
+
+- [0] Optional: text the subject contains (case-insensitive). Empty or missing reads the oldest unread email; with none unread, nothing happens. Otherwise the most recently received matching email is used, read or unread; if none matches, the event fails.
+- [1] Optional: text the sender contains, or "" for any sender. Only used with [0].
+
+```json
+{ "Command": "read", "CommandArgs": ["Invoice", "boss@"] }
+```
+
+For downloading an attachment (download), the universal client reads INBOX over IMAP (`imap-host`, `imap-port`, `imap-use-ssl`, `username`, `password` in HandlerArgs). `smtp-host` must be set too: the handler does nothing without it, and `imap-host` defaults to it.
+
+- [0] Text the subject contains (case-insensitive). The most recently received matching email is used, read or unread, and marked read.
+- [1] Text the sender contains, or "" for any sender.
+- [2] The attachment's file name (case-insensitive), or "*" for the first attachment.
+- [3] Destination folder, e.g. `%USERPROFILE%\Downloads` or `$HOME/Downloads`. It is created if missing. Only the attachment's file name is used, and an existing file is never overwritten: " (1)", " (2)"... is added instead.
+- [4] Optional: "open" starts the saved file with the program the operating system associates with its extension (a `.docx` opens in Word). An executable attachment runs.
+
+```json
+{ "Command": "download", "CommandArgs": ["Invoice", "boss@", "invoice.pdf", "%USERPROFILE%\\Downloads", "open"] }
+```
