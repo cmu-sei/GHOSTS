@@ -364,19 +364,32 @@ namespace Ghosts.Api.Infrastructure.Services
                 .OrderByDescending(o => o.CreatedUtc).Skip(skip).Take(take).ToListAsync(ct);
         }
 
+        /// <summary>
+        /// Per active machine, handler and code: the count, and the latest message and target. The database groups and counts,
+        /// then only the latest rows are loaded, so a long window over many agents does not load every error.
+        /// </summary>
         public async Task<List<MachineErrorSummary>> GetErrorSummary(int minutes, CancellationToken ct)
         {
             var since = DateTime.UtcNow.AddMinutes(-minutes);
-            // clients send each handler+code+target at most every 5 minutes, so the window stays small enough to group in memory
-            var errors = await _context.HistoryErrors
+            var errors = _context.HistoryErrors
                 .Where(o => o.CreatedUtc >= since)
-                .Join(_context.Machines.Where(m => m.Status == StatusType.Active), o => o.MachineId, m => m.Id, (o, _) => o)
-                .OrderByDescending(o => o.CreatedUtc)
+                .Join(_context.Machines.Where(m => m.Status == StatusType.Active), o => o.MachineId, m => m.Id, (o, _) => o);
+
+            var groups = await errors
+                .GroupBy(o => new { o.MachineId, o.Handler, o.Code })
+                .Select(g => new { g.Key.MachineId, g.Key.Handler, g.Key.Code, Count = g.Count(), LastSeenUtc = g.Max(o => o.CreatedUtc) })
                 .ToListAsync(ct);
 
-            return errors
-                .GroupBy(o => (o.MachineId, o.Handler, o.Code))
-                .Select(g => new MachineErrorSummary(g.Key.MachineId, g.Key.Handler, g.Key.Code, g.First().Message, g.First().Target, g.Count(), g.First().CreatedUtc))
+            var lastTimes = groups.Select(g => g.LastSeenUtc).Distinct().ToList();
+            // not through the active-machine join: a machine deactivated between the two queries keeps its latest row
+            var latest = await _context.HistoryErrors.Where(o => o.CreatedUtc >= since && lastTimes.Contains(o.CreatedUtc)).ToListAsync(ct);
+
+            return groups
+                .Select(g =>
+                {
+                    var last = latest.First(o => o.MachineId == g.MachineId && o.Handler == g.Handler && o.Code == g.Code && o.CreatedUtc == g.LastSeenUtc);
+                    return new MachineErrorSummary(g.MachineId, g.Handler, g.Code, last.Message, last.Target, g.Count, g.LastSeenUtc);
+                })
                 .OrderByDescending(o => o.LastSeenUtc)
                 .ToList();
         }
