@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -22,8 +23,9 @@ namespace Ghosts.Client.Universal.Handlers;
 
 /// <summary>
 /// Sends and reads email over SMTP/IMAP. Commands: reply, read, download, anything else sends.
-/// download: ["subject contains", "from contains or empty", "attachment file name or *", "destination folder"]
-/// saves that attachment of the most recently received INBOX email that matches into the folder, without overwriting.
+/// download: ["subject contains", "from contains or empty", "attachment file name or *", "destination folder", optional "open"]
+/// saves that attachment of the most recently received INBOX email that matches into the folder, without overwriting,
+/// and with "open" starts it with its default program.
 /// </summary>
 public class Outlook(Timeline timeline, TimelineHandler handler, CancellationToken token)
     : BaseHandler(timeline, handler, token)
@@ -283,12 +285,16 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
         await inbox.AddFlagsAsync(uid, MessageFlags.Seen, true, Token);
         await imap.DisconnectAsync(true, Token);
 
-        _log.Trace($"Outlook downloaded {path} from {message.Subject}");
+        var open = string.Equals(Arg(4), "open", StringComparison.OrdinalIgnoreCase);
+        if (open)
+            Process.Start(OpenStartInfo(path))?.Dispose();
+
+        _log.Trace($"Outlook downloaded {path} from {message.Subject}{(open ? " and opened it" : "")}");
         Report(new ReportItem
         {
             Handler = Handler.HandlerType.ToString(),
             Command = timelineEvent.Command,
-            Arg = $"{message.Subject} -> {path}",
+            Arg = $"{message.Subject} -> {path}{(open ? " (opened)" : "")}",
             Trackable = timelineEvent.TrackableId,
             StartedUtc = started
         });
@@ -317,6 +323,9 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
     /// The path to save an attachment to: the folder with %VAR% and $VAR expanded (created if missing), the attachment's
     /// own file name without any path from the email, and " (1)", " (2)"... added instead of overwriting.
     /// </summary>
+    /// <summary>Starts the file with the program the OS associates with its extension; an executable runs itself.</summary>
+    internal static ProcessStartInfo OpenStartInfo(string path) => new(path) { UseShellExecute = true };
+
     internal static string SavePath(string folder, string attachmentName)
     {
         folder = Regex.Replace(Environment.ExpandEnvironmentVariables(folder), @"\$(\w+)",
@@ -328,7 +337,7 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
             name = "attachment";
 
         var path = Path.Combine(folder, name);
-        for (var i = 1; File.Exists(path); i++)
+        for (var i = 1; File.Exists(path) || Directory.Exists(path); i++)
             path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(name)} ({i}){Path.GetExtension(name)}");
         return path;
     }

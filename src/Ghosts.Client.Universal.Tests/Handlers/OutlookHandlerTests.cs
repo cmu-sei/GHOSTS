@@ -217,6 +217,24 @@ public class OutlookHandlerTests
     }
 
     [Fact]
+    public void SavePath_DoesNotUseTheNameOfAnExistingFolder()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(folder, "invoice.pdf"));
+
+        Assert.Equal(Path.Combine(folder, "invoice (1).pdf"), Outlook.SavePath(folder, "invoice.pdf"));
+    }
+
+    [Fact]
+    public void OpenStartInfo_StartsTheFileWithItsDefaultProgram()
+    {
+        var info = Outlook.OpenStartInfo("/tmp/invoice.docx");
+
+        Assert.Equal("/tmp/invoice.docx", info.FileName);
+        Assert.True(info.UseShellExecute);
+    }
+
+    [Fact]
     public void SavePath_ExpandsEnvironmentVariablesInTheFolder()
     {
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
