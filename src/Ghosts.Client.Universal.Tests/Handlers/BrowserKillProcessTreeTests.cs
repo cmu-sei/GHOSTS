@@ -21,7 +21,7 @@ public class BrowserKillProcessTreeTests
             : new ProcessStartInfo("sh", "-c \"sleep 60; true\""));
         var child = ChildOf(parent!.Id);
 
-        BaseBrowserHandler.KillProcessTree(parent.Id);
+        BaseBrowserHandler.KillProcessTree(parent.Id, BaseBrowserHandler.GetProcessStartTime(parent.Id));
 
         Assert.True(parent.WaitForExit(5000));
         Assert.True(child.WaitForExit(5000));
@@ -33,8 +33,31 @@ public class BrowserKillProcessTreeTests
         using var exited = Process.Start(OperatingSystem.IsWindows() ? new ProcessStartInfo("cmd", "/c exit") : new ProcessStartInfo("true"));
         exited!.WaitForExit();
 
-        BaseBrowserHandler.KillProcessTree(null);
-        BaseBrowserHandler.KillProcessTree(exited.Id);
+        Assert.Null(BaseBrowserHandler.GetProcessStartTime(null));
+        BaseBrowserHandler.KillProcessTree(null, null);
+        BaseBrowserHandler.KillProcessTree(exited.Id, BaseBrowserHandler.GetProcessStartTime(exited.Id));
+    }
+
+    [Fact]
+    public void KillProcessTree_LeavesAProcessThatReusedTheId()
+    {
+        // stands in for an unrelated process given the browser's id after the browser exited: same id, different start time
+        using var unrelated = Process.Start(OperatingSystem.IsWindows()
+            ? new ProcessStartInfo("cmd", "/c ping -n 60 127.0.0.1")
+            : new ProcessStartInfo("sleep", "60"));
+        try
+        {
+            var browserStarted = BaseBrowserHandler.GetProcessStartTime(unrelated!.Id)!.Value.AddMinutes(-5);
+
+            BaseBrowserHandler.KillProcessTree(unrelated.Id, browserStarted);
+            BaseBrowserHandler.KillProcessTree(unrelated.Id, null); //identity never captured
+
+            Assert.False(unrelated.WaitForExit(500));
+        }
+        finally
+        {
+            unrelated!.Kill(true);
+        }
     }
 
     private static Process ChildOf(int parentId)
