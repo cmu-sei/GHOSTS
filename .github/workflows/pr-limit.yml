@@ -1,0 +1,35 @@
+name: PR Limit
+
+# Closes a new pull request when its author already has MAX_OPEN open.
+# pull_request_target runs with the base repository's token, so it can close a PR from a fork.
+# It never checks out or runs the PR's code.
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  limit:
+    name: Limit open PRs per author
+    runs-on: ubuntu-latest
+    # Maintainers and bots such as Dependabot are not limited
+    if: >-
+      github.event.pull_request.user.type != 'Bot' &&
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+    env:
+      MAX_OPEN: 4
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      AUTHOR: ${{ github.event.pull_request.user.login }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Close the PR when its author is over the limit
+        run: |
+          open=$(gh api "repos/$GH_REPO/pulls?state=open&per_page=100" --paginate --jq '.[].user.login' | grep -cxF "$AUTHOR" || true)
+          echo "$AUTHOR has $open open pull requests (limit $MAX_OPEN)"
+          if [ "$open" -gt "$MAX_OPEN" ]; then
+            gh pr close "$PR" --comment "Thanks for the contribution. This project reviews at most $MAX_OPEN open pull requests per contributor at a time, and you already have $MAX_OPEN open, so this one was closed automatically. Nothing is lost: reopen it once one of the others is merged or closed. See the Pull Requests section of CONTRIBUTING.md."
+          fi
