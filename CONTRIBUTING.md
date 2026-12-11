@@ -33,6 +33,11 @@ For security vulnerabilities, see [SECURITY.md](SECURITY.md) instead.
 4. Ensure the project builds cleanly (`dotnet build` for .NET, `npm run build` for Frontend).
 5. Submit a pull request with a clear title and description explaining **what** changed and **why**.
 
+Maintainers review every PR by hand, so there are two limits. Maintainers (anyone with write access) and bots are exempt from both.
+
+- **At most 3 open PRs per contributor.** A PR opened beyond that is closed automatically. Once one of your others is merged or closed, reopen it, or ask a maintainer to reopen it if you can't.
+- **At most 30 changed files per PR.** A larger one is closed automatically, when it is opened or when later commits take it over the limit. Split it into smaller PRs, or open an issue describing the change. A maintainer who agrees to it as one change adds the `large-change-approved` label and reopens the PR.
+
 ### PR Checklist
 
 - [ ] Builds without errors
@@ -67,6 +72,8 @@ We welcome contributions that use AI tools (Claude Code, Codex, etc.). AI can be
 - **Disclose AI use** in your PR description. A simple "Used Claude Code for X" or "Copilot-assisted" is fine. No need to justify the tooling, just be transparent.
 - **Review the output yourself** before submitting. Build it, test it, read the diff line by line. If you wouldn't be comfortable explaining a change in code review, remove it.
 - **Keep the scope tight.** If an AI tool suggests fixing "one more thing" outside your PR's scope, don't include it. File a separate issue instead.
+- **Get an independent review first.** Have the diff reviewed by a person, or by a different model than the one that wrote it, and fix what it finds before opening the PR.
+- **Don't open PRs in bulk.** If a tool found many things to fix, open one issue that lists them and wait for a maintainer to reply. Don't open a PR for each.
 
 The bar for merging is the same whether code is hand-written or AI-generated: it must be correct, focused, consistent with the codebase, and something the contributor can stand behind.
 
