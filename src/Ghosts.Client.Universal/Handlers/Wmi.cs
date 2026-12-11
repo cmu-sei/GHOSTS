@@ -271,7 +271,7 @@ public class Wmi(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
     }
 
     // This uses Python impacket/wmiquery.py , checks that wmiquery.py is on the path before executing
-    // The wmiQuery string can be one of the predefined strings used in Ghosts.Client.Windows wmiquery,
+    // The wmiQuery string can be one of the predefined query names,
     // or it can be a raw query string that is just passed directly to wmiquery.py
 
     private void RunWmiQueryCommand(string host, string domain, string username, string password, string wmiQuery)

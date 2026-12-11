@@ -14,14 +14,14 @@ GHOSTS can be used for training, testing, or generating datasets by simulating r
 
 The GHOSTS client should be run as a regular user, not as an administrator or root, to accurately simulate user behavior.
 
-## The Windows Client
+## Windows Client
 
-GHOSTS on Windows (supporting Win7, 10, 11, and corresponding server versions) is a .NET Console application that performs various user activities. Install the client in a directory like `c:\exercise\ghosts\`. Verify one client before deploying to multiple machines and configure it with the API base URL.
+GHOSTS on Windows (supporting Windows 10, 11, and corresponding server versions) is a .NET Console application that performs various user activities. Install the client in a directory like `c:\exercise\ghosts\`. Verify one client before deploying to multiple machines and configure it with the API base URL.
 
 ### Windows Installation
 
-- Ensure the [Microsoft DotNet 4.6.1 runtime](https://go.microsoft.com/fwlink/?LinkId=2099467) is installed.
-- [Download the latest client](https://github.com/cmu-sei/GHOSTS/releases/latest) and unzip it to `c:\exercise\ghosts`.
+- Ensure the [.NET 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/11.0) is installed.
+- [Download the latest Windows client](https://github.com/cmu-sei/GHOSTS/releases/latest) and unzip it to `c:\exercise\ghosts`.
 - Adjust `config/application.{json|yaml}` to point to your API server.
 - Run the executable at `c:\exercise\ghosts\ghosts.exe` to setup and start GHOSTS.
 
@@ -254,7 +254,7 @@ HandlersIsEnabled: true
 DisableStartup: false
 ```
 
-`ResourceControl.ManageProcesses` (default `true`) lets GHOSTS close the applications its timeline handlers run, such as browsers and their drivers and Office apps. This happens at startup, at shutdown, when a timeline is stopped, and when a handler goes idle outside its `UtcTimeOn`/`UtcTimeOff` window (Outlook is left open then). Processes are matched by name, so this also closes copies of those applications that GHOSTS did not start. On Windows, only processes in GHOSTS' own session are closed, so when GHOSTS runs in a user's session, services, SYSTEM tasks and other users' sessions are left alone. Shells (`cmd`, `powershell`) and `curl` are not closed by name, since their handlers wait for them to exit. Set it to `false` on machines where people work alongside GHOSTS. `ResourceControl.ManageBrowserProcesses` (default `false`) additionally lets the universal client close excess browser processes while running.
+`ResourceControl.ManageProcesses` (default `true`) lets GHOSTS close the applications its timeline handlers run, such as browsers and their drivers and Office apps. This happens at startup, at shutdown, when a timeline is stopped, and when a handler goes idle outside its `UtcTimeOn`/`UtcTimeOff` window (Outlook is left open then). Processes are matched by name, so this also closes copies of those applications that GHOSTS did not start. On Windows, only processes in GHOSTS' own session are closed, so when GHOSTS runs in a user's session, services, SYSTEM tasks and other users' sessions are left alone. Shells (`cmd`, `powershell`) and `curl` are not closed by name, since their handlers wait for them to exit. Set it to `false` on machines where people work alongside GHOSTS. `ResourceControl.ManageBrowserProcesses` (default `false`) additionally lets the client close excess browser processes while running.
 
 ---
 
@@ -375,7 +375,7 @@ If you need to track the outcome of a specific timeline event (such as verifying
 
 ### Clients aren't running (immediately exiting, throwing exceptions, etc.)
 
-- **.NET Framework**: Is the .NET Framework runtime 4.x installed on the machine?
+- **.NET**: Is the .NET 11 runtime installed on the machine?
 - **GPO Whitelisting**: If GPO is whitelisting apps, is `ghosts.exe` on the whitelist?
 - **Manual Execution**: Does the client run when you double-click the `.exe` file?
 - **Event Logs**: Are there any reports in the Windows application event logs?
@@ -418,20 +418,12 @@ chmod +x kill-ghosts.sh
 
 Both scripts stop the GHOSTS client and any browser/driver processes it spawned.
 
-### Universal/Linux Client Won't Start
+### Linux Client Won't Start
 
-- **Check .NET version:** Run `dotnet --version` and confirm .NET 11 (or later) is installed. The Universal client targets .NET 11.
+- **Check .NET version:** Run `dotnet --version` and confirm .NET 11 (or later) is installed. The client targets .NET 11.
 - **Permission denied:** Ensure `ghosts.client.universal.dll` is readable. Do not run as root — browser drivers may fail under root.
 - **Missing libicu:** On minimal Linux images, install ICU: `sudo apt install libicu-dev` (Debian/Ubuntu) or `sudo dnf install libicu` (Fedora/RHEL).
 - **Configuration errors:** Verify `config/application.yaml` exists and `ApiRootUrl` points to a reachable API (include the `/api` suffix).
-
-### Windows Client: .NET Framework Not Found
-
-If you see an error like "This application requires .NET Framework 4.6.1 or later":
-
-1. Download the [.NET Framework 4.6.1 runtime](https://go.microsoft.com/fwlink/?LinkId=2099467).
-2. Run the installer and restart the machine.
-3. Verify with: `reg query "HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" /v Release`
 
 ### Client Reports "Connection Refused" to API
 
@@ -446,6 +438,6 @@ If you see an error like "This application requires .NET Framework 4.6.1 or late
 # Windows
 ghosts.exe --version
 
-# Universal
+# Linux
 dotnet ghosts.client.universal.dll --version
 ```

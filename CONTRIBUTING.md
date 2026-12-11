@@ -6,7 +6,7 @@ Thank you for your interest in contributing to GHOSTS. This guide covers how to 
 
 Use the [GitHub issue tracker](https://github.com/cmu-sei/GHOSTS/issues) for bugs and feature requests. Include:
 
-- **Component**: API, Frontend, Windows Client, Universal Client, Lite, Pandora, Animator, Docs
+- **Component**: API, Frontend, Universal Client, Lite, Pandora, Animator, Docs
 - **Version**: GHOSTS version and OS/runtime details
 - **Steps to reproduce**: Minimal steps to trigger the issue
 - **Expected vs. actual behavior**

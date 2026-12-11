@@ -94,8 +94,7 @@ For full setup instructions see the [Quick Start Guide](https://cmu-sei.github.i
 |-----------|------|-------------|
 | **Ghosts.Api** | .NET 11 | Central command-and-control server. REST API, SignalR WebSocket hub, NPC orchestration, scenario management. |
 | **Ghosts.Frontend** | Angular 22 | Web UI for managing machines, groups, timelines, NPCs, scenarios, and workflow automation. |
-| **Ghosts.Client.Windows** | .NET Framework 4.6.2 | Full-featured Windows client with Office automation, browser control, SSH, RDP, and 27+ activity handlers. |
-| **Ghosts.Client.Universal** | .NET 9 | Cross-platform client for Linux/Windows with 38+ handlers. |
+| **Ghosts.Client.Universal** | .NET 10 | Cross-platform client for Linux/Windows with 38+ handlers, including Office automation, browser control, SSH, and RDP. |
 | **Ghosts.Client.Lite** | .NET 8 | Lightweight client for resource-constrained environments. |
 | **Ghosts.Domain** | .NET Standard 2.0 | Shared library: timeline models, handler base classes, client configuration. |
 
@@ -124,15 +123,13 @@ src/
 ├── Ghosts.Api/            # .NET 11 API server + docker-compose.yml
 ├── Ghosts.Domain/         # Shared domain library (netstandard2.0)
 ├── Ghosts.Frontend/       # Angular 22 management UI
-├── Ghosts.Client.Windows/ # .NET 4.6.2 Windows client
-├── Ghosts.Client.Universal/ # .NET 9 cross-platform client
+├── Ghosts.Client.Universal/ # .NET 10 cross-platform client
 ├── Ghosts.Client.Lite/    # .NET 8 lightweight client
 ├── Ghosts.Animator/       # NPC persona generation
 ├── Ghosts.Pandora/        # Content generation server
 ├── apphost/               # .NET Aspire host
 └── tools/                 # Utilities (load tester, machine adder, email generator)
 scripts/
-├── build_windows.ps1      # Build Windows client
 ├── build_universal.py     # Build Universal client
 └── horde/                 # Bulk operation scripts
 docs/                      # MkDocs documentation source
@@ -222,15 +219,14 @@ Replaced the Next.js interface with a modern, full-featured Angular 20 managemen
 
 ## Choosing a Client
 
-GHOSTS ships three clients. The hope is to replace the Windows client with the Universal client in future releases, as it supports modern development practices. Until that time, pick the one that matches your environment:
+GHOSTS ships two clients. Pick the one that matches your environment:
 
 | Client | Runtime | OS | Best For |
 |--------|---------|----|----------|
-| **Windows** | [.NET Framework 4.6.1+](https://go.microsoft.com/fwlink/?LinkId=2099467) | Windows 7/10/11, Server 2012+ | Full application automation (Office, browsers, RDP). Use when participants observe the desktop. |
-| **Universal** | [.NET 9](https://dotnet.microsoft.com/download/dotnet/9.0) | Windows, Linux, macOS | Cross-platform with 38+ handlers. Default choice for Linux or mixed environments. |
+| **Universal** | [.NET 11](https://dotnet.microsoft.com/download/dotnet/11.0) | Windows, Linux, macOS | Full application automation (Office, browsers, RDP) with 38+ handlers. Use when participants observe the desktop. |
 | **Lite** | [.NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) | Windows, Linux | Lightweight network traffic generation without launching real apps. Best for high NPC density on limited hardware. |
 
-> **Not sure?** Start with **Universal**. It covers the widest range of handlers and runs everywhere. Switch to **Windows** only if you need Office/Outlook automation, or **Lite** if you need hundreds of NPCs on a single host.
+> **Not sure?** Start with **Universal**. It covers the widest range of handlers and runs everywhere. Switch to **Lite** if you need hundreds of NPCs on a single host.
 
 ## Security
 

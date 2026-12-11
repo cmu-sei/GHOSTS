@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Installs the GHOSTS Windows client and starts it at logon.
+  Installs the GHOSTS Universal client on a Windows host and starts it at logon.
 
 .DESCRIPTION
   Unpacks the client, points its config at the GHOSTS API, and registers a scheduled task that starts ghosts.exe
@@ -10,7 +10,7 @@
   The host must report a hostname equal to its name in the terrain manifest: GHOSTS matches clients by exact name.
 
 .EXAMPLE
-  .\install.ps1 -ApiRootUrl http://ghosts-api:5000/api -Package .\ghosts-client-windows.zip -RunAs OFFICE\dokafor
+  .\install.ps1 -ApiRootUrl http://ghosts-api:5000/api -Package .\ghosts-client-universal-win-x64.zip -RunAs OFFICE\dokafor
 #>
 param(
     [Parameter(Mandatory = $true)][string]$ApiRootUrl,

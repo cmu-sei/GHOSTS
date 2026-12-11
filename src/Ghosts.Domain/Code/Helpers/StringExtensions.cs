@@ -15,18 +15,6 @@ namespace Ghosts.Domain.Code.Helpers
             return o.Split(new[] { splitString }, StringSplitOptions.None);
         }
 
-        /// <summary>
-        /// Regex to keep only ASCII printable characters and newlines
-        /// </summary>
-        public static string RemoveNonAscii(this string input)
-        {
-            if (!string.IsNullOrEmpty(input))
-            {
-                input = Regex.Replace(input, @"[^\x20-\x7E\r\n]", string.Empty);
-            }
-            return input;
-        }
-
         public static string GetTextBetweenQuotes(this string o)
         {
             var result = Regex.Match(o, "\"([^\"]*)\"").ToString();
@@ -50,12 +38,6 @@ namespace Ghosts.Domain.Code.Helpers
         public static string RemoveWhitespace(this string input)
         {
             return new string(input.Where(c => !char.IsWhiteSpace(c)).ToArray());
-        }
-
-        public static string RemoveDuplicateSpaces(this string input)
-        {
-            var regex = new Regex("[ ]{2,}", RegexOptions.None);
-            return regex.Replace(input, " ");
         }
 
         public static string ToFormValueString<TKey, TValue>(this IDictionary<TKey, TValue> dictionary)

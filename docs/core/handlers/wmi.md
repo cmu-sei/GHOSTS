@@ -1,6 +1,6 @@
 # Windows Management Instrumentation (WMI) Configuration
 
-The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Windows/Sample%20Timelines/Wmi.json>
+The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Universal/Sample%20Timelines/Wmi.json>
 
 Each CommandArg is of the form shown below. If multiple CommandArgs are present then a random one is chosen for execution on each cycle.
 Credential handling is done in the same manner as the SSH handler, see that sample timeline for documentation.

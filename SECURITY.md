@@ -11,7 +11,7 @@ That being said, GHOSTS is designed for use in isolated training environments an
 The following are in scope for security reports:
 
 - **GHOSTS API** (Ghosts.Api) — authentication bypass, injection, unauthorized access
-- **GHOSTS Clients** (Windows, Universal, Lite) — privilege escalation, arbitrary code execution
+- **GHOSTS Clients** (Universal, Lite) — privilege escalation, arbitrary code execution
 - **Docker Compose configuration** — exposed secrets, insecure defaults
 - **Pandora** — content injection, server-side vulnerabilities
 - **Frontend** (Ghosts.Frontend) — XSS, CSRF, sensitive data exposure

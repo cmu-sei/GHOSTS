@@ -1,6 +1,6 @@
 # Database Handler Configuration
 
-The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Windows/Sample%20Timelines/Database.json>
+The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Universal/Sample%20Timelines/Database.json>
 
 The database handler is used to perform insert, query, and delete operations to one or more MySql or Microsoft SQL database servers. The configuration can be used specify a simplified schema with multiple databases, each with multiple tables, each table with multiple columns.
 

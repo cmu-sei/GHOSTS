@@ -46,7 +46,7 @@ marked "read".
 
 ## Compatibility constraints found
 
-- The GHOSTS Universal and Windows clients drive the themes through Selenium using **exact** class
+- The GHOSTS Universal client drives the themes through Selenium using **exact** class
   XPaths (`//button[@class='post-btn']`, `//input[@class='message-input']`, `like-it`, `post-input`, …; see
   `Ghosts.Client.Universal/Handlers/SocialHelper.cs`). Theme markup classes must not change.
 - n8n and the API post with a form-encoded `user` + `message` to `/` and `/api/posts`, and send DMs to `/messages/send`.

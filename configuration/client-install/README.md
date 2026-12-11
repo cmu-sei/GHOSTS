@@ -34,14 +34,21 @@ and starts `ghosts-client.service`. The host needs `unzip` and the .NET 11 runti
 
 ## Windows
 
+Build the package once:
+
+```powershell
+dotnet publish src/Ghosts.Client.Universal -c Release -f net11.0-windows -r win-x64 --self-contained false -o out/client-win
+Compress-Archive -Path out/client-win/* -DestinationPath ghosts-client-universal-win-x64.zip
+```
+
 Install on each host, as an administrator:
 
 ```powershell
-.\windows\install.ps1 -ApiRootUrl http://ghosts-api:5000/api -Package .\ghosts-client-windows.zip -RunAs OFFICE\npc01
+.\windows\install.ps1 -ApiRootUrl http://ghosts-api:5000/api -Package .\ghosts-client-universal-win-x64.zip -RunAs OFFICE\npc01
 ```
 
 It unpacks the client to `C:\ghosts`, sets the API in the package's own config, and registers a scheduled task that
-starts `ghosts.exe` when the account logs on. The Windows script has not been run in the devcontainer, which has no
+starts `ghosts.exe` when the account logs on. The host needs the .NET 11 Desktop Runtime. The Windows script has not been run in the devcontainer, which has no
 PowerShell.
 
 ## The config it writes
