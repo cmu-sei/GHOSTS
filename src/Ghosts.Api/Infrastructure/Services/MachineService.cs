@@ -66,7 +66,7 @@ namespace Ghosts.Api.Infrastructure.Services
             {
                 // Two check-ins from a new machine at once (its clientid request and its socket's SendId) both
                 // found nothing and both created a record. Look again under a lock before creating.
-                // ponytail: one lock per process; several API instances on one database would need a unique index.
+                // One lock per process: several API instances on one database would need a unique index.
                 await CreateLock.WaitAsync(ct);
                 try
                 {
@@ -158,7 +158,7 @@ namespace Ghosts.Api.Infrastructure.Services
                     _ => machines.Where(o => o.Name.ToLower() == value)
                 };
                 // Exercises repeat host names in every team (ws1-1.int.cb01, ws1-1.int.cb02): a record with another FQDN is another machine
-                // ponytail: a machine whose FQDN changes gets a new record unless it sends its stored ghosts-id
+                // A machine whose FQDN changes gets a new record unless it sends its stored ghosts-id
                 if (field != "fqdn" && !string.IsNullOrEmpty(fqdn))
                 {
                     query = query.Where(o => o.FQDN == null || o.FQDN == "" || o.FQDN.ToLower() == fqdn);
