@@ -1024,8 +1024,9 @@ public abstract class BaseBrowserHandler(Timeline timeline, TimelineHandler hand
             if (OperatingSystem.IsWindows()) _ = process.SafeHandle;
             return process.StartTime == started;
         }
-        catch (Win32Exception) //not ours to read, so not the browser
+        catch (Win32Exception e) //not ours to open, so treated as not the browser
         {
+            _log.Warn($"Process {process.Id} could not be opened, so cleanup will not kill it: {e.Message}");
             return false;
         }
     }

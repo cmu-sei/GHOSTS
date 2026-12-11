@@ -49,12 +49,19 @@ public class BrowserKillProcessTreeTests
     public void KillBrowserProcess_KillsTheProcessIdentifiedWhenItsIdWasSet()
     {
         using var browserProcess = StartLongRunning();
-        var browser = new TestBrowser(new Timeline(), new TimelineHandler(), CancellationToken.None) { ProcessId = browserProcess.Id };
+        try
+        {
+            var browser = new TestBrowser(new Timeline(), new TimelineHandler(), CancellationToken.None) { ProcessId = browserProcess.Id };
 
-        browser.KillBrowserProcess();
+            browser.KillBrowserProcess();
 
-        Assert.True(browserProcess.WaitForExit(5000));
-        Assert.Null(browser.ProcessId);
+            Assert.True(browserProcess.WaitForExit(5000));
+            Assert.Null(browser.ProcessId);
+        }
+        finally
+        {
+            browserProcess.Kill(true);
+        }
     }
 
     [Fact]
