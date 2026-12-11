@@ -2,6 +2,8 @@
 
 using System;
 using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 using Ghosts.Client.Universal.Infrastructure;
 using Xunit;
 
@@ -13,6 +15,22 @@ public class OfficeHelpersShutdownTests
     {
         public int QuitCalls;
         public void Quit() => QuitCalls++;
+    }
+
+    public sealed class BlockedOfficeApplication
+    {
+        public void Quit() => Thread.Sleep(Timeout.Infinite); // stands in for Quit() waiting on a save prompt
+    }
+
+    [Fact]
+    public void Shutdown_KillsTheProcess_WhenQuitDoesNotReturn()
+    {
+        using var process = Process.Start(OperatingSystem.IsWindows() ? new ProcessStartInfo("ping", "-n 60 127.0.0.1") : new ProcessStartInfo("sleep", "60"));
+
+        var shutdown = Task.Run(() => OfficeHelpers.Shutdown(null, new BlockedOfficeApplication(), process!.Id));
+
+        Assert.True(shutdown.Wait(OfficeHelpers.QuitTimeout + TimeSpan.FromSeconds(10)));
+        Assert.True(process.WaitForExit(5000));
     }
 
     [Fact]

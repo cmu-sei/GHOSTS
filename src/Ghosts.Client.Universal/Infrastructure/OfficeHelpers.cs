@@ -45,22 +45,17 @@ internal static class OfficeHelpers
 
     /// <summary>
     /// Starts an Office application through COM. processId is the process it started, so Shutdown can end it;
-    /// null when that is not clear (no new process, or more than one).
+    /// null when that is not clear (no new process, or more than one). Nothing is recorded when the start fails:
+    /// a process that appeared meanwhile may be someone else's.
     /// </summary>
     internal static object Start(string progId, string processName, out int? processId)
     {
         var type = Type.GetTypeFromProgID(progId) ?? throw new DllNotFoundException($"{progId} is not registered: Office is not installed");
         var before = ProcessIds(processName);
-        try
-        {
-            return Activator.CreateInstance(type);
-        }
-        finally
-        {
-            // also when CreateInstance throws: it may have started Office before failing, and the caller's Shutdown must end it
-            var started = ProcessIds(processName).Except(before).ToList();
-            processId = started.Count == 1 ? started[0] : null;
-        }
+        var application = Activator.CreateInstance(type);
+        var started = ProcessIds(processName).Except(before).ToList();
+        processId = started.Count == 1 ? started[0] : null;
+        return application;
     }
 
     private static HashSet<int> ProcessIds(string processName)
@@ -71,20 +66,27 @@ internal static class OfficeHelpers
         return ids;
     }
 
+    internal static readonly TimeSpan QuitTimeout = TimeSpan.FromSeconds(5);
+
     /// <summary>
     /// Ends one Office automation run: quits the application and releases its COM references.
     /// Quit() alone left the Office process running while .NET still held the references, one
     /// EXCEL.EXE per run, until the workstation ran out of memory and GHOSTS died (162 EXCEL.EXE,
     /// 0x800705AF, on a Windows 10 client after one night). Called from a finally, so a failed
     /// run is cleaned up too; a second Quit on an already closed application is harmless.
-    /// The process Start returned is killed if it is still running after Quit.
+    /// Quit() gets QuitTimeout: a save prompt from a failed run makes it wait for input. The process Start returned is
+    /// killed if it is still running after that.
     /// </summary>
     internal static void Shutdown(object document, object application, int? processId = null)
     {
         if (application != null)
         {
-            try { ((dynamic)application).Quit(); }
-            catch (Exception e) { _log.Trace($"Office Quit: {e.Message}"); }
+            var quit = Task.Run(() => { ((dynamic)application).Quit(); });
+            try
+            {
+                if (!quit.Wait(QuitTimeout)) _log.Trace($"Office Quit did not return within {QuitTimeout.TotalSeconds} seconds");
+            }
+            catch (Exception e) { _log.Trace($"Office Quit: {e.GetBaseException().Message}"); }
         }
 
         if (OperatingSystem.IsWindows())
