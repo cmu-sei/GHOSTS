@@ -99,13 +99,21 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
             {
                 _log.Error($"Outlook handler error during {timelineEvent.Command}: {e}");
                 ReportError(Handler.HandlerType.ToString(), ErrorClassifier.FromException(e, ErrorCode.HandlerCrashed),
-                    $"{timelineEvent.Command}: {e.Message}", smtpHost);
+                    $"{timelineEvent.Command}: {e.Message}", ErrorTarget(timelineEvent.Command, smtpHost, imapHost));
             }
 
             if (timelineEvent.DelayAfterActual > 0)
                 Thread.Sleep(Jitter.JitterFactorDelay(timelineEvent.DelayAfterActual, jitterFactor));
         }
     }
+
+    /// <summary>The server a command talks to: IMAP for read, both for reply (it reads over IMAP, then sends over SMTP), SMTP otherwise.</summary>
+    internal static string ErrorTarget(string command, string smtpHost, string imapHost) => command?.ToUpper() switch
+    {
+        "READ" => imapHost,
+        "REPLY" when imapHost != smtpHost => $"{imapHost}, {smtpHost}",
+        _ => smtpHost
+    };
 
     private async Task HandleSend(string smtpHost, int smtpPort, bool smtpUseSsl,
         string username, string password, TimelineEvent timelineEvent)

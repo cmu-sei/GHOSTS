@@ -156,4 +156,15 @@ public class OutlookHandlerTests
         Assert.Equal("alice", Outlook.ReplySender(new List<object>(), "alice"));
         Assert.Equal("alice", Outlook.ReplySender(null, "alice"));
     }
+
+    [Theory]
+    [InlineData("read", "imap.example", "smtp.example", "imap.example")]
+    [InlineData("READ", "imap.example", "smtp.example", "imap.example")]
+    [InlineData("reply", "imap.example", "smtp.example", "imap.example, smtp.example")]
+    [InlineData("reply", "mail.example", "mail.example", "mail.example")]
+    [InlineData("send", "imap.example", "smtp.example", "smtp.example")]
+    public void ErrorTarget_NamesTheServerTheCommandTalksTo(string command, string imapHost, string smtpHost, string expected)
+    {
+        Assert.Equal(expected, Outlook.ErrorTarget(command, smtpHost, imapHost));
+    }
 }
