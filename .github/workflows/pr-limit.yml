@@ -6,7 +6,7 @@ name: PR Limit
 
 on:
   pull_request_target:
-    types: [opened, reopened]
+    types: [opened, reopened, synchronize]
 
 permissions:
   pull-requests: write
@@ -15,16 +15,16 @@ jobs:
   limit:
     name: Limit PR size and open PRs per author
     runs-on: ubuntu-latest
-    # Maintainers and bots such as Dependabot are not limited.
+    # Bots such as Dependabot are not limited.
     # A reopen is checked only when the author did it, so a maintainer's reopen stands.
     if: >-
       github.event.pull_request.user.type != 'Bot' &&
-      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) &&
-      (github.event.action == 'opened' || github.event.sender.login == github.event.pull_request.user.login)
+      (github.event.action != 'reopened' || github.event.sender.login == github.event.pull_request.user.login)
     env:
       # both limits are also stated in AGENTS.md and CONTRIBUTING.md
       MAX_OPEN: 4
       MAX_FILES: 30
+      APPROVED_LABEL: large-change-approved # a maintainer adds this to allow a PR over MAX_FILES
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       AUTHOR: ${{ github.event.pull_request.user.login }}
@@ -34,12 +34,23 @@ jobs:
       - name: Close the PR when it is over a limit
         shell: bash # fails the step when an API call fails, rather than counting zero
         run: |
-          files=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .changed_files)
-          echo "PR $PR changes $files files (limit $MAX_FILES)"
-          if [ "$files" -gt "$MAX_FILES" ]; then
-            gh pr close "$PR" --comment "Thanks for the contribution. This pull request changes $files files, and this project takes at most $MAX_FILES per pull request from contributors, so it was closed automatically. Please split it into smaller pull requests, or open an issue describing the change; if a maintainer agrees to it as one change, they can reopen this. See the Pull Requests section of CONTRIBUTING.md."
+          # Maintainers are not limited. Repository access is checked rather than the event's author_association,
+          # which reports organization members with private membership as ordinary contributors.
+          access=$(gh api "repos/$GH_REPO/collaborators/$AUTHOR/permission" --jq .permission)
+          if [ "$access" = admin ] || [ "$access" = maintain ] || [ "$access" = write ]; then
+            echo "$AUTHOR has $access access, not limited"
             exit 0
           fi
+
+          read -r files approved < <(gh api "repos/$GH_REPO/pulls/$PR" --jq '"\(.changed_files) \(any(.labels[]; .name == env.APPROVED_LABEL))"')
+          echo "PR $PR changes $files files (limit $MAX_FILES, $APPROVED_LABEL label: $approved)"
+          if [ "$files" -gt "$MAX_FILES" ] && [ "$approved" != true ]; then
+            gh pr close "$PR" --comment "Thanks for the contribution. This pull request changes $files files, and this project takes at most $MAX_FILES per pull request from contributors, so it was closed automatically. Please split it into smaller pull requests, or open an issue describing the change; a maintainer who agrees to it as one change can add the \`$APPROVED_LABEL\` label and reopen this. See the Pull Requests section of CONTRIBUTING.md."
+            exit 0
+          fi
+
+          # New commits can change the size of a PR but not how many are open
+          if [ "$ACTION" = synchronize ]; then exit 0; fi
 
           # A new PR counts the author's earlier ones, so PRs opened together are closed from the newest back.
           # A reopened PR counts all the author's others.
