@@ -5,6 +5,9 @@ using System.Collections.Generic;
 using System.Threading;
 using Ghosts.Client.Universal.Handlers;
 using Ghosts.Domain;
+using NLog;
+using NLog.Config;
+using NLog.Targets;
 using Xunit;
 
 namespace Ghosts.Client.Universal.Tests.Handlers;
@@ -117,6 +120,25 @@ public class OutlookHandlerTests
         Assert.True(ex == null || ex is OperationCanceledException);
     }
 
+    // A failed send reaches the server like a failed Word or PowerPoint run, not only in the workstation's app.log.
+    [Fact]
+    public void Outlook_Run_ReportsAFailedSendToTheServer()
+    {
+        var target = new MemoryTarget("outlook-errors") { Layout = "${message}" };
+        var config = LogManager.Configuration ?? new LoggingConfiguration();
+        config.AddRuleForAllLevels(target, "TIMELINE");
+        LogManager.Configuration = config;
+        var smtpHost = $"mail-{Guid.NewGuid():N}.example";
+        var handler = CreateHandler(new Dictionary<string, object> { ["smtp-host"] = smtpHost });
+
+        new Outlook(CreateTimeline(), handler, CancellationToken.None).Run();
+
+        var line = Assert.Single(target.Logs, l => l.StartsWith("ERROR|") && l.Contains(smtpHost));
+        Assert.Contains("\"Handler\":\"Outlook\"", line);
+        Assert.Contains("\"Code\":\"HandlerCrashed\"", line);
+        Assert.Contains("\"Message\":\"send: ", line);
+    }
+
     [Theory]
     [InlineData("alice@example.com", "alice@example.com")]
     [InlineData("CurrentUser", "alice")]
@@ -133,5 +155,16 @@ public class OutlookHandlerTests
     {
         Assert.Equal("alice", Outlook.ReplySender(new List<object>(), "alice"));
         Assert.Equal("alice", Outlook.ReplySender(null, "alice"));
+    }
+
+    [Theory]
+    [InlineData("read", "imap.example", "smtp.example", "imap.example")]
+    [InlineData("READ", "imap.example", "smtp.example", "imap.example")]
+    [InlineData("reply", "imap.example", "smtp.example", "imap.example, smtp.example")]
+    [InlineData("reply", "mail.example", "mail.example", "mail.example")]
+    [InlineData("send", "imap.example", "smtp.example", "smtp.example")]
+    public void ErrorTarget_NamesTheServerTheCommandTalksTo(string command, string imapHost, string smtpHost, string expected)
+    {
+        Assert.Equal(expected, Outlook.ErrorTarget(command, smtpHost, imapHost));
     }
 }

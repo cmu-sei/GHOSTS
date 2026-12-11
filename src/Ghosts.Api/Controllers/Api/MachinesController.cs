@@ -125,6 +125,55 @@ namespace Ghosts.Api.Controllers.Api
         }
 
         /// <summary>
+        /// Counts the activity of active machines per handler and time bucket
+        /// </summary>
+        /// <param name="hours">How many hours back to count, at most 8760 (a year)</param>
+        /// <param name="bucketMinutes">Bucket size in minutes</param>
+        /// <param name="ct">Cancellation Token</param>
+        /// <returns>Event and machine counts per handler, with event counts per bucket</returns>
+        [SwaggerOperation("MachinesGetHandlerActivity")]
+        [Permission(Permission.ViewMachines)]
+        [HttpGet("activity/handlers")]
+        public async Task<IActionResult> HandlerActivity(int hours, int bucketMinutes, CancellationToken ct)
+        {
+            if (hours < 1 || hours > 8760 || bucketMinutes < 1) return BadRequest("hours must be 1 to 8760 (a year) and bucketMinutes positive");
+
+            return Ok(await _service.GetHandlerActivity(hours, bucketMinutes, ct));
+        }
+
+        /// <summary>
+        /// Summarizes the handler errors of active machines: per machine, handler and error code, the latest message, count and last time
+        /// </summary>
+        /// <param name="minutes">How many minutes back to look</param>
+        /// <param name="ct">Cancellation Token</param>
+        [SwaggerOperation("MachinesGetErrorSummary")]
+        [Permission(Permission.ViewMachines)]
+        [HttpGet("errors/summary")]
+        public async Task<IActionResult> ErrorSummary(int minutes, CancellationToken ct)
+        {
+            if (minutes < 1) return BadRequest("minutes must be positive");
+
+            return Ok(await _service.GetErrorSummary(minutes, ct));
+        }
+
+        /// <summary>
+        /// Lists the handler errors for a given machine, newest first
+        /// </summary>
+        /// <param name="id">The machine to get errors for</param>
+        /// <param name="skip">How many records to skip for pagination</param>
+        /// <param name="take">How many records to return</param>
+        /// <param name="ct">Cancellation Token</param>
+        [SwaggerOperation("MachinesGetErrorsById")]
+        [Permission(Permission.ViewMachines)]
+        [HttpGet("{id:guid}/errors")]
+        public async Task<IActionResult> Errors([FromRoute] Guid id, int skip, int take, CancellationToken ct)
+        {
+            if (id == Guid.Empty) return BadRequest();
+
+            return Ok(await _service.GetErrors(id, skip, take, ct));
+        }
+
+        /// <summary>
         /// Lists the activity for a given machine
         /// </summary>
         /// <param name="id">The machine to get activity for</param>
