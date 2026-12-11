@@ -22,7 +22,7 @@ jobs:
       (github.event.action != 'reopened' || github.event.sender.login == github.event.pull_request.user.login)
     env:
       # both limits are also stated in AGENTS.md and CONTRIBUTING.md
-      MAX_OPEN: 4
+      MAX_OPEN: 3
       MAX_FILES: 30
       APPROVED_LABEL: large-change-approved # a maintainer adds this to allow a PR over MAX_FILES
       GH_TOKEN: ${{ github.token }}
@@ -37,12 +37,13 @@ jobs:
           # Maintainers are not limited. Repository access is checked rather than the event's author_association,
           # which reports organization members with private membership as ordinary contributors.
           access=$(gh api "repos/$GH_REPO/collaborators/$AUTHOR/permission" --jq .permission)
-          if [ "$access" = admin ] || [ "$access" = maintain ] || [ "$access" = write ]; then
+          if [ "$access" = admin ] || [ "$access" = write ]; then
             echo "$AUTHOR has $access access, not limited"
             exit 0
           fi
 
-          read -r files approved < <(gh api "repos/$GH_REPO/pulls/$PR" --jq '"\(.changed_files) \(any(.labels[]; .name == env.APPROVED_LABEL))"')
+          detail=$(gh api "repos/$GH_REPO/pulls/$PR" --jq '"\(.changed_files) \(any(.labels[]; .name == env.APPROVED_LABEL))"')
+          read -r files approved <<< "$detail"
           echo "PR $PR changes $files files (limit $MAX_FILES, $APPROVED_LABEL label: $approved)"
           if [ "$files" -gt "$MAX_FILES" ] && [ "$approved" != true ]; then
             gh pr close "$PR" --comment "Thanks for the contribution. This pull request changes $files files, and this project takes at most $MAX_FILES per pull request from contributors, so it was closed automatically. Please split it into smaller pull requests, or open an issue describing the change; a maintainer who agrees to it as one change can add the \`$APPROVED_LABEL\` label and reopen this. See the Pull Requests section of CONTRIBUTING.md."
