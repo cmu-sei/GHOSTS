@@ -241,7 +241,7 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
         });
     }
 
-    internal static string ReplySender(System.Collections.Generic.List<object> commandArgs, string username)
+    internal static string ReplySender(List<object> commandArgs, string username)
     {
         var sender = commandArgs?.FirstOrDefault()?.ToString();
         return MailboxAddress.TryParse(sender, out var address) && address.Address.Contains('@')
@@ -249,7 +249,7 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
             : username;
     }
 
-        private static MimeMessage BuildMimeMessage(EmailConfiguration emailConfig)
+    private static MimeMessage BuildMimeMessage(EmailConfiguration emailConfig)
     {
         var message = new MimeMessage();
 
