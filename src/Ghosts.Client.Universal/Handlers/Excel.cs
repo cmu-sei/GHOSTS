@@ -258,7 +258,6 @@ public class Excel(Timeline entireTimeline, TimelineHandler timelineHandler, Can
                         _log.Trace($"Sleep after for {timelineEvent.DelayAfterActual}");
                         if (Token.WaitHandle.WaitOne(timelineEvent.DelayAfterActual.GetSafeSleepTime(writeSleep))) Token.ThrowIfCancellationRequested();
                     }
-
                 }
                 catch (Exception e)
                 {

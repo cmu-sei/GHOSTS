@@ -57,7 +57,7 @@ internal static class OfficeHelpers
         }
         finally
         {
-            // also when the start throws: Office may already be running, and the caller's Shutdown must end it
+            // also when CreateInstance throws: it may have started Office before failing, and the caller's Shutdown must end it
             var started = ProcessIds(processName).Except(before).ToList();
             processId = started.Count == 1 ? started[0] : null;
         }
