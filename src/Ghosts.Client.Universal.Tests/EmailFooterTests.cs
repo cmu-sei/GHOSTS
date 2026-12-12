@@ -89,6 +89,15 @@ public class EmailFooterTests
             property.SetValue(null, configuration);
         }
     }
+
+    [Fact]
+    public void ReplyTextGoesAboveTheQuoteInsideTheHtmlBody()
+    {
+        var html = "<html><head></head><BODY lang=EN-US><div>quote</div></body></html>";
+        Assert.Equal("<html><head></head><BODY lang=EN-US><p class=MsoNormal>a &lt; b<br><br>bye</p><div>quote</div></body></html>",
+            EmailReplyManager.InsertIntoHtmlBody(html, "a < b\n\nbye\n\n"));
+        Assert.Equal("<p class=MsoNormal>hi</p>quote", EmailReplyManager.InsertIntoHtmlBody("quote", "hi"));
+    }
 }
 
 
