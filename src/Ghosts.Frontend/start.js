@@ -5,6 +5,16 @@
 const { spawn } = require('child_process');
 const path = require('path');
 
+// The footer's UI build, in development: the commit the working tree is at when the server starts (the image writes
+// its own build.json, from its COMMIT argument). Where git can't say, there is no file.
+const buildInfo = path.join(__dirname, 'public', 'build.json');
+try {
+  const commit = require('child_process').execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  require('fs').writeFileSync(buildInfo, `${JSON.stringify({ commit })}\n`);
+} catch {
+  require('fs').rmSync(buildInfo, { force: true });
+}
+
 const port = process.env.PORT || '4200';
 const base = (process.env.GHOSTS_BASE_PATH || '').trim().replace(/^\/+|\/+$/g, '');
 

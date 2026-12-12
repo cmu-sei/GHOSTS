@@ -2,6 +2,7 @@
 
 using System;
 using System.Linq;
+using System.Reflection;
 using Ghosts.Api.Infrastructure.Data;
 using Ghosts.Domain.Code;
 using Microsoft.AspNetCore.Authorization;
@@ -35,6 +36,7 @@ namespace Ghosts.Api.Controllers.Api
                 Version = ApplicationDetails.Version,
                 VersionFile = ApplicationDetails.VersionFile,
                 VersionEnvironment = Environment.Version.ToString(),
+                Commit = Commit,
                 Created = DateTime.UtcNow
             };
 
@@ -53,11 +55,19 @@ namespace Ghosts.Api.Controllers.Api
             return new JsonResult(status);
         }
 
+        // The commit this build was made from, seven characters: the image's commit build argument (COMMIT), or what
+        // the SDK reads from git on a development build ("<version>+<commit>"). Null when neither says.
+        private static readonly string Commit = Short(Environment.GetEnvironmentVariable("COMMIT"))
+            ?? Short(typeof(ServerStatusController).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+').Skip(1).FirstOrDefault());
+
+        private static string Short(string commit) => string.IsNullOrWhiteSpace(commit) ? null : commit.Trim()[..Math.Min(7, commit.Trim().Length)];
+
         public class Status
         {
             public string Version { get; set; }
             public string VersionFile { get; set; }
             public string VersionEnvironment { get; set; }
+            public string Commit { get; set; }
             public int Machines { get; set; }
             public int Groups { get; set; }
             public int Npcs { get; set; }

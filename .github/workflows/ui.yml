@@ -35,6 +35,8 @@ jobs:
     with:
       imageName: cmusei/ghosts-ui
       dockerfilePath: src/Ghosts.Frontend/Dockerfile
+      # The image carries the commit it was built from; the footer shows it
+      buildArgs: COMMIT=${{ github.sha }}
       versionMode: npm
       versionFiles: src/Ghosts.Frontend/package.json
       startupTestPath: /

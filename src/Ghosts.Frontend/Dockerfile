@@ -17,6 +17,9 @@ FROM nginx:alpine
 RUN rm -rf /usr/share/nginx/html/*
 COPY src/Ghosts.Frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist/Ghosts.Frontend/browser /usr/share/nginx/html
+# The commit this image is built from, as build.json beside index.html: the footer shows it as the UI's build
+ARG COMMIT=""
+RUN printf '{"commit":"%.7s"}\n' "$COMMIT" > /usr/share/nginx/html/build.json
 COPY src/Ghosts.Frontend/docker-entrypoint.sh /docker-entrypoint.d/90-config.sh
 # APP_BASEHREF (e.g. /ghosts): the root path the app is served under, set when the container starts
 COPY src/Ghosts.Frontend/nginx-basehref.sh /docker-entrypoint.d/80-basehref.sh

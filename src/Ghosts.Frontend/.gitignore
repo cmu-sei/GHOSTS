@@ -6,6 +6,9 @@
 /out-tsc
 /bazel-out
 
+# Written by start.js: the commit the working tree is at
+/public/build.json
+
 # Node
 /node_modules
 npm-debug.log

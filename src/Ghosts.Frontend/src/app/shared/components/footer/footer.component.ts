@@ -1,4 +1,5 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy } from '@angular/core';
 import { StatusService, ConfigService } from '../../../core/services';
 import { ApiStatus } from '../../../core/models';
@@ -11,9 +12,9 @@ import { ApiStatus } from '../../../core/models';
     <footer class="footer">
       <span class="notice">
         @if (status()) {
-          GHOSTS v{{ status()?.version }} ({{ status()?.versionFile }} on dotnet {{ status()?.versionEnvironment }}).
+          GHOSTS v{{ status()?.version }} ({{ status()?.versionFile }} on dotnet {{ status()?.versionEnvironment }}){{ builds() }}.
         } @else {
-          GHOSTS.
+          GHOSTS{{ builds() }}.
         }
       </span>
       <span class="notice links">
@@ -46,12 +47,21 @@ export class FooterComponent implements OnInit {
   private readonly statusService = inject(StatusService);
   private readonly configService = inject(ConfigService);
 
+  private readonly http = inject(HttpClient);
+
   protected readonly status = signal<ApiStatus | null>(null);
+  /** The commit this UI's image was built from (build.json, beside index.html); null until known, or when there is none. */
+  protected readonly uiCommit = signal<string | null>(null);
+  /** " · api ae35905 · ui 1a2b3c4", with whichever commits are known. */
+  protected readonly builds = computed(() =>
+    [this.status()?.commit ? `api ${this.status()?.commit}` : null, this.uiCommit() ? `ui ${this.uiCommit()}` : null]
+      .filter(Boolean).map(part => ` · ${part}`).join(''));
   protected readonly grafanaUrl = signal<string>('');
   protected readonly swaggerUrl = signal<string>('');
 
   ngOnInit(): void {
     this.loadStatus();
+    this.loadUiCommit();
     this.constructGrafanaUrl();
     this.constructSwaggerUrl();
   }
@@ -64,6 +74,14 @@ export class FooterComponent implements OnInit {
       error: () => {
         // Silently fail - footer will display without version info
       }
+    });
+  }
+
+  private loadUiCommit(): void {
+    // Relative to <base href>, so it is found under a path too. Without a build.json the answer isn't JSON: an error.
+    this.http.get<{ commit?: string }>('build.json').subscribe({
+      next: (build) => this.uiCommit.set(typeof build?.commit === 'string' && build.commit ? build.commit : null),
+      error: () => this.uiCommit.set(null)
     });
   }
 

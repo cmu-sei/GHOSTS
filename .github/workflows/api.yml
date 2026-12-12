@@ -57,6 +57,8 @@ jobs:
     with:
       imageName: cmusei/ghosts-api
       dockerfilePath: src/Dockerfile-api
+      # The image carries the commit it was built from; the footer shows it
+      buildArgs: commit=${{ github.sha }}
       # The server's status, which also reads the database
       startupTestPath: /server
       startupTestEnv: |
