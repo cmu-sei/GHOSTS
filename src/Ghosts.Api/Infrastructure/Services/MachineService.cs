@@ -54,52 +54,84 @@ namespace Ghosts.Api.Infrastructure.Services
             return list;
         }
 
+        private static readonly SemaphoreSlim CreateLock = new(1, 1);
+
         public async Task<FindMachineResponse> FindOrCreate(HttpContext httpContext, CancellationToken ct)
         {
-            var machineResponse = new FindMachineResponse();
             var httpHeadersMachine = WebRequestReader.GetMachine(httpContext);
-            var m = httpHeadersMachine;
-
-            if (m.Id == Guid.Empty)
+            // Without a name there is nothing to match or update by: a request carrying only ghosts-id would
+            // otherwise blank the stored name, FQDN, IP and user of that machine.
+            if (string.IsNullOrEmpty(httpHeadersMachine.Name))
             {
-                m = await FindByValue(httpHeadersMachine, ct);
+                return new FindMachineResponse { Error = "Invalid machine request" };
             }
 
-            if (m is null || !m.IsValid())
+            var matchBy = Program.ApplicationSettings.MatchMachinesBy;
+            var m = await FindCheckInAsync(_context.Machines, httpHeadersMachine, matchBy, ct);
+
+            if (m is null)
             {
-                m = httpHeadersMachine;
-
-                m.History.Add(new Machine.MachineHistoryItem { Type = Machine.MachineHistoryItem.HistoryType.Created });
-                await CreateAsync(m, ct);
-
-                if (!m.IsValid())
+                // Two check-ins from a new machine at once (its clientid request and its socket's SendId) both
+                // found nothing and both created a record. Look again under a lock before creating.
+                // One lock per process: several API instances on one database would need a unique index.
+                await CreateLock.WaitAsync(ct);
+                try
                 {
-                    machineResponse.Error = "Invalid machine request";
+                    m = await FindCheckInAsync(_context.Machines, httpHeadersMachine, matchBy, ct);
+                    if (m is null) return await CreateFromCheckIn(httpHeadersMachine, ct);
                 }
-                else
+                finally
                 {
-                    m.History.Add(new Machine.MachineHistoryItem { Type = Machine.MachineHistoryItem.HistoryType.RequestedId });
-                    await UpdateAsync(m, ct);
-
-                    machineResponse.Machine = m;
+                    CreateLock.Release();
                 }
             }
-            else
-            {
-                machineResponse.Machine = m;
 
-                m.UpdateFromCheckIn(httpHeadersMachine);
-                _context.Entry(m).State = EntityState.Modified;
-                await _context.SaveChangesAsync(ct);
+            m.UpdateFromCheckIn(httpHeadersMachine);
+            _context.Entry(m).State = EntityState.Modified;
+            await _context.SaveChangesAsync(ct);
+
+            return new FindMachineResponse { Machine = m };
+        }
+
+        private async Task<FindMachineResponse> CreateFromCheckIn(Machine m, CancellationToken ct)
+        {
+            // Check before saving: a request without the machine headers (a connectivity probe) used to leave an
+            // empty record behind for every request.
+            if (!m.IsValid())
+            {
+                return new FindMachineResponse { Error = "Invalid machine request" };
             }
 
-            return machineResponse;
+            m.History.Add(new Machine.MachineHistoryItem { Type = Machine.MachineHistoryItem.HistoryType.Created });
+            await CreateAsync(m, ct);
+
+            m.History.Add(new Machine.MachineHistoryItem { Type = Machine.MachineHistoryItem.HistoryType.RequestedId });
+            await UpdateAsync(m, ct);
+
+            return new FindMachineResponse { Machine = m };
+        }
+
+        /// <summary>
+        /// The machine a checking-in client is: the record with the id the client sent (ghosts-id), otherwise
+        /// <see cref="FindMatchAsync"/>. Without the id lookup every check-in matched by name, so the client's own
+        /// record lost to a duplicate of the same name.
+        /// </summary>
+        public static async Task<Machine> FindCheckInAsync(IQueryable<Machine> machines, Machine machine, string matchBy, CancellationToken ct)
+        {
+            if (machine.Id != Guid.Empty)
+            {
+                var byId = await machines.FirstOrDefaultAsync(o => o.Id == machine.Id, ct);
+                if (byId != null) return byId;
+            }
+
+            return await FindMatchAsync(machines, machine, matchBy, ct);
         }
 
         /// <summary>
         /// The machine a checking-in client is, by exact value ignoring case: the setting's field, or with no setting
-        /// the first of name, FQDN, host and resolved host that the client sent. An empty value matches nothing, and
-        /// among duplicates the most recently reported wins.
+        /// the first of name, FQDN, host and resolved host that the client sent. An empty value matches nothing, a
+        /// record with a different FQDN than the client sent never matches, and among duplicates the most recently
+        /// reported wins.
         /// </summary>
         public static async Task<Machine> FindMatchAsync(IQueryable<Machine> machines, Machine machine, string matchBy, CancellationToken ct)
         {
@@ -113,6 +145,7 @@ namespace Ghosts.Api.Infrastructure.Services
                 _ => ["name"]
             };
 
+            var fqdn = machine.FQDN?.Trim().ToLower();
             foreach (var field in fields)
             {
                 var value = (field switch
@@ -131,15 +164,19 @@ namespace Ghosts.Api.Infrastructure.Services
                     "resolvedhost" => machines.Where(o => o.ResolvedHost.ToLower() == value),
                     _ => machines.Where(o => o.Name.ToLower() == value)
                 };
+                // Exercises repeat host names in every team (ws1-1.int.cb01, ws1-1.int.cb02): a record with another FQDN is another machine
+                // A machine whose FQDN changes gets a new record unless it sends its stored ghosts-id
+                if (field != "fqdn" && !string.IsNullOrEmpty(fqdn))
+                {
+                    query = query.Where(o => o.FQDN == null || o.FQDN == "" || o.FQDN.ToLower() == fqdn);
+                }
+
                 var match = await query.OrderByDescending(o => o.LastReportedUtc).FirstOrDefaultAsync(ct);
                 if (match != null) return match;
             }
 
             return null;
         }
-
-        private Task<Machine> FindByValue(Machine machine, CancellationToken ct) =>
-            FindMatchAsync(_context.Machines, machine, Program.ApplicationSettings.MatchMachinesBy, ct);
 
         public List<MachineListItem> GetList()
         {

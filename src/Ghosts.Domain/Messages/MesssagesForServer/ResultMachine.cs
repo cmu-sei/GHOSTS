@@ -59,29 +59,36 @@ namespace Ghosts.Domain
             Name = name;
         }
 
+        /// <summary>
+        /// The machine's own canonical name. Resolved from the hostname, not from "localhost": Windows
+        /// answers "localhost" with the machine's FQDN, but Linux answers it from /etc/hosts as
+        /// "localhost", which made every Linux client report the same FQDN.
+        /// </summary>
         private static string GetHost()
         {
+            var host = Dns.GetHostName();
             try
             {
-                return Dns.GetHostEntry("localhost").HostName.ToLower();
+                host = Dns.GetHostEntry(host).HostName;
             }
             catch
             {
-                return string.Empty;
+                // not resolvable: keep the OS hostname
             }
+            return QualifiedName(host, GetDomain());
         }
 
-        private static string GetResolvedHost()
+        /// <summary>
+        /// The name in lower case, with the domain added when the name is short: two short names in different domains
+        /// would otherwise be the same FQDN.
+        /// </summary>
+        public static string QualifiedName(string name, string domain)
         {
-            try
-            {
-                return Dns.GetHostEntry("localhost").HostName.ToLower();
-            }
-            catch
-            {
-                return string.Empty;
-            }
+            name = name.ToLower();
+            return name.Contains('.') || string.IsNullOrEmpty(domain) ? name : $"{name}.{domain.ToLower()}";
         }
+
+        private static string GetResolvedHost() => GetHost();
 
         private static string GetDomain()
         {
