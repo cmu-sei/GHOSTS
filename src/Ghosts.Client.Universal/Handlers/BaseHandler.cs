@@ -58,7 +58,12 @@ public abstract class BaseHandler : IHandler
             {
                 while (!this.Token.IsCancellationRequested)
                 {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
                     RunOnce().GetAwaiter().GetResult();
+
+                    // Start a run at most once a second, so a handler that returns at once cannot spin
+                    var remaining = TimeSpan.FromSeconds(1) - watch.Elapsed;
+                    if (remaining > TimeSpan.Zero && this.Token.WaitHandle.WaitOne(remaining)) this.Token.ThrowIfCancellationRequested();
                 }
             }
             else
