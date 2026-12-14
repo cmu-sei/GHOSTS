@@ -127,6 +127,21 @@ For replying to emails (reply):
 - [5] "Random+Parent": Body of the reply. "Random+Parent" format is the reply then the original message below - as is typically seen in email threads.
 - [6] "Parent": HTML or plain text. "Parent" uses the format of the original message.
 - [7] "": Not used in replies.
+- [8] Optional: text the subject contains (case-insensitive). Empty or missing replies to the oldest unread email, as before. Otherwise the most recently received matching email is used, read or unread; if none matches, the event fails and nothing is sent.
+- [9] Optional: text the sender contains, or "" for any sender. Only used with [8].
+
+```json
+{ "Command": "reply", "CommandArgs": ["{{email}}", "All", "All", "All", "Parent", "Parent+Random", "Parent", "", "Invoice", "boss@"] }
+```
+
+For reading an email (read), the universal client reads INBOX over IMAP and marks the email read:
+
+- [0] Optional: text the subject contains (case-insensitive). Empty or missing reads the oldest unread email; with none unread, nothing happens. Otherwise the most recently received matching email is used, read or unread; if none matches, the event fails.
+- [1] Optional: text the sender contains, or "" for any sender. Only used with [0].
+
+```json
+{ "Command": "read", "CommandArgs": ["Invoice", "boss@"] }
+```
 
 For downloading an attachment (download), the universal client reads INBOX over IMAP (`imap-host`, `imap-port`, `imap-use-ssl`, `username`, `password` in HandlerArgs). `smtp-host` must be set too: the handler does nothing without it, and `imap-host` defaults to it.
 
