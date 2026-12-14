@@ -24,6 +24,7 @@ namespace Ghosts.Client.Universal.Handlers;
         {
             BrowserType = HandlerType.BrowserEdge;
             PrepareNewBrowser();
+            var failed = false;
             try
             {
                 using (Driver = GetDriver(this.Handler, out var processId))
@@ -75,6 +76,7 @@ namespace Ghosts.Client.Universal.Handlers;
             }
             catch (Exception e)
             {
+                failed = true;
                 _log.Error(e);
             }
             finally
@@ -105,6 +107,8 @@ namespace Ghosts.Client.Universal.Handlers;
                 }
                 
             }
+
+            if (failed && Token.WaitHandle.WaitOne(FailureDelay)) Token.ThrowIfCancellationRequested();
 
             return Task.CompletedTask;
         }
@@ -237,12 +241,13 @@ namespace Ghosts.Client.Universal.Handlers;
 
             
             EdgeDriver driver;
+            EdgeDriverService service = null;
             try
             {
                 // Prefer a driver next to ghosts; otherwise Selenium Manager finds one (PATH, cache, or download)
                 var driverDir = AppDomain.CurrentDomain.BaseDirectory;
                 var driverFile = OperatingSystem.IsWindows() ? "msedgedriver.exe" : "msedgedriver";
-                var service = File.Exists(Path.Combine(driverDir, driverFile))
+                service = File.Exists(Path.Combine(driverDir, driverFile))
                     ? EdgeDriverService.CreateDefaultService(driverDir)
                     : EdgeDriverService.CreateDefaultService();
                 service.HideCommandPromptWindow = true;
@@ -253,6 +258,7 @@ namespace Ghosts.Client.Universal.Handlers;
             {
                 _log.Trace(
                 "Edge Driver could not be instantiated. Does the proper driver exist? Are you running as a user and not root? Sometimes running the driver directly will uncover the underlaying issue.");
+                service?.Dispose(); // stops the driver process; otherwise one is left behind per failed start
                 throw;
             }
             driver.Manage().Timeouts().ImplicitWait = TimeSpan.FromSeconds(10);

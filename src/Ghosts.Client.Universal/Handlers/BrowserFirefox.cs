@@ -108,6 +108,7 @@ public class BrowserFirefox(Timeline timeline, TimelineHandler handler, Cancella
     {
         BrowserType = HandlerType.BrowserFirefox;
         PrepareNewBrowser();
+        var failed = false;
         try
         {
             Driver = GetDriver(this.Handler, out var processId);
@@ -162,6 +163,7 @@ public class BrowserFirefox(Timeline timeline, TimelineHandler handler, Cancella
         }
         catch (Exception e)
         {
+            failed = true;
             _log.Debug(e);
         }
         finally
@@ -192,6 +194,8 @@ public class BrowserFirefox(Timeline timeline, TimelineHandler handler, Cancella
 
             
         }
+
+        if (failed && Token.WaitHandle.WaitOne(FailureDelay)) Token.ThrowIfCancellationRequested();
 
         return Task.CompletedTask;
     }
@@ -318,12 +322,13 @@ public class BrowserFirefox(Timeline timeline, TimelineHandler handler, Cancella
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         FirefoxDriver driver;
 
+        FirefoxDriverService service = null;
         try
         {
             // Prefer a driver next to ghosts; otherwise Selenium Manager finds one (PATH, cache, or download)
             var driverDir = AppDomain.CurrentDomain.BaseDirectory;
             var driverFile = OperatingSystem.IsWindows() ? "geckodriver.exe" : "geckodriver";
-            var service = File.Exists(Path.Combine(driverDir, driverFile))
+            service = File.Exists(Path.Combine(driverDir, driverFile))
                 ? FirefoxDriverService.CreateDefaultService(driverDir)
                 : FirefoxDriverService.CreateDefaultService();
             service.HideCommandPromptWindow = true;
@@ -334,6 +339,7 @@ public class BrowserFirefox(Timeline timeline, TimelineHandler handler, Cancella
         {
             _log.Trace(
                 "Firefox Driver could not be instantiated. Does the proper driver exist? Are you running as a user and not root? Sometimes running the driver directly will uncover the underlaying issue.");
+            service?.Dispose(); // stops the driver process; otherwise one is left behind per failed start
             throw;
         }
 
