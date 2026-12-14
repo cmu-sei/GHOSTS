@@ -224,6 +224,24 @@ public class ChronicleLinkTests
     }
 
     [Fact]
+    public async Task A_scenario_record_is_listed_before_it_has_an_execution_and_its_executions_share_the_row()
+    {
+        await using var context = TestDb.New("chronicle");
+
+        await Handler(context).ListAsync(Scenario, default);
+        await Handler(context).ListAsync(Scenario, default);
+        await Handler(context).ListAsync(Record, default);
+
+        var scenario = Assert.Single(context.Scenarios);
+        Assert.Equal(("harbor-ttx", "Harbor TTX"), (scenario.ChronicleId, scenario.Name));
+        Assert.Empty(context.Executions);
+
+        await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), Scenario.Name, default);
+        Assert.Equal(scenario.Id, Assert.Single(context.Executions).ScenarioId);
+        Assert.Single(context.Scenarios);
+    }
+
+    [Fact]
     public async Task A_record_that_ended_before_ghosts_heard_of_it_builds_nothing()
     {
         await using var context = TestDb.New("chronicle");

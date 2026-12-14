@@ -87,6 +87,7 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
                 using (var scope = scopes.CreateScope())
                 {
                     var handler = scope.ServiceProvider.GetRequiredService<ChronicleExecutions>();
+                    await handler.ListAsync(record, ct);
                     if (await handler.FinishedAsync(record.Id, ct)) return;
                     after = await handler.CursorAsync(record.Id, ct);
                 }

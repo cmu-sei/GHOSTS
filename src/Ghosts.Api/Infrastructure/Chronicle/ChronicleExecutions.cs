@@ -15,12 +15,13 @@ using NLog;
 namespace Ghosts.Api.Infrastructure.Chronicle;
 
 /// <summary>
-/// What GHOSTS does with an entry of a Chronicle execution record. The first entry it hears builds a GHOSTS execution
-/// from the record: under one thin scenario row per Chronicle scenario, with a timeline item for each planned event
+/// What GHOSTS does with a Chronicle record. A scenario record is listed as one thin scenario row, as soon as it is
+/// heard of. The first entry GHOSTS hears of an execution record builds a GHOSTS execution from the record, under its
+/// scenario's row, with a timeline item for each planned event
 /// GHOSTS has a confirmed assignment for, and an NPC for each persona and each member of a persona pool. A planned event
 /// or assignment added or changed later brings the timeline up to date, and the milestones start, pause, resume and end
 /// it through ExecutionService. Every step is safe to repeat, so an entry heard twice changes nothing the second time.
-/// Scenario records are ChronicleMatching's.
+/// Deciding who carries out a scenario record's events is ChronicleMatching's.
 /// </summary>
 public class ChronicleExecutions(DbContext context, IExecutionService executions, ChronicleClient chronicle)
 {
@@ -62,6 +63,15 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
     /// <summary>Whether the record's GHOSTS execution is over, so there is nothing more to follow.</summary>
     public Task<bool> FinishedAsync(string chronicleId, CancellationToken ct) =>
         Executions.AnyAsync(e => e.ChronicleId == chronicleId && Over.Contains(e.Status), ct);
+
+    /// <summary>
+    /// Lists a scenario record as a GHOSTS scenario, before it has an execution: its thin row, which its executions
+    /// will share. An execution record is listed when it is built.
+    /// </summary>
+    public async Task ListAsync(ChronicleSummary record, CancellationToken ct)
+    {
+        if (!record.IsExecution) await ThinScenarioAsync(record, record.Name, ct);
+    }
 
     /// <summary>
     /// Handles one entry of <paramref name="record"/>. Returns false when the record needs following no longer: its
