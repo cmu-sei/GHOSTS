@@ -4,8 +4,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using FileHelpers;
 using Ghosts.Domain.Code;
 using Ghosts.Domain.Code.Helpers;
@@ -169,21 +171,32 @@ public class EmailReplyManager
         var reply = original.Reply();
         try
         {
-            reply.Display(false);
-            var inspector = new Redemption.SafeInspector { Item = reply.GetInspector };
-            dynamic editor = inspector.WordEditor;
-            // Word paragraphs are \r; the footer file uses \n line endings.
-            var footer = EmailConfiguration.GetFooter(from, Guid.NewGuid()).Replace("\r\n", "\r").Replace("\n", "\r");
-            // Insert above Outlook's native quote without converting or replacing its body.
-            editor.Range(0, 0).InsertBefore(Reply + "\r\r" + (footer.Length > 0 ? footer + "\r\r" : ""));
-            reply.Close(Microsoft.Office.Interop.Outlook.OlInspectorClose.olSave);
+            // Redemption works on the saved item, without Outlook's security prompt.
+            reply.Save();
+            var quote = RedemptionLoader.new_SafeMailItem();
+            quote.Item = reply;
+            var footer = EmailConfiguration.GetFooter(from, Guid.NewGuid());
+            var text = Reply + "\n\n" + (footer.Length > 0 ? footer + "\n\n" : "");
+            // Insert above Outlook's native quote, keeping its format.
+            if (reply.BodyFormat == Microsoft.Office.Interop.Outlook.OlBodyFormat.olFormatPlain)
+                reply.Body = text.ReplaceLineEndings() + quote.Body;
+            else
+                reply.HTMLBody = InsertIntoHtmlBody(quote.HTMLBody, text);
+            reply.Save();
             return reply;
         }
         catch
         {
-            reply.Close(Microsoft.Office.Interop.Outlook.OlInspectorClose.olDiscard);
+            reply.Delete();
             throw;
         }
+    }
+
+    internal static string InsertIntoHtmlBody(string html, string text)
+    {
+        var paragraph = "<p class=MsoNormal>" + WebUtility.HtmlEncode(text.Trim()).ReplaceLineEndings("<br>") + "</p>";
+        var body = Regex.Match(html, "<body[^>]*>", RegexOptions.IgnoreCase);
+        return html.Insert(body.Success ? body.Index + body.Length : 0, paragraph);
     }
 
     public EmailReplyManager()
