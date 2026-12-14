@@ -6,7 +6,7 @@ public static class KnownFolders
 {
     public static string GetHomePath()
     {
-        return Environment.ExpandEnvironmentVariables("%HOME%");
+        return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     }
 
     public static string GetDownloadFolderPath()
