@@ -2343,6 +2343,16 @@
 <li>[6] "Parent": HTML or plain text. "Parent" uses the format of the original message.</li>
 <li>[7] "": Not used in replies.</li>
 </ul>
+<p>For downloading an attachment (download), the universal client reads INBOX over IMAP (<code>imap-host</code>, <code>imap-port</code>, <code>imap-use-ssl</code>, <code>username</code>, <code>password</code> in HandlerArgs). <code>smtp-host</code> must be set too: the handler does nothing without it, and <code>imap-host</code> defaults to it.</p>
+<ul>
+<li>[0] Text the subject contains (case-insensitive). The most recently received matching email is used, read or unread, and marked read.</li>
+<li>[1] Text the sender contains, or "" for any sender.</li>
+<li>[2] The attachment's file name (case-insensitive), or "*" for the first attachment.</li>
+<li>[3] Destination folder, e.g. <code>%USERPROFILE%\Downloads</code> or <code>$HOME/Downloads</code>. It is created if missing. Only the attachment's file name is used, and an existing file is never overwritten: " (1)", " (2)"... is added instead.</li>
+<li>[4] Optional: "open" starts the saved file with the program the operating system associates with its extension (a <code>.docx</code> opens in Word). An executable attachment runs.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">"Command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"download"</span><span class="p">,</span><span class="w"> </span><span class="nt">"CommandArgs"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"Invoice"</span><span class="p">,</span><span class="w"> </span><span class="s2">"boss@"</span><span class="p">,</span><span class="w"> </span><span class="s2">"invoice.pdf"</span><span class="p">,</span><span class="w"> </span><span class="s2">"%USERPROFILE%\\Downloads"</span><span class="p">,</span><span class="w"> </span><span class="s2">"open"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
 
 
 
