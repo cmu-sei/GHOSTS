@@ -7,6 +7,7 @@ using Ghosts.Client.Infrastructure;
 using Ghosts.Client.Universal.Infrastructure;
 using Ghosts.Domain;
 using Ghosts.Domain.Code;
+using Ghosts.Domain.Messages.MesssagesForServer;
 using Newtonsoft.Json;
 
 namespace Ghosts.Client.Universal.Handlers
@@ -33,7 +34,7 @@ namespace Ghosts.Client.Universal.Handlers
                         }
                         catch (Exception e)
                         {
-                            _log.Error(e);
+                            ReportError(Handler.HandlerType.ToString(), ErrorClassifier.FromException(e, ErrorCode.CredentialsMissing), e.Message, v1.ToString());
                         }
                     }
 
@@ -118,7 +119,7 @@ namespace Ghosts.Client.Universal.Handlers
 
                 if (_currentCreds == null)
                 {
-                    _log.Error("Ftp:: No credentials supplied, either CredentialsFile or Credentials must be supplied in handler args, exiting.");
+                    ReportError(Handler.HandlerType.ToString(), ErrorCode.CredentialsMissing, "No credentials supplied, either CredentialsFile or Credentials must be supplied in handler args");
                     return Task.CompletedTask;
                 }
 
@@ -200,7 +201,8 @@ namespace Ghosts.Client.Universal.Handlers
                     }
                     catch (Exception e)
                     {
-                        _log.Error(e);
+                        ReportError(Handler.HandlerType.ToString(), ErrorClassifier.FromException(e, ErrorCode.ConnectionFailed), e.Message, hostIp);
+                        return;
                     }
 
                     Report(new ReportItem { Handler = Handler.HandlerType.ToString(), Command = hostIp, Arg = action, Trackable = timelineEvent.TrackableId, StartedUtc = started });

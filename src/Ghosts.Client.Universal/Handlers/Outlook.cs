@@ -5,9 +5,11 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Ghosts.Client.Universal.Infrastructure;
 using Ghosts.Client.Universal.Infrastructure.Email;
 using Ghosts.Domain;
 using Ghosts.Domain.Code;
+using Ghosts.Domain.Messages.MesssagesForServer;
 using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Net.Smtp;
@@ -27,7 +29,7 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
         if (!Handler.HandlerArgs.TryGetValue("smtp-host", out var smtpHostObj) ||
             string.IsNullOrWhiteSpace(smtpHostObj?.ToString()))
         {
-            _log.Error("Outlook handler: smtp-host not configured in HandlerArgs, cannot proceed");
+            ReportError(Handler.HandlerType.ToString(), ErrorCode.HandlerCrashed, "smtp-host is not set in the timeline's handlerArgs");
             return;
         }
 
@@ -96,12 +98,22 @@ public class Outlook(Timeline timeline, TimelineHandler handler, CancellationTok
             catch (Exception e)
             {
                 _log.Error($"Outlook handler error during {timelineEvent.Command}: {e}");
+                ReportError(Handler.HandlerType.ToString(), ErrorClassifier.FromException(e, ErrorCode.HandlerCrashed),
+                    $"{timelineEvent.Command}: {e.Message}", ErrorTarget(timelineEvent.Command, smtpHost, imapHost));
             }
 
             if (timelineEvent.DelayAfterActual > 0)
                 Thread.Sleep(Jitter.JitterFactorDelay(timelineEvent.DelayAfterActual, jitterFactor));
         }
     }
+
+    /// <summary>The server a command talks to: IMAP for read, both for reply (it reads over IMAP, then sends over SMTP), SMTP otherwise.</summary>
+    internal static string ErrorTarget(string command, string smtpHost, string imapHost) => command?.ToUpper() switch
+    {
+        "READ" => imapHost,
+        "REPLY" when imapHost != smtpHost => $"{imapHost}, {smtpHost}",
+        _ => smtpHost
+    };
 
     private async Task HandleSend(string smtpHost, int smtpPort, bool smtpUseSsl,
         string username, string password, TimelineEvent timelineEvent)

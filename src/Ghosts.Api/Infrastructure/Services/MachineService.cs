@@ -30,6 +30,8 @@ namespace Ghosts.Api.Infrastructure.Services
         Task<List<HistoryTimeline>> GetActivity(Guid id, int skip, int take, CancellationToken ct);
         Task AddActivity(Guid id, HistoryTimeline historyTimeline, CancellationToken ct);
         Task<List<HandlerActivity>> GetHandlerActivity(int hours, int bucketMinutes, CancellationToken ct);
+        Task<List<HistoryError>> GetErrors(Guid id, int skip, int take, CancellationToken ct);
+        Task<List<MachineErrorSummary>> GetErrorSummary(int minutes, CancellationToken ct);
     }
 
     public class MachineService(ApplicationDbContext context, IHubContext<ActivityHub> activityHubContext, INpcService npcService) : IMachineService
@@ -387,6 +389,45 @@ namespace Ghosts.Api.Infrastructure.Services
                     handler.Select(m => m.MachineId).Distinct().Count(),
                     handler.GroupBy(m => m.StartUtc).OrderBy(b => b.Key).Select(b => new HandlerActivityBucket(b.Key, b.Sum(m => m.Events))).ToList()))
                 .OrderByDescending(h => h.Events)
+                .ToList();
+        }
+
+        public async Task<List<HistoryError>> GetErrors(Guid id, int skip, int take, CancellationToken ct)
+        {
+            if (take < 1)
+                take = 25;
+
+            return await _context.HistoryErrors.Where(o => o.MachineId == id)
+                .OrderByDescending(o => o.CreatedUtc).Skip(skip).Take(take).ToListAsync(ct);
+        }
+
+        /// <summary>
+        /// Per active machine, handler and code: the count, and the latest message and target. The database groups and counts,
+        /// then only the latest rows are loaded, so a long window over many agents does not load every error.
+        /// </summary>
+        public async Task<List<MachineErrorSummary>> GetErrorSummary(int minutes, CancellationToken ct)
+        {
+            var since = DateTime.UtcNow.AddMinutes(-minutes);
+            var errors = _context.HistoryErrors
+                .Where(o => o.CreatedUtc >= since)
+                .Join(_context.Machines.Where(m => m.Status == StatusType.Active), o => o.MachineId, m => m.Id, (o, _) => o);
+
+            var groups = await errors
+                .GroupBy(o => new { o.MachineId, o.Handler, o.Code })
+                .Select(g => new { g.Key.MachineId, g.Key.Handler, g.Key.Code, Count = g.Count(), LastSeenUtc = g.Max(o => o.CreatedUtc) })
+                .ToListAsync(ct);
+
+            var lastTimes = groups.Select(g => g.LastSeenUtc).Distinct().ToList();
+            // not through the active-machine join: a machine deactivated between the two queries keeps its latest row
+            var latest = await _context.HistoryErrors.Where(o => o.CreatedUtc >= since && lastTimes.Contains(o.CreatedUtc)).ToListAsync(ct);
+
+            return groups
+                .Select(g =>
+                {
+                    var last = latest.First(o => o.MachineId == g.MachineId && o.Handler == g.Handler && o.Code == g.Code && o.CreatedUtc == g.LastSeenUtc);
+                    return new MachineErrorSummary(g.MachineId, g.Handler, g.Code, last.Message, last.Target, g.Count, g.LastSeenUtc);
+                })
+                .OrderByDescending(o => o.LastSeenUtc)
                 .ToList();
         }
 

@@ -102,7 +102,7 @@ namespace Ghosts.Client.Universal.Infrastructure
                     else
                     {
                         Log.Error($"WMI:: Connection Test Failed!");
-                        failconnect = true;
+                        throw new IOException($"WMI connection test to {_computerName} failed"); // the handler reports it
                     }
                 }
                 catch (OperationCanceledException)
@@ -114,6 +114,7 @@ namespace Ghosts.Client.Universal.Infrastructure
                     Log.Error(
                         $"WMI:: Failed to create session with remote host. Please check that the system is configured for WMI connections and double check that your credentials are accurate \n Additionally try adding the system to the trustedhost store for WMI with the following command: \n winrm s winrm/config/client '@{{TrustedHosts = system_name}}'"
                     );
+                    throw; // the handler reports it
                 }
 
                 // output
