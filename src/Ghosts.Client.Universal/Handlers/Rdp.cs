@@ -424,7 +424,7 @@ public class Rdp(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
             }
             return s;
         }
-        public void checkPasswordPrompt(AutoItX3 au, string password, string username, bool usePasswordOnly)
+        public bool checkPasswordPrompt(AutoItX3 au, string password, string username, bool usePasswordOnly)
         {
             _log.Trace($"RDP:: Checking for password prompt, usePasswordOnly is  {usePasswordOnly}.");
             bool foundWinSecurity = false; 
@@ -535,7 +535,7 @@ public class Rdp(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
 
 
             }
-            return;
+            return winHandle != IntPtr.Zero;
         }
 
  
@@ -585,7 +585,6 @@ public class Rdp(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
         var cmdArgs = choice.Split(charSeparators, 2, StringSplitOptions.None);
         var target = cmdArgs[0];
         _currentTarget = target;
-        string command = $"mstsc /v:{target}";
         var credKey = cmdArgs[1];
         var domain = _currentCreds.GetDomain(credKey);
         var username = _currentCreds.GetUsername(credKey);
@@ -604,26 +603,23 @@ public class Rdp(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
             }
         }
 
-        var processStartInfo = new ProcessStartInfo("cmd.exe")
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            UseShellExecute = false
-        };
-
         var caption = $"{target} - Remote Desktop Connection";
 
-        using (var process = Process.Start(processStartInfo))
+        using (var process = StartWindowsRdp(target))
         {
             try
             {
                 if (Token.WaitHandle.WaitOne(1000)) Token.ThrowIfCancellationRequested();
                 if (process != null)
                 {
-                    process.StandardInput.WriteLine(command);
-                    process.StandardInput.Close(); // line added to stop process from hanging on ReadToEnd()
                     if (Token.WaitHandle.WaitOne(2000)) Token.ThrowIfCancellationRequested();  //give time for response
-                    checkPasswordPrompt(au, password, username, usePasswordOnly);
+                    //the prompt can take a while to appear, and does not appear at all if credentials are saved
+                    for (var i = 0; i < 30; i++)
+                    {
+                        if (checkPasswordPrompt(au, password, username, usePasswordOnly)) break;
+                        if (Winuser.FindWindow("TscShellContainerClass", caption) != IntPtr.Zero) break;
+                        if (Token.WaitHandle.WaitOne(1000)) Token.ThrowIfCancellationRequested();
+                    }
                     //wait 15 seconds for connection window
                     if (!FindRdpWindow(target, 15))
                     {
