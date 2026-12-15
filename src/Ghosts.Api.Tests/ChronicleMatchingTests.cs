@@ -672,6 +672,91 @@ public class ChronicleMatchingTests
         Assert.Single(_model.Requests);
     }
 
+    private const string Voicemail = """{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","offset":"00:10:00","inject":{"channel":"phone","from":"p-harbor-master","content":"CONTENT"}}""";
+
+    /// <summary>The scenario's voicemail event drafted, and an execution GHOSTS has built and matched holding a copy of its waiting assignment.</summary>
+    private async Task<ChronicleSummary> ExecutionWithACopyOfAWaitingDraft(DbContext context, string reference)
+    {
+        Event(Voicemail.Replace("CONTENT", "Call me back."));
+        _model.Replies.Enqueue(Draft(reference));
+        await Matching(context).MatchAsync(Scenario, default);
+        var record = ExecutionRecord("harbor-ttx-x1");
+        await Executions(context).HandleAsync(record, Entry(record.Id, 1, "world", "personaPool"), null, default);
+        await Matching(context).MatchAsync(record, default);
+        Assert.Equal("needsApproval", (string?)_chronicle.Part(record.Id, "asBuilt").Single()!["state"]);
+        return record;
+    }
+
+    [Fact]
+    public async Task A_copy_waiting_for_a_draft_is_retracted_when_the_scenarios_event_is_drafted_again()
+    {
+        await using var context = TestDb.New("matching");
+        var record = await ExecutionWithACopyOfAWaitingDraft(context, "ghosts-voicemail");
+
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Call me back today."));
+        _model.Replies.Enqueue(Draft("ghosts-voicemail-today"));
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Equal("ghosts-voicemail-today", (string?)Assignment("pe-voicemail")!["reference"]);
+        Assert.Empty(_chronicle.Part(record.Id, "asBuilt"));
+    }
+
+    [Fact]
+    public async Task A_copy_whose_retraction_chronicle_did_not_take_is_retracted_when_the_scenario_is_matched_again()
+    {
+        await using var context = TestDb.New("matching");
+        var record = await ExecutionWithACopyOfAWaitingDraft(context, "ghosts-voicemail");
+
+        _chronicle.Retract(ScenarioId, "intent", "pe-voicemail");
+        _chronicle.TakesNoEntriesOf.Add(record.Id);
+        await Assert.ThrowsAsync<ChronicleException>(() => Matching(context).MatchAsync(Scenario, default));
+        Assert.Single(_chronicle.Part(record.Id, "asBuilt"));
+
+        _chronicle.TakesNoEntriesOf.Clear();
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Empty(_chronicle.Part(record.Id, "asBuilt"));
+        Assert.Empty(context.ChronicleMatches.Where(m => m.ChronicleId == ScenarioId));
+    }
+
+    [Fact]
+    public async Task A_copy_is_not_confirmed_by_a_later_draft_of_the_same_workflow_made_for_the_changed_event()
+    {
+        await using var context = TestDb.New("matching");
+        var record = await ExecutionWithACopyOfAWaitingDraft(context, "ghosts-voicemail");
+        var unheard = ExecutionRecord("harbor-ttx-x2");
+
+        // The scenario's event changes, and the model drafts for it under the ref the waiting draft had.
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Wire the money today."));
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+        await Matching(context).MatchAsync(Scenario, default);
+        var again = context.WorkflowDrafts.Single(d => d.Status == WorkflowDraft.Pending);
+        await Drafts(context).ApproveAsync(again.Id, "range-operator", default);
+
+        // The scenario's assignment is confirmed; the executions' events are as they were, and nothing was approved for those.
+        Assert.Equal("confirmed", (string?)Assignment("pe-voicemail")!["state"]);
+        Assert.Empty(_chronicle.Part(record.Id, "asBuilt"));
+        await Matching(context).MatchAsync(unheard, default);
+        Assert.Empty(_chronicle.Part(unheard.Id, "asBuilt"));
+        Assert.Equal(2, _model.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_copied_event_whose_actor_is_no_longer_a_persona_of_the_execution_record_is_decided_there()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-phish","title":"Phishing email","offset":"00:10:00","inject":{"channel":"email","from":"p-harbor-master","content":"Open it."}}""");
+        await Matching(context).MatchAsync(Scenario, default);
+        var record = ExecutionRecord("harbor-ttx-x1");
+        Assert.Equal("confirmed", (string?)_chronicle.Part(record.Id, "asBuilt").Single()!["state"]);
+
+        // The persona is taken out of the execution before GHOSTS first matches it: its email is nobody's to simulate.
+        _chronicle.Retract(record.Id, "world", "p-harbor-master");
+        await Matching(context).MatchAsync(record, default);
+
+        Assert.Empty(_chronicle.Part(record.Id, "asBuilt"));
+    }
+
     // ── events GHOSTS can't schedule ──────────────────────────────────────
 
     [Fact]
@@ -1128,6 +1213,9 @@ public class ChronicleMatchingTests
         /// <summary>While true, records are read but every entry is refused.</summary>
         public bool TakesNoEntries { get; set; }
 
+        /// <summary>The records whose every entry is refused.</summary>
+        public HashSet<string> TakesNoEntriesOf { get; } = [];
+
         public List<JsonNode> Posted { get; } = [];
         public List<string> Requests { get; } = [];
 
@@ -1205,7 +1293,7 @@ public class ChronicleMatchingTests
 
             if (request.Method == HttpMethod.Post && path.EndsWith("/entries"))
             {
-                if (TakesNoEntries) return Json(HttpStatusCode.ServiceUnavailable, """{"status":503}""");
+                if (TakesNoEntries || TakesNoEntriesOf.Contains(id)) return Json(HttpStatusCode.ServiceUnavailable, """{"status":503}""");
                 var entry = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!.AsObject();
                 var refused = Apply(id, entry);
                 if (refused != null) return Json(HttpStatusCode.Conflict, new JsonObject { ["status"] = 409, ["code"] = refused }.ToJsonString());

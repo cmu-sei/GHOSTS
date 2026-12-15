@@ -28,6 +28,12 @@ public class WorkflowDraft
 
     public string EventTitle { get; set; }
 
+    /// <summary>
+    /// The event as it was drafted for (ChronicleMatching.Fingerprint). A copy of the draft's assignment in an execution
+    /// record is settled by this draft only while its event there is the same. Null on a draft made before this was kept.
+    /// </summary>
+    public string Fingerprint { get; set; }
+
     /// <summary>The assignment published for it, by its item id.</summary>
     public string AssignmentId { get; set; }
 
