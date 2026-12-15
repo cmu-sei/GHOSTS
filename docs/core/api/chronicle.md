@@ -94,7 +94,8 @@ no item is made for it until the draft is approved here. The endpoints, each nee
 
 Approving the same draft again doesn't import it a second time. It only publishes the assignment again, in case that
 failed the first time: a draft's `assignmentConfirmedAt` is empty until Chronicle has taken the confirmation, and the
-frontend offers **Confirm assignment** for an approved draft until then.
+frontend offers **Confirm assignment** for an approved draft until then. It also stays empty while a copy of the
+assignment in an execution record could not be settled, so approving again tries that copy again.
 
 Chronicle copies a scenario's assignments into an execution record once, when the record is made. So approving or
 rejecting a draft also confirms or retracts the copies of its assignment that still need approval in the scenario's
