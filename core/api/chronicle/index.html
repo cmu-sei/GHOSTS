@@ -2369,8 +2369,9 @@ event to carry it out. The Integration role gives its key that rung.</p>
 <h2 id="deciding-how-ghosts-carries-out-events">Deciding how GHOSTS carries out events<a class="headerlink" href="#deciding-how-ghosts-carries-out-events" title="Permanent link">&para;</a></h2>
 <p>For each record's planned events, GHOSTS decides which are NPC activity and how it will carry each out. It publishes
 each decision into the same record as an As Built <code>assignment</code> with <code>by: ghosts</code> (id <code>as-ghosts-{plannedEventId}</code>).
-It does this when it first follows a record, and again whenever a planned event, a persona or a persona pool is added
-or changed.</p>
+It does this when it first follows a record, and again whenever a planned event, a persona or a persona pool is added,
+changed or removed. Mission Control writes a scenario's record after every edit, so GHOSTS waits until a record's
+entries have been quiet for five seconds and then decides once, from the record as it stands.</p>
 <ul>
 <li><strong>Whose event it is.</strong> An event whose actor (<code>inject.from</code>, or <code>influence.actorId</code>) is a persona or persona pool of the
   record, by id or name, is NPC activity. An event from anyone else is left alone: it gets no assignment from GHOSTS. A
@@ -2392,12 +2393,20 @@ or changed.</p>
   <code>state: needsApproval</code>. A draft that fails the checks is not kept, and the event stays unassigned. When the event
   changes and is drafted again, the new draft has its own id and the one that waited is superseded, so approving the
   draft a person looked at can't approve a different workflow.</li>
+<li><strong>An event with no time GHOSTS can keep.</strong> GHOSTS schedules by offset only. An NPC event with no <code>offset</code> is not
+  scheduled, and one whose offset is negative or can't be read is refused. Neither is confirmed: the assignment is
+  published as <code>state: needsApproval</code> with no <code>reference</code>, and its <code>how</code> says why, starting "Not scheduled:" or
+  "Refused:". Mission Control can't confirm such an assignment; giving the event a time settles it, and it is then
+  decided as above. No model is asked about such an event, so a prose event with no time gets no assignment until it
+  has one. An assignment that a person confirmed is replaced the same way when its event loses its time.</li>
 </ul>
 <p>GHOSTS keeps a fingerprint of what it decided from in <code>chronicle_matches</code>. That is the event's title, inject,
 influence, cyber event and expected response, and whether its actor is a persona or pool, not its time or phase. An
 event is decided again only when these change, so an event whose actor becomes a persona later is decided then.
-A changed decision revises the one assignment, and an event that is removed has its assignment retracted. An assignment
-of GHOSTS's that a person has confirmed is kept as the person left it.</p>
+Having no time GHOSTS can keep is part of the fingerprint too. A changed decision revises the one assignment. An event
+that is removed has its assignment retracted, any draft waiting for it set aside and its fingerprint forgotten, so an
+event that is put back is decided again. An assignment of GHOSTS's that a person has confirmed is kept as the person
+left it.</p>
 <p>An execution record carries the assignments copied from its scenario, and its execution uses those: only
 <code>state: confirmed</code> ones become items. Events the scenario record already decided, and whose assignments were copied,
 are not decided again. An event decided in the scenario after the execution record was made has no copied assignment, so
@@ -2434,11 +2443,15 @@ no item is made for it until the draft is approved here. The endpoints, each nee
 </table>
 <p>Approving the same draft again doesn't import it a second time. It only publishes the assignment again, in case that
 failed the first time: a draft's <code>assignmentConfirmedAt</code> is empty until Chronicle has taken the confirmation, and the
-frontend offers <strong>Confirm assignment</strong> for an approved draft until then.</p>
+frontend offers <strong>Confirm assignment</strong> for an approved draft until then. It also stays empty while a copy of the
+assignment in an execution record could not be settled, so approving again tries that copy again.</p>
 <p>Chronicle copies a scenario's assignments into an execution record once, when the record is made. So approving or
 rejecting a draft also confirms or retracts the copies of its assignment that still need approval in the scenario's
 execution records that are not over, and an execution record GHOSTS first hears of later is brought up to date when
-its events are matched.</p>
+its events are matched. A draft that is set aside, because its event was removed from the scenario or changed so that
+something else carries it out, can no longer be approved, so the copies of its assignment are retracted the same way.
+GHOSTS knows a copied event from the execution record's own history: the event was added, then GHOSTS's assignment
+of it, and the event is still as it was added. It doesn't decide such an event again.</p>
 <h2 id="an-execution-record">An execution record<a class="headerlink" href="#an-execution-record" title="Permanent link">&para;</a></h2>
 <p>The first entry GHOSTS hears of an execution record (<code>role: execution</code>) makes a GHOSTS execution from it:</p>
 <ul>
@@ -2447,8 +2460,9 @@ its events are matched.</p>
   own, and nobody is made its owner: an Administrator adds its members. The API refuses to delete it (409).</li>
 <li><strong>The timeline.</strong> GHOSTS adds an item for each planned event that has an <code>assignment</code> with <code>by: ghosts</code> and
   <code>state: confirmed</code>. Nothing else becomes an item: the other events are for someone else to carry out. The item's time
-  is the event's offset; an event with no offset is at the start, unless it waits on other events (<code>after</code>) or on a
-  <code>condition</code>, which GHOSTS doesn't follow: such an event gets no item until it has an offset. Its extras hold the event's id, title, phase, expected response and inject, so the workflow
+  is the event's offset in whole minutes: GHOSTS carries an event out at the whole minute at or before its offset, so
+  one at <code>00:05:30</code> happens at T+5m. An event with no offset, a negative one or one that can't be read gets no item
+  until it has a time, whoever confirmed its assignment: it never happens at the start. Its extras hold the event's id, title, phase, expected response and inject, so the workflow
   webhook gets them. If the inject is from a persona, the persona's name is used, so a workflow can find the NPC playing
   it. An event with influence activity and no inject sends that in the inject's place: its text, its actor and its
   service. When the assignment has a <code>reference</code>, the item is carried out by that n8n workflow. Otherwise it goes to
