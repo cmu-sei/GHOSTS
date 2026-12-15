@@ -21,9 +21,11 @@ public class ChronicleMatch
     public DateTime MatchedAt { get; set; }
 
     /// <summary>
-    /// The <see cref="Fingerprint"/> of the content GHOSTS has decided but not yet got into Chronicle, and the decision
-    /// (JSON; null when GHOSTS does not carry the event out), so that publishing it again asks no model again. Both are
-    /// null once it is published.
+    /// The <see cref="Fingerprint"/> of the content GHOSTS last decided in full, and the decision (JSON; null when
+    /// GHOSTS does not carry the event out). They are stored before the decision is published and kept after, so that
+    /// publishing it again, when Chronicle did not take it or the event lost its time for a while and has it back, asks
+    /// no model again. Both are null before the first such decision, on an execution record's copied event, and once a
+    /// person's confirmed assignment is kept in its place.
     /// </summary>
     public string DecidedFingerprint { get; set; }
 
