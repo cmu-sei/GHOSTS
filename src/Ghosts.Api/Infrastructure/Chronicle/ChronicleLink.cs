@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -184,7 +185,8 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
         var tick = TimeSpan.FromTicks(Math.Max(1, Math.Min(SettleDelay.Ticks, TimeSpan.FromSeconds(1).Ticks)));
         while (await WaitAsync(tick, ct))
         {
-            foreach (var (id, waiting) in _unsettled)
+            // The longest quiet first: with more records due than turns, none is passed over for good.
+            foreach (var (id, waiting) in _unsettled.OrderBy(u => u.Value.At))
             {
                 var now = DateTime.UtcNow;
                 if (now - waiting.At < SettleDelay) continue;
