@@ -55,6 +55,10 @@ public class WorkflowDraft
 
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>
+    /// When a person approved or rejected it. On one set aside, when the copies of its assignment in execution records
+    /// were settled; null until then, so they are looked for again.
+    /// </summary>
     public DateTime? DecidedAt { get; set; }
 
     public string DecidedBy { get; set; }

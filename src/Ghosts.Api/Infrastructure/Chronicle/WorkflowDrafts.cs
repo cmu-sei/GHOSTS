@@ -106,22 +106,30 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
     public Task<bool> WaitsAsync(string chronicleId, string plannedEventId, string reference, CancellationToken ct) =>
         Drafts.AnyAsync(d => d.ChronicleId == chronicleId && d.PlannedEventId == plannedEventId && d.Ref == reference && d.Status == WorkflowDraft.Pending, ct);
 
+    /// <summary>The draft still waiting that was made for the event as it is now (its fingerprint); null when there is none.</summary>
+    public Task<WorkflowDraft> WaitingAsync(string chronicleId, string plannedEventId, string fingerprint, CancellationToken ct) =>
+        Drafts.FirstOrDefaultAsync(d => d.ChronicleId == chronicleId && d.PlannedEventId == plannedEventId && d.Fingerprint == fingerprint && d.Status == WorkflowDraft.Pending, ct);
+
     /// <summary>
     /// Drafts still waiting for an event that something else now carries out, or that is gone, are set aside: every
     /// one but the draft of <paramref name="waitsFor"/>, the workflow the event's assignment waits for now, if any.
     /// Nobody can approve a draft set aside, so the copies of its assignment that execution records hold are settled,
-    /// here and nowhere else, each time the event is decided while it has such a draft: a copy Chronicle did not take
-    /// the retraction of is settled when the record's match is tried again.
+    /// here and nowhere else. A draft set aside is marked (DecidedAt) once every execution record was settled; until
+    /// then its copies are looked for again each time the event is decided, and after that no record is read for it.
     /// </summary>
     public async Task SupersedeAsync(string chronicleId, string plannedEventId, string waitsFor, CancellationToken ct)
     {
         var drafts = await Drafts.Where(d => d.ChronicleId == chronicleId && d.PlannedEventId == plannedEventId
-                                             && (d.Status == WorkflowDraft.Pending || d.Status == WorkflowDraft.Superseded)).ToListAsync(ct);
+                                             && (d.Status == WorkflowDraft.Pending || (d.Status == WorkflowDraft.Superseded && d.DecidedAt == null))).ToListAsync(ct);
         foreach (var draft in drafts.Where(d => d.Status == WorkflowDraft.Pending && d.Ref != waitsFor))
             draft.Status = WorkflowDraft.Superseded;
         await context.SaveChangesAsync(ct);
-        if (drafts.Any(d => d.Status == WorkflowDraft.Superseded))
-            await ResolveCopiesAsync(chronicleId, plannedEventId, ct);
+
+        var aside = drafts.Where(d => d.Status == WorkflowDraft.Superseded).ToList();
+        if (aside.Count == 0 || !await ResolveCopiesAsync(chronicleId, plannedEventId, ct)) return;
+        foreach (var draft in aside)
+            draft.DecidedAt = DateTime.UtcNow;
+        await context.SaveChangesAsync(ct);
     }
 
     /// <summary>
@@ -130,12 +138,18 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
     /// its assignment, for when that failed the first time; AssignmentConfirmedAt says when it last got through.
     /// </summary>
     /// <exception cref="KeyNotFoundException">There is no such draft.</exception>
-    /// <exception cref="InvalidOperationException">It was rejected or superseded, or n8n isn't configured.</exception>
+    /// <exception cref="InvalidOperationException">It was rejected or superseded, its event has no time GHOSTS can keep, or n8n isn't configured.</exception>
     public async Task<WorkflowDraft> ApproveAsync(Guid id, string by, CancellationToken ct)
     {
         var draft = await GetAsync(id, ct) ?? throw new KeyNotFoundException($"There is no workflow draft {id}.");
         if (draft.Status is WorkflowDraft.Rejected or WorkflowDraft.Superseded)
             throw new InvalidOperationException($"Workflow draft {id} is {draft.Status.ToLowerInvariant()}; it cannot be approved.");
+
+        // A draft waits while its event has no time GHOSTS can keep: the event's assignment says it is not scheduled,
+        // and approving must not confirm it.
+        var view = await chronicle.GetRecordAsync(draft.ChronicleId, ct);
+        if (view.PlannedEvents.FirstOrDefault(p => p.Id == draft.PlannedEventId)?.Unscheduled != null)
+            throw new InvalidOperationException($"The event workflow draft {id} is for has no time GHOSTS can keep; give it a time, then approve the draft.");
 
         if (draft.N8nId == null)
         {
@@ -147,11 +161,11 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
             _log.Info($"{by} approved workflow draft '{draft.Ref}'; it is n8n workflow {draft.N8nId}");
         }
 
-        var view = await chronicle.GetRecordAsync(draft.ChronicleId, ct);
         var entry = JsonSerializer.Deserialize<WorkflowCatalogEntry>(draft.Catalog, CatalogJson);
         await ChronicleMatching.PublishAsync(chronicle, view, draft.PlannedEventId, Assignment(view, draft),
             new ChronicleMatching.Decision(ChronicleMatching.Confirmed, ChronicleMatching.How(entry), draft.Ref), ct);
-        await ResolveCopiesAsync(draft.ChronicleId, draft.PlannedEventId, ct);
+        // With a copy left unsettled, approving again tries it again.
+        if (!await ResolveCopiesAsync(draft.ChronicleId, draft.PlannedEventId, ct)) return draft;
         draft.AssignmentConfirmedAt = DateTime.UtcNow;
         await context.SaveChangesAsync(ct);
         return draft;
@@ -191,27 +205,35 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
     /// by <see cref="ResolveCopyAsync"/>. Chronicle copies a scenario's assignments into an execution record once, when
     /// it is made, so one copied while a draft waited would need approval forever. An execution record GHOSTS has not
     /// built yet is reached when it is first matched. Nothing is stored for a copy, so this is safe to repeat, and to
-    /// run while the execution record is itself being matched.
+    /// run while the execution record is itself being matched. An execution record that can't be read or written is
+    /// passed over, so it does not hold up the rest or the scenario's match; its own match settles its copy. False
+    /// when one was.
     /// </summary>
-    private async Task ResolveCopiesAsync(string scenarioChronicleId, string plannedEventId, CancellationToken ct)
+    private async Task<bool> ResolveCopiesAsync(string scenarioChronicleId, string plannedEventId, CancellationToken ct)
     {
+        var all = true;
         var over = new[] { ExecutionStatus.Completed, ExecutionStatus.Failed, ExecutionStatus.Cancelled };
         var records = await context.Set<Execution>()
             .Where(e => e.ChronicleId != null && e.Scenario.ChronicleId == scenarioChronicleId && !over.Contains(e.Status))
             .Select(e => e.ChronicleId).ToListAsync(ct);
         foreach (var record in records)
         {
-            ChronicleRecordView view;
             try
             {
-                view = await chronicle.GetRecordAsync(record, ct);
+                var view = await chronicle.GetRecordAsync(record, ct);
+                await ResolveCopyAsync(view, view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == plannedEventId), ct);
             }
             catch (ChronicleException ex) when (ex.Status == 404)
             {
-                continue; // the record is gone from Chronicle, so there is no copy to decide
+                // the record is gone from Chronicle, so there is no copy to decide
             }
-            await ResolveCopyAsync(view, view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == plannedEventId), ct);
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                _log.Warn($"The copy of '{plannedEventId}' in '{record}' could not be settled: {ex.Message}; it is settled when that record is next matched");
+                all = false;
+            }
         }
+        return all;
     }
 
     /// <summary>

@@ -147,6 +147,11 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                     decision = mine.Decision == null ? null : JsonSerializer.Deserialize<Decision>(mine.Decision);
                     publish = decision is not { State: NeedsApproval, Reference: not null } || await drafts.WaitsAsync(record.Id, e.Id, decision.Reference, ct);
                 }
+                else if (await drafts.WaitingAsync(record.Id, e.Id, fingerprint, ct) is { } waiting)
+                {
+                    // Drafted for the event as it is now, before it lost its time for a while: no model is asked again.
+                    decision = Drafted(waiting);
+                }
                 else
                 {
                     (var decided, decision) = await DecideAsync(view, e, catalog, ct);
@@ -164,7 +169,9 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                 }
 
                 if (publish) await PublishAsync(chronicle, view, e.Id, current, decision, ct);
-                await drafts.SupersedeAsync(record.Id, e.Id, decision is { State: NeedsApproval } ? decision.Reference : null, ct);
+                // An event with no time may get it back as it was, so its draft, and the copies of it, wait meanwhile.
+                if (e.Unscheduled == null)
+                    await drafts.SupersedeAsync(record.Id, e.Id, decision is { State: NeedsApproval } ? decision.Reference : null, ct);
             }
 
             if (mine == null) matches.Add(mine = new ChronicleMatch { ChronicleId = record.Id, PlannedEventId = e.Id });
@@ -245,10 +252,11 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
     private async Task<(bool, Decision)> DraftAsync(ChronicleRecordView view, PlannedEventItem e, CancellationToken ct)
     {
         var draft = await drafts.DraftAsync(view, e, ct);
-        return draft == null
-            ? (false, null)
-            : (true, new Decision(NeedsApproval, $"Draft workflow \"{draft.Name}\", waiting for a person to approve it in GHOSTS", draft.Ref));
+        return draft == null ? (false, null) : (true, Drafted(draft));
     }
+
+    private static Decision Drafted(WorkflowDraft draft) =>
+        new(NeedsApproval, $"Draft workflow \"{draft.Name}\", waiting for a person to approve it in GHOSTS", draft.Ref);
 
     public static string How(WorkflowCatalogEntry entry) => $"{entry.Name} workflow";
 
