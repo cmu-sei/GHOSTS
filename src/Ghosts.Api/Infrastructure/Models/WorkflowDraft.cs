@@ -55,17 +55,21 @@ public class WorkflowDraft
 
     public DateTime CreatedAt { get; set; }
 
-    /// <summary>
-    /// When a person approved or rejected it. On one set aside, when the copies of its assignment in execution records
-    /// were settled; null until then, so they are looked for again.
-    /// </summary>
+    /// <summary>When a person approved or rejected it.</summary>
     public DateTime? DecidedAt { get; set; }
 
     public string DecidedBy { get; set; }
 
     /// <summary>
-    /// When an approved draft's assignment was last confirmed in Chronicle. Null on an approved draft means that failed
-    /// after n8n took the workflow, so its event still needs approval there until it is approved again.
+    /// When an approved draft's assignment was last confirmed in its own record in Chronicle. Null on an approved draft
+    /// means that was not published: it failed after n8n took the workflow, so its event still needs approval there
+    /// until it is approved again, or the event was no longer what the draft was made for. Copies are CopiesSettledAt's.
     /// </summary>
     public DateTime? AssignmentConfirmedAt { get; set; }
+
+    /// <summary>
+    /// On a draft that no longer waits (approved, rejected or set aside): when the copies of its assignment in the
+    /// scenario's execution records were all settled. Null until then, so they are looked for when the record is next matched.
+    /// </summary>
+    public DateTime? CopiesSettledAt { get; set; }
 }

@@ -27,8 +27,9 @@ namespace Ghosts.Api.Infrastructure.Chronicle;
 /// and a model (when one is configured) chooses from the catalog; its choice is proposed. When nothing fits an NPC event,
 /// a model drafts a workflow, and the assignment needs approval. An NPC event with no time GHOSTS can keep is not
 /// scheduled, and its assignment says so. Each event is decided again only when it changes, and an assignment a person
-/// confirmed is never overwritten while GHOSTS can carry the event out. A decision is stored before it is published, so
-/// one Chronicle did not take is published again as it was, without asking a model again.
+/// confirmed is never overwritten while GHOSTS can carry the event out. A decision is stored before it is published and
+/// kept, so one Chronicle did not take, or one for an event that lost its time and has it back, is published again as
+/// it was, without asking a model again.
 /// </summary>
 public class ChronicleMatching(DbContext context, ChronicleClient chronicle, WorkflowDrafts drafts,
     IAuthoringModel model, IOptions<ScenarioAuthoringOptions> modelOptions)
@@ -131,34 +132,38 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
             if (current != null && current.State == Confirmed && !ByGhosts(view, current.Id) && e.Unscheduled == null && current.How is not (NoTime or BadTime))
             {
                 _log.Info($"'{e.Id}' in '{record.Id}' was confirmed by a person; GHOSTS keeps it");
+                if (mine != null) mine.DecidedFingerprint = mine.Decision = null;
             }
             else
             {
-                Decision decision;
-                var publish = true;
+                Decision decision = null;
+                var decided = false;
                 if (e.Unscheduled != null)
                 {
+                    // The last decision in full is kept (mine.Decision), for when the time is back.
                     decision = Unscheduled(view, e, current);
+                    decided = true;
                 }
                 else if (mine != null && mine.DecidedFingerprint == fingerprint)
                 {
-                    // Decided before, and Chronicle did not take it: the same decision, with no model asked again. A
-                    // draft a person approved or rejected since is settled by that, so its assignment is theirs.
-                    decision = mine.Decision == null ? null : JsonSerializer.Deserialize<Decision>(mine.Decision);
-                    publish = decision is not { State: NeedsApproval, Reference: not null } || await drafts.WaitsAsync(record.Id, e.Id, decision.Reference, ct);
+                    (decided, decision) = await DecidedBeforeAsync(mine, catalog, ct);
                 }
-                else if (await drafts.WaitingAsync(record.Id, e.Id, fingerprint, ct) is { } waiting)
+
+                if (!decided)
                 {
-                    // Drafted for the event as it is now, before it lost its time for a while: no model is asked again.
-                    decision = Drafted(waiting);
-                }
-                else
-                {
-                    (var decided, decision) = await DecideAsync(view, e, catalog, ct);
-                    if (!decided)
+                    if (await drafts.WaitingAsync(record.Id, e.Id, fingerprint, ct) is { } waiting)
                     {
-                        all = false;
-                        continue;
+                        // No decision is kept for the event as it is, but a draft made for it still waits: that is the decision.
+                        decision = Drafted(waiting);
+                    }
+                    else
+                    {
+                        (decided, decision) = await DecideAsync(view, e, catalog, ct);
+                        if (!decided)
+                        {
+                            all = false;
+                            continue;
+                        }
                     }
 
                     // Stored before it is published: the event is not matched until Chronicle has the assignment.
@@ -168,7 +173,7 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                     await context.SaveChangesAsync(ct);
                 }
 
-                if (publish) await PublishAsync(chronicle, view, e.Id, current, decision, ct);
+                await PublishAsync(chronicle, view, e.Id, current, decision, ct);
                 // An event with no time may get it back, so the draft made for it as it otherwise is (its fingerprint
                 // with a time), and the copies of that draft, wait meanwhile. Any other draft of it is set aside.
                 var waitsFor = e.Unscheduled == null
@@ -179,7 +184,6 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
 
             if (mine == null) matches.Add(mine = new ChronicleMatch { ChronicleId = record.Id, PlannedEventId = e.Id });
             mine.Fingerprint = fingerprint;
-            mine.DecidedFingerprint = mine.Decision = null;
             mine.MatchedAt = DateTime.UtcNow;
             await context.SaveChangesAsync(ct);
         }
@@ -203,7 +207,28 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
         if (cursor == null) context.Set<ChronicleCursor>().Add(cursor = new ChronicleCursor { ChronicleId = record.Id, UpdatedAt = DateTime.UtcNow });
         cursor.MatchedSequence = Math.Max(cursor.MatchedSequence, view.LastSequence);
         await context.SaveChangesAsync(ct);
+        await drafts.SettleCopiesAsync(record.Id, ct);
         return all;
+    }
+
+    /// <summary>
+    /// The decision last made in full for the event as it is now, which is made again with no model asked: Chronicle
+    /// did not take it, or the event lost its time for a while and has it back. A drafted workflow a person has
+    /// approved since carries the event out, and one they rejected leaves it to nobody, as when they decided. Decided
+    /// is false when the draft was set aside since, so the event is decided afresh.
+    /// </summary>
+    private async Task<(bool Decided, Decision Decision)> DecidedBeforeAsync(ChronicleMatch mine, IReadOnlyList<WorkflowCatalogEntry> catalog, CancellationToken ct)
+    {
+        var decision = mine.Decision == null ? null : JsonSerializer.Deserialize<Decision>(mine.Decision);
+        if (decision is not { State: NeedsApproval, Reference: not null }) return (true, decision);
+        switch (await drafts.StatusAsync(mine.ChronicleId, mine.PlannedEventId, decision.Reference, ct))
+        {
+            case WorkflowDraft.Pending: return (true, decision);
+            case WorkflowDraft.Rejected: return (true, null);
+            case WorkflowDraft.Approved when catalog.FirstOrDefault(c => c.Ref == decision.Reference) is { } entry:
+                return (true, new Decision(Confirmed, How(entry), entry.Ref));
+            default: return (false, null);
+        }
     }
 
     /// <summary>

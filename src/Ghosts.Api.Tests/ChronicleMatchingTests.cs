@@ -699,6 +699,8 @@ public class ChronicleMatchingTests
 
         Assert.Equal("ghosts-voicemail-today", (string?)Assignment("pe-voicemail")!["reference"]);
         Assert.Empty(_chronicle.Part(record.Id, "asBuilt"));
+        // Nobody decided the draft set aside: it has no decision time for the catalog page to show.
+        Assert.Null(context.WorkflowDrafts.Single(d => d.Status == WorkflowDraft.Superseded).DecidedAt);
     }
 
     [Fact]
@@ -1065,6 +1067,195 @@ public class ChronicleMatchingTests
         Assert.Equal(WorkflowDraft.Superseded, Assert.Single(context.WorkflowDrafts).Status);
     }
 
+    [Fact]
+    public async Task A_workflow_the_model_chose_is_not_asked_for_again_when_the_events_time_is_cleared_and_set_again()
+    {
+        await using var context = TestDb.New("matching");
+        const string rumour = """{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour online","offset":"00:10:00"}""";
+        Event(rumour);
+        _model.Replies.Enqueue("""{"npc": true, "ref": "ghosts-social-post"}""");
+        await Matching(context).MatchAsync(Scenario, default);
+
+        _chronicle.Revise(ScenarioId, "intent", rumour.Replace(",\"offset\":\"00:10:00\"", ""));
+        await Matching(context).MatchAsync(Scenario, default);
+        Assert.Equal(ChronicleMatching.NoTime, (string?)Assignment("pe-rumour")!["how"]);
+
+        _chronicle.Revise(ScenarioId, "intent", rumour.Replace("00:10:00", "00:20:00"));
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Equal(("proposed", "ghosts-social-post"), ((string?)Assignment("pe-rumour")!["state"], (string?)Assignment("pe-rumour")!["reference"]));
+        Assert.Single(_model.Requests);
+
+        // Changed while it had no time, it is put to the model when the time is back.
+        _chronicle.Revise(ScenarioId, "intent", rumour.Replace(",\"offset\":\"00:10:00\"", ""));
+        await Matching(context).MatchAsync(Scenario, default);
+        _chronicle.Revise(ScenarioId, "intent", rumour.Replace("online", "in chat"));
+        _model.Replies.Enqueue("""{"npc": true, "ref": "ghosts-chat-message"}""");
+        await Matching(context).MatchAsync(Scenario, default);
+        Assert.Equal("ghosts-chat-message", (string?)Assignment("pe-rumour")!["reference"]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_draft_a_person_decided_is_not_drafted_again_when_the_events_time_is_cleared_and_set_again(bool approved)
+    {
+        await using var context = TestDb.New("matching");
+        Event(Voicemail.Replace("CONTENT", "Call me back."));
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+        await Matching(context).MatchAsync(Scenario, default);
+        var draft = context.WorkflowDrafts.Single();
+        if (approved) await Drafts(context).ApproveAsync(draft.Id, "range-operator", default);
+        else await Drafts(context).RejectAsync(draft.Id, "range-operator", default);
+
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Call me back.").Replace("\"offset\":\"00:10:00\",", ""));
+        await Matching(context).MatchAsync(Scenario, default);
+        Assert.Equal(ChronicleMatching.NoTime, (string?)Assignment("pe-voicemail")!["how"]);
+
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Call me back."));
+        await Matching(context).MatchAsync(Scenario, default);
+
+        // The person's decision stands: the approved workflow carries it out, and a rejected one is not put up again.
+        if (approved)
+            Assert.Equal(("confirmed", "ghosts-voicemail", "Leave a voicemail workflow"), ((string?)Assignment("pe-voicemail")!["state"], (string?)Assignment("pe-voicemail")!["reference"], (string?)Assignment("pe-voicemail")!["how"]));
+        else
+            Assert.Null(Assignment("pe-voicemail"));
+        Assert.Single(context.WorkflowDrafts);
+        Assert.Single(_model.Requests);
+    }
+
+    [Fact]
+    public async Task Approving_an_approved_draft_again_settles_its_copies_even_when_its_event_has_changed_since()
+    {
+        await using var context = TestDb.New("matching");
+        var record = await ExecutionWithACopyOfAWaitingDraft(context, "ghosts-voicemail");
+        var draft = context.WorkflowDrafts.Single();
+
+        // Approved, but the execution record does not take the confirmation of its copy.
+        _chronicle.TakesNoEntriesOf.Add(record.Id);
+        await Drafts(context).ApproveAsync(draft.Id, "range-operator", default);
+        // The scenario's assignment is confirmed, and says so; only the copies are not settled.
+        Assert.NotNull(draft.AssignmentConfirmedAt);
+        Assert.Null(draft.CopiesSettledAt);
+        Assert.Equal("confirmed", (string?)Assignment("pe-voicemail")!["state"]);
+        Assert.Equal("needsApproval", (string?)_chronicle.Part(record.Id, "asBuilt").Single()!["state"]);
+
+        // The scenario's event changes before the person approves again.
+        _chronicle.TakesNoEntriesOf.Clear();
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Wire the money today."));
+        var posted = _chronicle.Posted.Count(p => (string)p["chronicleId"]! == ScenarioId);
+        await Drafts(context).ApproveAsync(draft.Id, "range-operator", default);
+
+        // The execution's event is what the draft was made for, and its copy is confirmed. Nothing is published for the
+        // scenario's changed event, which is GHOSTS's to decide when it next matches the record.
+        Assert.Equal("confirmed", (string?)_chronicle.Part(record.Id, "asBuilt").Single()!["state"]);
+        Assert.NotNull(draft.CopiesSettledAt);
+        Assert.Equal(posted, _chronicle.Posted.Count(p => (string)p["chronicleId"]! == ScenarioId));
+        Assert.Equal(2, _n8n.Requests.Count); // imported and activated once
+    }
+
+    [Fact]
+    public async Task An_approved_drafts_assignment_is_marked_confirmed_only_when_the_confirmation_was_published()
+    {
+        await using var context = TestDb.New("matching");
+        var record = await ExecutionWithACopyOfAWaitingDraft(context, "ghosts-voicemail");
+        var draft = context.WorkflowDrafts.Single();
+
+        // n8n takes the workflow, but the scenario's record does not take the confirmation; then its event changes.
+        _chronicle.TakesNoEntriesOf.Add(ScenarioId);
+        await Assert.ThrowsAsync<ChronicleException>(() => Drafts(context).ApproveAsync(draft.Id, "range-operator", default));
+        _chronicle.TakesNoEntriesOf.Clear();
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Wire the money today."));
+
+        // Approving again publishes nothing for the changed event, so its assignment is not marked confirmed; the copy
+        // in the execution, whose event is what the draft was made for, is confirmed and marked settled.
+        await Drafts(context).ApproveAsync(draft.Id, "range-operator", default);
+        Assert.Null(draft.AssignmentConfirmedAt);
+        Assert.NotNull(draft.CopiesSettledAt);
+        Assert.Equal("needsApproval", (string?)Assignment("pe-voicemail")!["state"]);
+        Assert.Equal("confirmed", (string?)_chronicle.Part(record.Id, "asBuilt").Single()!["state"]);
+    }
+
+    [Fact]
+    public async Task A_waiting_draft_is_used_when_the_time_is_back_even_with_no_decision_kept_for_its_event()
+    {
+        await using var context = TestDb.New("matching");
+        var record = await ExecutionWithACopyOfAWaitingDraft(context, "ghosts-voicemail");
+        var draft = context.WorkflowDrafts.Single();
+        // As a match made before decisions were kept left it: matched, with no decision stored.
+        var match = context.ChronicleMatches.Single(m => m.ChronicleId == ScenarioId);
+        match.DecidedFingerprint = match.Decision = null;
+        await context.SaveChangesAsync();
+
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Call me back.").Replace("\"offset\":\"00:10:00\",", ""));
+        await Matching(context).MatchAsync(Scenario, default);
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Call me back."));
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Single(_model.Requests);
+        Assert.Equal((draft.Id, WorkflowDraft.Pending), (context.WorkflowDrafts.Single().Id, draft.Status));
+        Assert.Equal(("needsApproval", "ghosts-voicemail"), ((string?)Assignment("pe-voicemail")!["state"], (string?)Assignment("pe-voicemail")!["reference"]));
+        Assert.Equal("needsApproval", (string?)_chronicle.Part(record.Id, "asBuilt").Single()!["state"]);
+
+        // That decision is kept now: a person rejects the draft, and the rejection stands through another loss of time.
+        await Drafts(context).RejectAsync(draft.Id, "range-operator", default);
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Call me back.").Replace("\"offset\":\"00:10:00\",", ""));
+        await Matching(context).MatchAsync(Scenario, default);
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Call me back."));
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Single(_model.Requests);
+        Assert.Single(context.WorkflowDrafts);
+        Assert.Null(Assignment("pe-voicemail"));
+    }
+
+    [Fact]
+    public async Task An_approval_stopped_while_its_copies_are_settled_is_still_marked_confirmed()
+    {
+        var db = $"matching-{Guid.NewGuid()}";
+        Guid id;
+        await using (var context = TestDb.Named(db))
+        {
+            var record = await ExecutionWithACopyOfAWaitingDraft(context, "ghosts-voicemail");
+            id = context.WorkflowDrafts.Single().Id;
+
+            // Chronicle takes the confirmation; the request is given up while the execution record is read.
+            using var stop = new CancellationTokenSource();
+            _chronicle.OnRequest = r => { if (r == $"GET /api/chronicles/{record.Id}") stop.Cancel(); };
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Drafts(context).ApproveAsync(id, "range-operator", stop.Token));
+            Assert.Equal("confirmed", (string?)Assignment("pe-voicemail")!["state"]);
+        }
+
+        await using var later = TestDb.Named(db);
+        var draft = later.WorkflowDrafts.Single(d => d.Id == id);
+        Assert.NotNull(draft.AssignmentConfirmedAt);
+        Assert.Null(draft.CopiesSettledAt);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_copy_left_unsettled_by_an_approval_or_a_rejection_is_settled_when_the_scenario_is_next_matched(bool approved)
+    {
+        await using var context = TestDb.New("matching");
+        var record = await ExecutionWithACopyOfAWaitingDraft(context, "ghosts-voicemail");
+        var draft = context.WorkflowDrafts.Single();
+        _chronicle.TakesNoEntriesOf.Add(record.Id);
+        if (approved) await Drafts(context).ApproveAsync(draft.Id, "range-operator", default);
+        else await Drafts(context).RejectAsync(draft.Id, "range-operator", default);
+        Assert.Equal("needsApproval", (string?)_chronicle.Part(record.Id, "asBuilt").Single()!["state"]);
+
+        // Nothing of the scenario has changed; its next match still settles the copy, once.
+        _chronicle.TakesNoEntriesOf.Clear();
+        await Matching(context).MatchAsync(Scenario, default);
+
+        if (approved) Assert.Equal("confirmed", (string?)_chronicle.Part(record.Id, "asBuilt").Single()!["state"]);
+        else Assert.Empty(_chronicle.Part(record.Id, "asBuilt"));
+        _chronicle.Requests.Clear();
+        await Matching(context).MatchAsync(Scenario, default);
+        Assert.DoesNotContain($"GET /api/chronicles/{record.Id}", _chronicle.Requests);
+    }
+
     // ── a record that changes with every edit ─────────────────────────────
 
     [Fact]
@@ -1333,6 +1524,9 @@ public class ChronicleMatchingTests
         public List<JsonNode> Posted { get; } = [];
         public List<string> Requests { get; } = [];
 
+        /// <summary>Called with each request ("GET /path") as it arrives.</summary>
+        public Action<string>? OnRequest { get; set; }
+
         public void NewRecord(string id, string role = "scenario") =>
             _records[id] = new JsonObject
             {
@@ -1401,6 +1595,8 @@ public class ChronicleMatchingTests
         {
             var path = request.RequestUri!.AbsolutePath;
             Requests.Add($"{request.Method} {path}");
+            OnRequest?.Invoke($"{request.Method} {path}");
+            ct.ThrowIfCancellationRequested();
             if (Down) throw new HttpRequestException("Connection refused");
             var id = Uri.UnescapeDataString(path.Split('/')[3]);
             if (!_records.ContainsKey(id)) return Json(HttpStatusCode.NotFound, """{"status":404,"code":"NOT_FOUND"}""");
