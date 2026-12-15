@@ -27,7 +27,8 @@ namespace Ghosts.Api.Infrastructure.Chronicle;
 /// and a model (when one is configured) chooses from the catalog; its choice is proposed. When nothing fits an NPC event,
 /// a model drafts a workflow, and the assignment needs approval. An NPC event with no time GHOSTS can keep is not
 /// scheduled, and its assignment says so. Each event is decided again only when it changes, and an assignment a person
-/// confirmed is never overwritten while GHOSTS can carry the event out.
+/// confirmed is never overwritten while GHOSTS can carry the event out. A decision is stored before it is published, so
+/// one Chronicle did not take is published again as it was, without asking a model again.
 /// </summary>
 public class ChronicleMatching(DbContext context, ChronicleClient chronicle, WorkflowDrafts drafts,
     IAuthoringModel model, IOptions<ScenarioAuthoringOptions> modelOptions)
@@ -108,7 +109,7 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
             var current = view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == e.Id);
             // Decided in the scenario and copied with its assignment. One decided there after the copy was made has no
             // assignment here, so it is decided again.
-            var copied = mine == null && current != null
+            var copied = mine?.Fingerprint == null && current != null
                          && known.Any(m => m.ChronicleId == record.ScenarioId && m.PlannedEventId == e.Id && m.Fingerprint == fingerprint);
             if (mine?.Fingerprint == fingerprint || copied)
             {
@@ -124,20 +125,46 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
             }
             else
             {
-                var (decided, decision) = e.Unscheduled == null ? await DecideAsync(view, e, catalog, ct) : (true, Unscheduled(view, e, current));
-                if (!decided)
+                Decision decision;
+                var publish = true;
+                if (e.Unscheduled != null)
                 {
-                    all = false;
-                    continue;
+                    decision = Unscheduled(view, e, current);
+                }
+                else if (mine?.DecidedFingerprint == fingerprint)
+                {
+                    // Decided before, and Chronicle did not take it: the same decision, with no model asked again. A
+                    // draft a person approved or rejected since is settled by that, so its assignment is theirs.
+                    decision = mine.Decision == null ? null : JsonSerializer.Deserialize<Decision>(mine.Decision);
+                    publish = decision is not { State: NeedsApproval, Reference: not null } || await drafts.WaitsAsync(record.Id, e.Id, decision.Reference, ct);
+                }
+                else
+                {
+                    (var decided, decision) = await DecideAsync(view, e, catalog, ct);
+                    if (!decided)
+                    {
+                        all = false;
+                        continue;
+                    }
+
+                    // Stored before it is published: the event is not matched until Chronicle has the assignment.
+                    if (mine == null) matches.Add(mine = new ChronicleMatch { ChronicleId = record.Id, PlannedEventId = e.Id });
+                    mine.DecidedFingerprint = fingerprint;
+                    mine.Decision = decision == null ? null : JsonSerializer.Serialize(decision);
+                    await context.SaveChangesAsync(ct);
                 }
 
-                await PublishAsync(chronicle, view, e.Id, current, decision, ct);
-                if (decision?.State != NeedsApproval || decision.Reference == null)
-                    await drafts.SupersedeAsync(record.Id, e.Id, ct);
+                if (publish)
+                {
+                    await PublishAsync(chronicle, view, e.Id, current, decision, ct);
+                    if (decision?.State != NeedsApproval || decision.Reference == null)
+                        await drafts.SupersedeAsync(record.Id, e.Id, ct);
+                }
             }
 
             if (mine == null) matches.Add(mine = new ChronicleMatch { ChronicleId = record.Id, PlannedEventId = e.Id });
             mine.Fingerprint = fingerprint;
+            mine.DecidedFingerprint = mine.Decision = null;
             mine.MatchedAt = DateTime.UtcNow;
             await context.SaveChangesAsync(ct);
         }

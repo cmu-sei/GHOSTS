@@ -758,6 +758,126 @@ public class ChronicleMatchingTests
         Assert.Equal("confirmed", (string)Assignment("pe-phish")!["state"]!);
     }
 
+    // ── a decision Chronicle did not take ─────────────────────────────────
+
+    [Fact]
+    public async Task A_match_the_model_made_that_chronicle_did_not_take_is_published_on_the_retry_without_asking_again()
+    {
+        var db = $"matching-{Guid.NewGuid()}";
+        Event("""{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour online","offset":"00:10:00"}""");
+        _model.Replies.Enqueue("""{"npc": true, "ref": "ghosts-social-post"}""");
+
+        _chronicle.TakesNoEntries = true;
+        await using (var context = TestDb.Named(db))
+        {
+            await Assert.ThrowsAsync<ChronicleException>(() => Matching(context).MatchAsync(Scenario, default));
+            // Not matched: the event is tried again.
+            Assert.DoesNotContain(context.ChronicleMatches, m => m.Fingerprint != null);
+        }
+        Assert.Null(Assignment("pe-rumour"));
+
+        // The retry, as after a restart: nothing of the first try is left in memory.
+        _chronicle.TakesNoEntries = false;
+        await using (var context = TestDb.Named(db))
+        {
+            await Matching(context).MatchAsync(Scenario, default);
+            Assert.NotNull(context.ChronicleMatches.Single().Fingerprint);
+        }
+
+        Assert.Equal(("proposed", "ghosts-social-post"), ((string?)Assignment("pe-rumour")!["state"], (string?)Assignment("pe-rumour")!["reference"]));
+        Assert.Single(_model.Requests);
+    }
+
+    [Fact]
+    public async Task A_workflow_the_model_drafted_is_not_drafted_again_when_chronicle_did_not_take_its_assignment()
+    {
+        var db = $"matching-{Guid.NewGuid()}";
+        Event("""{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","offset":"00:10:00","inject":{"channel":"phone","from":"p-harbor-master","content":"Call me back."}}""");
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+
+        _chronicle.TakesNoEntries = true;
+        await using (var context = TestDb.Named(db))
+            await Assert.ThrowsAsync<ChronicleException>(() => Matching(context).MatchAsync(Scenario, default));
+        Assert.Null(Assignment("pe-voicemail"));
+
+        _chronicle.TakesNoEntries = false;
+        await using (var context = TestDb.Named(db))
+        {
+            await Matching(context).MatchAsync(Scenario, default);
+            var draft = Assert.Single(context.WorkflowDrafts);
+            Assert.Equal((WorkflowDraft.Pending, "ghosts-voicemail"), (draft.Status, draft.Ref));
+        }
+
+        var assignment = Assignment("pe-voicemail")!;
+        Assert.Equal(("needsApproval", "ghosts-voicemail"), ((string?)assignment["state"], (string?)assignment["reference"]));
+        Assert.Single(_model.Requests);
+    }
+
+    [Fact]
+    public async Task An_event_that_changed_since_chronicle_did_not_take_its_decision_is_put_to_the_model_again_once()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour online","offset":"00:10:00"}""");
+        _model.Replies.Enqueue("""{"npc": true, "ref": "ghosts-social-post"}""");
+        _chronicle.TakesNoEntries = true;
+        await Assert.ThrowsAsync<ChronicleException>(() => Matching(context).MatchAsync(Scenario, default));
+
+        _chronicle.TakesNoEntries = false;
+        _chronicle.Revise(ScenarioId, "intent", """{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour in chat","offset":"00:10:00"}""");
+        _model.Replies.Enqueue("""{"npc": true, "ref": "ghosts-chat-message"}""");
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Equal("ghosts-chat-message", (string)Assignment("pe-rumour")!["reference"]!);
+        Assert.Equal(2, _model.Requests.Count);
+
+        // Published, it is not asked about or published again.
+        var posted = _chronicle.Posted.Count;
+        await Matching(context).MatchAsync(Scenario, default);
+        Assert.Equal((2, posted), (_model.Requests.Count, _chronicle.Posted.Count));
+    }
+
+    [Fact]
+    public async Task A_decision_chronicle_did_not_take_is_dropped_when_its_event_is_removed()
+    {
+        await using var context = TestDb.New("matching");
+        const string rumour = """{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour online","offset":"00:10:00"}""";
+        Event(rumour);
+        _model.Replies.Enqueue("""{"npc": true, "ref": "ghosts-social-post"}""");
+        _chronicle.TakesNoEntries = true;
+        await Assert.ThrowsAsync<ChronicleException>(() => Matching(context).MatchAsync(Scenario, default));
+
+        _chronicle.TakesNoEntries = false;
+        _chronicle.Retract(ScenarioId, "intent", "pe-rumour");
+        await Matching(context).MatchAsync(Scenario, default);
+        Assert.Empty(context.ChronicleMatches);
+        Assert.Empty(_chronicle.Posted);
+
+        // Put back as it was, it is a new event and is decided again.
+        Event(rumour);
+        _model.Replies.Enqueue("""{"npc": true, "ref": "ghosts-chat-message"}""");
+        await Matching(context).MatchAsync(Scenario, default);
+        Assert.Equal("ghosts-chat-message", (string)Assignment("pe-rumour")!["reference"]!);
+    }
+
+    [Fact]
+    public async Task A_draft_rejected_before_chronicle_took_its_assignment_is_not_published_or_drafted_again()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","offset":"00:10:00","inject":{"channel":"phone","from":"p-harbor-master","content":"Call me back."}}""");
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+        _chronicle.TakesNoEntries = true;
+        await Assert.ThrowsAsync<ChronicleException>(() => Matching(context).MatchAsync(Scenario, default));
+
+        _chronicle.TakesNoEntries = false;
+        await Drafts(context).RejectAsync(context.WorkflowDrafts.Single().Id, "range-operator", default);
+        await Matching(context).MatchAsync(Scenario, default);
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Null(Assignment("pe-voicemail"));
+        Assert.Empty(_chronicle.Posted);
+        Assert.Single(_model.Requests);
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────
 
     private ChronicleClient Client() =>
@@ -843,6 +963,9 @@ public class ChronicleMatchingTests
         /// <summary>While true, nothing answers.</summary>
         public bool Down { get; set; }
 
+        /// <summary>While true, records are read but every entry is refused.</summary>
+        public bool TakesNoEntries { get; set; }
+
         public List<JsonNode> Posted { get; } = [];
         public List<string> Requests { get; } = [];
 
@@ -920,6 +1043,7 @@ public class ChronicleMatchingTests
 
             if (request.Method == HttpMethod.Post && path.EndsWith("/entries"))
             {
+                if (TakesNoEntries) return Json(HttpStatusCode.ServiceUnavailable, """{"status":503}""");
                 var entry = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!.AsObject();
                 var refused = Apply(id, entry);
                 if (refused != null) return Json(HttpStatusCode.Conflict, new JsonObject { ["status"] = 409, ["code"] = refused }.ToJsonString());

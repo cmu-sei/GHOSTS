@@ -100,6 +100,10 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
         return draft;
     }
 
+    /// <summary>Whether the draft of this workflow for the event still waits for a person to approve or reject it.</summary>
+    public Task<bool> WaitsAsync(string chronicleId, string plannedEventId, string reference, CancellationToken ct) =>
+        Drafts.AnyAsync(d => d.ChronicleId == chronicleId && d.PlannedEventId == plannedEventId && d.Ref == reference && d.Status == WorkflowDraft.Pending, ct);
+
     /// <summary>Drafts still waiting for an event that something else now carries out are set aside.</summary>
     public async Task SupersedeAsync(string chronicleId, string plannedEventId, CancellationToken ct)
     {
