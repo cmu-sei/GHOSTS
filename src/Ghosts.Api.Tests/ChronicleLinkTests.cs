@@ -1,9 +1,11 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Amazon.BedrockRuntime.Model;
 using Ghosts.Animator.Models;
 using Ghosts.Api.Hubs;
 using Ghosts.Api.Infrastructure.Chronicle;
@@ -243,7 +245,7 @@ public class ChronicleLinkTests
     public async Task Offsets_match_the_conformance_file()
     {
         var file = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Chronicle", "offsets.conformance.json")))!;
-        var accepted = file["accepted"]!.AsArray().Select((c, n) => (Id: $"pe-ok-{n}", Offset: (string)c!["offset"]!, Seconds: (long)c["seconds"]!)).ToList();
+        var accepted = file["accepted"]!.AsArray().Select((c, n) => (Id: $"pe-ok-{n}", Offset: (string)c!["offset"]!, Seconds: (double)c["seconds"]!)).ToList();
         var refused = file["refused"]!.AsArray().Select((c, n) => (Id: $"pe-no-{n}", Offset: (string)c!)).ToList();
         Assert.NotEmpty(accepted);
         Assert.NotEmpty(refused);
@@ -261,9 +263,11 @@ public class ChronicleLinkTests
         foreach (var c in accepted)
         {
             Assert.Null(events[c.Id].Unscheduled);
-            Assert.Equal(c.Seconds, (long)events[c.Id].Offset!.Value.TotalSeconds);
-            Assert.Equal($"T+{c.Seconds / 60}m", items[c.Id]);
-            Assert.Equal(c.Seconds / 60, ExecutionService.ParseTimeOffsetMinutes(items[c.Id]));
+            Assert.Equal(c.Seconds, events[c.Id].Offset!.Value.TotalSeconds);
+            // The whole minute at or before it: an offset with a part of a second, or of a minute, is not the start.
+            var minutes = (long)Math.Floor(c.Seconds / 60);
+            Assert.Equal($"T+{minutes}m", items[c.Id]);
+            Assert.Equal(minutes, ExecutionService.ParseTimeOffsetMinutes(items[c.Id]));
         }
         foreach (var c in refused)
         {
@@ -744,9 +748,121 @@ public class ChronicleLinkTests
         Assert.Equal(8, context.ChronicleCursors.Single().MatchedSequence);
     }
 
-    private async Task RunLinkUntil(ChronicleOptions options, string database, Func<Task<bool>> done, TimeSpan? settle = null)
+    [Fact]
+    public async Task A_match_that_keeps_failing_is_tried_again_after_longer_and_longer_waits_up_to_a_cap()
     {
-        var link = new ChronicleLink(Options.Create(options), Services(options, database).GetRequiredService<IServiceScopeFactory>()) { SettleDelay = settle ?? TimeSpan.FromSeconds(5) };
+        var database = $"chronicle-link-{Guid.NewGuid()}";
+        var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
+        FollowScenario();
+        _chronicle.Refused.Add("as-ghosts-pe-phish");
+        var settle = TimeSpan.FromMilliseconds(200);
+        var cap = TimeSpan.FromMilliseconds(800);
+
+        await RunLinkUntil(options, database, () => Task.FromResult(RefusedAt("as-ghosts-pe-phish").Count >= 5), settle, cap);
+
+        var at = RefusedAt("as-ghosts-pe-phish");
+        Assert.True(at[1] - at[0] >= settle, "The first wait is the settle delay");
+        Assert.True(at[2] - at[1] >= settle * 2, "The second wait is twice the first");
+        Assert.True(at[3] - at[2] >= cap, "The third wait is twice the second");
+        Assert.True(at[4] - at[3] >= cap, "The wait stops growing at the cap");
+        Assert.True(at[4] - at[3] < cap * 2, "The wait stops growing at the cap");
+        Assert.Empty(_chronicle.Posted);
+    }
+
+    [Fact]
+    public async Task A_match_that_succeeds_ends_the_wait_its_failures_built_up()
+    {
+        var database = $"chronicle-link-{Guid.NewGuid()}";
+        var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
+        var stream = FollowScenario();
+        _chronicle.Refused.Add("as-ghosts-pe-phish");
+        _chronicle.Refused.Add("as-ghosts-pe-late");
+        var settle = TimeSpan.FromMilliseconds(200);
+        var added = false;
+
+        await RunLinkUntil(options, database, () =>
+        {
+            // Three failures, so the next wait would be eight times the settle delay; then Chronicle takes the assignment.
+            if (RefusedAt("as-ghosts-pe-phish").Count >= 3) lock (_chronicle.Refused) _chronicle.Refused.Remove("as-ghosts-pe-phish");
+            // Once it has, an event is added whose assignment Chronicle refuses.
+            if (!added && _chronicle.Posted.Count == 1)
+            {
+                added = true;
+                lock (_chronicle.Record)
+                    _chronicle.Record["intent"]!.AsArray().Add(Item("""{"kind":"plannedEvent","id":"pe-late","title":"Late email","offset":"00:50:00","inject":{"channel":"email","from":"p-harbor-master","to":["office-staff"],"content":"One more."}}"""));
+                _chronicle.Streams[stream] += Sse("entry", EntryJson(9, "intent", "plannedEvent", chronicleId: Scenario.Id).ToJsonString());
+            }
+            return Task.FromResult(RefusedAt("as-ghosts-pe-late").Count >= 2);
+        }, settle, TimeSpan.FromMinutes(1));
+
+        var at = RefusedAt("as-ghosts-pe-late");
+        Assert.True(at[1] - at[0] < settle * 6, $"The wait starts again from the settle delay, but was {(at[1] - at[0]).TotalMilliseconds:F0} ms");
+    }
+
+    [Fact]
+    public async Task A_model_that_fails_is_not_asked_again_at_every_change_of_the_record()
+    {
+        var database = $"chronicle-link-{Guid.NewGuid()}";
+        var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
+        var stream = FollowScenario();
+        // Prose: an event that names no actor, which a model is asked about.
+        _chronicle.Record["intent"] = new JsonArray(Item("""{"kind":"plannedEvent","id":"pe-news","title":"Local news report","offset":"00:20:00"}"""));
+        var asked = new List<DateTime>();
+        var model = new Mock<IAuthoringModel>();
+        model.Setup(m => m.ConverseAsync(It.IsAny<ConverseRequest>(), It.IsAny<CancellationToken>()))
+            .Callback(() => { lock (asked) asked.Add(DateTime.UtcNow); })
+            .ThrowsAsync(new HttpRequestException("Connection refused"));
+        var settle = TimeSpan.FromMilliseconds(100);
+        var cap = TimeSpan.FromMilliseconds(800);
+        var sequence = 8;
+        var written = DateTime.UtcNow;
+
+        await RunLinkUntil(options, database, () =>
+        {
+            // The record keeps changing, with a pause after each change long enough for it to settle; the event stays as it was.
+            if (DateTime.UtcNow - written >= settle * 3)
+            {
+                written = DateTime.UtcNow;
+                _chronicle.Streams[stream] += Sse("entry", EntryJson(++sequence, "world", "persona", "revise", chronicleId: Scenario.Id).ToJsonString());
+            }
+            lock (asked) return Task.FromResult(asked.Count >= 7);
+        }, settle, cap, model.Object);
+
+        // After a failure the record waits (the settle delay, doubling up to the cap), and a change is tried before the
+        // wait is over only once: the model is asked at most twice within any one wait.
+        for (var n = 0; n + 2 < asked.Count; n++)
+        {
+            var wait = TimeSpan.FromTicks(Math.Min(cap.Ticks, settle.Ticks << n));
+            Assert.True(asked[n + 2] - asked[n] >= wait, $"The model was asked three times in {(asked[n + 2] - asked[n]).TotalMilliseconds:F0} ms, after failure {n + 1}, when the wait was {wait.TotalMilliseconds:F0} ms");
+        }
+        Assert.Empty(_chronicle.Posted);
+    }
+
+    /// <summary>Has the link follow the scenario record, with one entry heard; gives the path of its entries' stream.</summary>
+    private string FollowScenario()
+    {
+        _chronicle.Record["id"] = Scenario.Id;
+        _chronicle.Record["role"] = "scenario";
+        _chronicle.Record.Remove("seededFrom");
+        _chronicle.Record["asBuilt"] = new JsonArray();
+        _chronicle.Streams["/api/chronicles/stream"] = Sse("chronicle", JsonSerializer.Serialize(Scenario, ChronicleWire.Options)) + Sse("ready", "1");
+        var stream = $"/api/chronicles/{Scenario.Id}/entries/stream";
+        _chronicle.Streams[stream] = Sse("entry", EntryJson(8, "intent", "plannedEvent", chronicleId: Scenario.Id).ToJsonString()) + Sse("ready", "8");
+        return stream;
+    }
+
+    /// <summary>When Chronicle refused an entry for the item, in order.</summary>
+    private List<DateTime> RefusedAt(string itemId)
+    {
+        lock (_chronicle.Refusals) return _chronicle.Refusals.Where(r => r.ItemId == itemId).Select(r => r.At).ToList();
+    }
+
+    private async Task RunLinkUntil(ChronicleOptions options, string database, Func<Task<bool>> done, TimeSpan? settle = null, TimeSpan? cap = null, IAuthoringModel? model = null)
+    {
+        var link = new ChronicleLink(Options.Create(options), Services(options, database, model).GetRequiredService<IServiceScopeFactory>())
+        {
+            SettleDelay = settle ?? TimeSpan.FromSeconds(5), MaxMatchDelay = cap ?? TimeSpan.FromMinutes(5)
+        };
         await link.StartAsync(default);
         try
         {
@@ -775,7 +891,7 @@ public class ChronicleLinkTests
 
     private ChronicleResults Results(DbContext context) => new(context, Client());
 
-    private ServiceProvider Services(ChronicleOptions options, string? database = null)
+    private ServiceProvider Services(ChronicleOptions options, string? database = null, IAuthoringModel? model = null)
     {
         var services = new ServiceCollection();
         services.AddScoped(_ => database == null ? TestDb.New("chronicle") : TestDb.Named(database));
@@ -786,8 +902,8 @@ public class ChronicleLinkTests
         services.AddScoped<ChronicleResults>();
         services.AddSingleton<WorkflowCatalog>();
         services.AddScoped(_ => new N8nClient(new HttpClient()));
-        services.AddScoped(_ => new Mock<IAuthoringModel>(MockBehavior.Strict).Object);
-        services.AddSingleton(Options.Create(new ScenarioAuthoringOptions()));
+        services.AddScoped(_ => model ?? new Mock<IAuthoringModel>(MockBehavior.Strict).Object);
+        services.AddSingleton(Options.Create(new ScenarioAuthoringOptions { Model = model == null ? string.Empty : "a-model" }));
         services.AddScoped<WorkflowDrafts>();
         services.AddScoped<ChronicleMatching>();
         return services.BuildServiceProvider();
@@ -835,13 +951,17 @@ public class ChronicleLinkTests
     private sealed class FakeChronicle : HttpMessageHandler
     {
         public JsonObject Record { get; set; } = new();
-        public Dictionary<string, string> Streams { get; } = new();
+        /// <summary>What each stream sends. More may be added while a stream is open, and is sent then.</summary>
+        public ConcurrentDictionary<string, string> Streams { get; } = new();
         public List<(string Method, string Path, string Query, string? Authorization)> Requests { get; } = [];
         public List<JsonNode> Posted { get; } = [];
         public HashSet<string> Taken { get; } = [];
 
         /// <summary>Item ids whose entries are refused with 422, as an entry breaking a rule is.</summary>
         public HashSet<string> Refused { get; } = [];
+
+        /// <summary>Each entry refused so, and when.</summary>
+        public List<(string ItemId, DateTime At)> Refusals { get; } = [];
 
         /// <summary>While true, nothing answers.</summary>
         public bool Down { get; set; }
@@ -862,14 +982,19 @@ public class ChronicleLinkTests
             if (Down)
                 throw new HttpRequestException("Connection refused");
 
-            if (Streams.TryGetValue(path, out var events))
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new OpenStream(Encoding.UTF8.GetBytes(events), FirstReads.GetValueOrDefault(path, int.MaxValue))) };
+            if (Streams.ContainsKey(path))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new OpenStream(() => Encoding.UTF8.GetBytes(Streams[path]), FirstReads.GetValueOrDefault(path, int.MaxValue))) };
 
             if (request.Method == HttpMethod.Post && path.EndsWith("/entries"))
             {
                 var entry = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!;
-                if (Refused.Contains((string)entry["itemId"]!))
+                bool refused;
+                lock (Refused) refused = Refused.Contains((string)entry["itemId"]!);
+                if (refused)
+                {
+                    lock (Refusals) Refusals.Add(((string)entry["itemId"]!, DateTime.UtcNow));
                     return Json(HttpStatusCode.UnprocessableEntity, """{"status":422,"code":"UNRESOLVED_REFERENCE"}""");
+                }
                 if (!Taken.Add((string)entry["itemId"]!))
                     return Json(HttpStatusCode.Conflict, """{"status":409,"code":"ID_TAKEN"}""");
                 Posted.Add(entry);
@@ -877,7 +1002,7 @@ public class ChronicleLinkTests
             }
 
             if (request.Method == HttpMethod.Get && path == $"/api/chronicles/{(string)Record["id"]!}")
-                return Json(HttpStatusCode.OK, Record.ToJsonString());
+                lock (Record) return Json(HttpStatusCode.OK, Record.ToJsonString());
 
             if (request.Method == HttpMethod.Get && ScenarioRecord != null && path == $"/api/chronicles/{(string)ScenarioRecord["id"]!}")
                 return Json(HttpStatusCode.OK, ScenarioRecord.ToJsonString());
@@ -899,17 +1024,22 @@ public class ChronicleLinkTests
 
     /// <summary>
     /// A response body that sends its bytes and then waits, as a quiet server-sent events stream does. Its first read
-    /// gives no more than <paramref name="firstRead"/> bytes, and a read the caller has given up on gives none.
+    /// gives no more than <paramref name="firstRead"/> bytes, and a read the caller has given up on gives none. Bytes
+    /// added to what <paramref name="content"/> gives are sent when they are.
     /// </summary>
-    private sealed class OpenStream(byte[] bytes, int firstRead = int.MaxValue) : Stream
+    private sealed class OpenStream(Func<byte[]> content, int firstRead = int.MaxValue) : Stream
     {
         private int _position;
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
         {
             ct.ThrowIfCancellationRequested();
-            if (_position >= bytes.Length)
-                await Task.Delay(Timeout.Infinite, ct);
+            var bytes = content();
+            while (_position >= bytes.Length)
+            {
+                await Task.Delay(20, ct);
+                bytes = content();
+            }
             var count = Math.Min(Math.Min(buffer.Length, bytes.Length - _position), _position == 0 ? firstRead : int.MaxValue);
             bytes.AsMemory(_position, count).CopyTo(buffer);
             _position += count;

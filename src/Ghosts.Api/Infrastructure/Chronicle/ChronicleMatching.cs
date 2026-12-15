@@ -74,13 +74,14 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
     /// <summary>
     /// Matches the record's planned events when an entry it has not matched since adds or changes one, or adds or
     /// changes a persona or pool: an event is GHOSTS's when its actor is one, and the actor may be added after the event.
+    /// False when an event was left undecided, as from <see cref="MatchAsync"/>.
     /// </summary>
-    public async Task HandleAsync(ChronicleSummary record, ChronicleEntry entry, CancellationToken ct)
+    public async Task<bool> HandleAsync(ChronicleSummary record, ChronicleEntry entry, CancellationToken ct)
     {
-        if (!Concerns(entry)) return;
+        if (!Concerns(entry)) return true;
         var cursor = await context.Set<ChronicleCursor>().FindAsync([record.Id], ct);
-        if (cursor != null && entry.Sequence <= cursor.MatchedSequence) return;
-        await MatchAsync(record, ct);
+        if (cursor != null && entry.Sequence <= cursor.MatchedSequence) return true;
+        return await MatchAsync(record, ct);
     }
 
     /// <summary>Whether the entry may change a decision: one of a planned event, a persona or a pool.</summary>
@@ -89,10 +90,12 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
     /// <summary>
     /// Decides every planned event of the record that is new or changed since it was last decided, publishes what
     /// changed, and retracts GHOSTS's assignments of events that are gone. An execution record's events copied from its
-    /// scenario, and decided there, are not decided again when their assignments were copied with them.
+    /// scenario, and decided there, are not decided again when their assignments were copied with them. False when an
+    /// event was left undecided (a model call failed, or its draft was not kept), to be decided on the record's next change.
     /// </summary>
-    public async Task MatchAsync(ChronicleSummary record, CancellationToken ct)
+    public async Task<bool> MatchAsync(ChronicleSummary record, CancellationToken ct)
     {
+        var all = true;
         var view = await chronicle.GetRecordAsync(record.Id, ct);
         var catalog = await drafts.CatalogAsync(ct);
         var matches = context.Set<ChronicleMatch>();
@@ -122,7 +125,12 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
             else
             {
                 var (decided, decision) = e.Unscheduled == null ? await DecideAsync(view, e, catalog, ct) : (true, Unscheduled(view, e, current));
-                if (!decided) continue;
+                if (!decided)
+                {
+                    all = false;
+                    continue;
+                }
+
                 await PublishAsync(chronicle, view, e.Id, current, decision, ct);
                 if (decision?.State != NeedsApproval || decision.Reference == null)
                     await drafts.SupersedeAsync(record.Id, e.Id, ct);
@@ -147,6 +155,7 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
         if (cursor == null) context.Set<ChronicleCursor>().Add(cursor = new ChronicleCursor { ChronicleId = record.Id, UpdatedAt = DateTime.UtcNow });
         cursor.MatchedSequence = Math.Max(cursor.MatchedSequence, view.LastSequence);
         await context.SaveChangesAsync(ct);
+        return all;
     }
 
     /// <summary>
