@@ -106,7 +106,9 @@ export class ExecutionChronicleComponent implements OnInit {
       case 'confirmed': return 'Confirmed';
       case 'proposed': return 'Proposed, waiting for a person to confirm';
       // With no reference nothing was drafted: the event has no time GHOSTS can keep, and its how says so.
-      case 'needsApproval': return e.reference ? 'Drafted workflow, waiting for approval' : 'Not scheduled, waiting for a time';
+      case 'needsApproval':
+        if (e.reference) return 'Drafted workflow, waiting for approval';
+        return e.how?.startsWith('Refused:') ? 'Refused, waiting for a time at or after the start' : 'Not scheduled, waiting for a time';
       default: return '';
     }
   }

@@ -67,6 +67,13 @@ describe('ExecutionChronicleComponent', () => {
     expect(row[5]).toBe('Not scheduled, waiting for a time');
   });
 
+  it('says an event with a time GHOSTS refused is refused, not waiting for a time', () => {
+    const how = "Refused: this event's time is before the start of the execution or can't be read, so GHOSTS will not carry it out. Give it a time at or after the start.";
+    const [row] = rows(render({ ...chronicle, events: [{ plannedEventId: 'pe-memo', title: 'Memo', carrier: 'npcAction', state: 'needsApproval', how }] }));
+    expect(row[4]).toBe(how);
+    expect(row[5]).toBe('Refused, waiting for a time at or after the start');
+  });
+
   it('says when Chronicle could not be read', () => {
     const el = render({ ...chronicle, recordRead: false, error: 'Chronicle could not be read: refused', events: [chronicle.events[0]] });
     expect(el.querySelector('.warning')!.textContent).toContain('refused');
