@@ -33,7 +33,7 @@ public class Aws(Timeline timeline, TimelineHandler handler, CancellationToken t
                         if (!string.IsNullOrEmpty(cmd))
                         {
                             cmd = BuildHandlerArgVariables.ReplaceCommandVariables(cmd, handlerArgs);
-                            ProcessCommand(cmd);
+                            ProcessCommand(cmd, timelineEvent.TrackableId);
                         }
                     }
 
@@ -47,7 +47,7 @@ public class Aws(Timeline timeline, TimelineHandler handler, CancellationToken t
         return Task.CompletedTask;
     }
 
-    private void ProcessCommand(string rawCommand)
+    private void ProcessCommand(string rawCommand, string trackable)
     {
         this.Command = $"{rawCommand} --no-verify";
 
@@ -86,7 +86,7 @@ public class Aws(Timeline timeline, TimelineHandler handler, CancellationToken t
                 _log.Error($"{err} on {this.Command}");
             }
 
-            Report(new ReportItem { Handler = nameof(HandlerType.Aws), Command = this.Command, Result = this.Result, StartedUtc = started, ProcessId = p.Id });
+            Report(new ReportItem { Handler = nameof(HandlerType.Aws), Command = this.Command, Trackable = trackable, Result = this.Result, StartedUtc = started, ProcessId = p.Id });
 
         }
         catch (Exception exc)

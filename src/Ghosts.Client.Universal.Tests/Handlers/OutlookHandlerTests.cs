@@ -19,6 +19,7 @@ using Xunit;
 
 namespace Ghosts.Client.Universal.Tests.Handlers;
 
+[Collection("TIMELINE log")]
 public class OutlookHandlerTests
 {
     private static Timeline CreateTimeline()

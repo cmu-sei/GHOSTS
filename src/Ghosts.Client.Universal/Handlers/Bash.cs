@@ -55,18 +55,18 @@ public class Bash(Timeline timeline, TimelineHandler handler, CancellationToken 
                         var cmd = timelineEvent.CommandArgs[_random.Next(0, timelineEvent.CommandArgs.Count)];
                         if (!string.IsNullOrEmpty(cmd.ToString()))
                         {
-                            ProcessCommand(this.Handler.Initial, cmd.ToString());
+                            ProcessCommand(this.Handler.Initial, timelineEvent, cmd.ToString());
                         }
 
                         if (Token.WaitHandle.WaitOne(Jitter.JitterFactorDelay(timelineEvent.DelayAfterActual, _jitterFactor))) Token.ThrowIfCancellationRequested();
                     }
                 default:
 
-                    ProcessCommand(this.Handler.Initial, timelineEvent.Command);
+                    ProcessCommand(this.Handler.Initial, timelineEvent, timelineEvent.Command);
 
                     foreach (var cmd in timelineEvent.CommandArgs.Where(cmd => !string.IsNullOrEmpty(cmd.ToString())))
                     {
-                        ProcessCommand(this.Handler.Initial, cmd.ToString());
+                        ProcessCommand(this.Handler.Initial, timelineEvent, cmd.ToString());
                     }
 
                     break;
@@ -80,7 +80,7 @@ public class Bash(Timeline timeline, TimelineHandler handler, CancellationToken 
         return Task.CompletedTask;
     }
 
-    private void ProcessCommand(string initial, string rawCommand)
+    private void ProcessCommand(string initial, TimelineEvent timelineEvent, string rawCommand)
     {
         this.Command = rawCommand.Replace("\"", "\\\"");
 
@@ -106,7 +106,7 @@ public class Bash(Timeline timeline, TimelineHandler handler, CancellationToken 
         }
 
         p.WaitForExit();
-        Report(new ReportItem { Handler = HandlerType.Command.ToString(), Command = this.Command, Result = Result, StartedUtc = started, ProcessId = processId });
+        Report(new ReportItem { Handler = HandlerType.Command.ToString(), Command = this.Command, Trackable = timelineEvent.TrackableId, Result = Result, StartedUtc = started, ProcessId = processId });
     }
 
     private void OutputHandler(object sendingProcess, DataReceivedEventArgs outLine)

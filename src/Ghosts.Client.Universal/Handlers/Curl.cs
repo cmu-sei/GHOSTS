@@ -79,11 +79,11 @@ public class Curl(Timeline entireTimeline, TimelineHandler timelineHandler, Canc
             switch (timelineEvent.Command)
             {
                 default:
-                    ProcessCommand(timelineEvent.Command);
+                    ProcessCommand(timelineEvent.Command, timelineEvent.TrackableId);
 
                     foreach (var cmd in timelineEvent.CommandArgs.Where(cmd => !string.IsNullOrEmpty(cmd.ToString())))
                     {
-                        ProcessCommand(cmd.ToString());
+                        ProcessCommand(cmd.ToString(), timelineEvent.TrackableId);
                     }
 
                     break;
@@ -96,7 +96,7 @@ public class Curl(Timeline entireTimeline, TimelineHandler timelineHandler, Canc
         }
     }
 
-    private void ProcessCommand(string command)
+    private void ProcessCommand(string command, string trackable)
     {
         try
         {
@@ -143,8 +143,8 @@ public class Curl(Timeline entireTimeline, TimelineHandler timelineHandler, Canc
                 Result += p.StandardOutput.ReadToEnd();
             }
 
-            Report(new ReportItem { Handler = HandlerType.Curl.ToString(), Command = escapedArgs, Result = Result, StartedUtc = started, ProcessId = p.Id });
-            DeepBrowse();
+            Report(new ReportItem { Handler = HandlerType.Curl.ToString(), Command = escapedArgs, Trackable = trackable, Result = Result, StartedUtc = started, ProcessId = p.Id });
+            DeepBrowse(trackable);
         }
         catch (Exception e)
         {
@@ -159,7 +159,7 @@ public class Curl(Timeline entireTimeline, TimelineHandler timelineHandler, Canc
     /// <summary>
     /// continued browse on this site...
     /// </summary>
-    private void DeepBrowse()
+    private void DeepBrowse(string trackable)
     {
         if (_stickiness <= 0) return;
         var random = new Random();
@@ -215,7 +215,7 @@ public class Curl(Timeline entireTimeline, TimelineHandler timelineHandler, Canc
                 if (!string.IsNullOrEmpty(href))
                 {
                     Result = "";
-                    ProcessCommand(href);
+                    ProcessCommand(href, trackable);
                 }
             }
             catch (Exception e)
