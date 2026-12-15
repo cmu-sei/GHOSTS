@@ -190,28 +190,32 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
                 if (now - waiting.At < SettleDelay) continue;
                 var early = _failed.TryGetValue(id, out var failed) && now - failed.At < failed.Delay;
                 if (early && (failed.Early || waiting.At <= failed.At)) continue;
-                if (!_matching.TryAdd(id, true)) continue;
+                if (_matching.ContainsKey(id)) continue;
+                // A record with no turn yet stays waiting, so an entry heard before it gets one still has its quiet.
+                if (!_matchSlots.Wait(0)) break;
                 // An entry heard since leaves the record waiting, for its own quiet.
                 if (_unsettled.TryRemove(new KeyValuePair<string, (ChronicleSummary, ChronicleEntry, DateTime)>(id, waiting)))
+                {
+                    _matching[id] = true;
                     _ = Task.Run(() => MatchAsync(waiting.Record, waiting.Entry, early, ct), ct);
+                }
                 else
-                    _matching.TryRemove(id, out _);
+                {
+                    _matchSlots.Release();
+                }
             }
         }
     }
 
     /// <summary>
-    /// Matches one record. One that fails is tried again after a wait: SettleDelay at first, doubling at each failure
+    /// Matches one record, whose turn (a place in _matchSlots) the caller took and this gives back. One that fails is tried again after a wait: SettleDelay at first, doubling at each failure
     /// up to MaxMatchDelay, until a match succeeds. One with an event left undecided, as when a model fails, is not
     /// tried again by itself (the event is decided on the record's next change), but its next changes wait the same way.
     /// </summary>
     private async Task MatchAsync(ChronicleSummary record, ChronicleEntry entry, bool early, CancellationToken ct)
     {
-        var turn = false;
         try
         {
-            await _matchSlots.WaitAsync(ct);
-            turn = true;
             using var scope = scopes.CreateScope();
             var matching = scope.ServiceProvider.GetRequiredService<ChronicleMatching>();
             if (entry == null ? await matching.MatchAsync(record, ct) : await matching.HandleAsync(record, entry, ct))
@@ -235,7 +239,7 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
         }
         finally
         {
-            if (turn) _matchSlots.Release();
+            _matchSlots.Release();
             _matching.TryRemove(record.Id, out _);
         }
     }

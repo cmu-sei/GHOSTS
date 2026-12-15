@@ -862,6 +862,47 @@ public class ChronicleLinkTests
     }
 
     [Fact]
+    public async Task A_record_waiting_for_its_turn_to_be_matched_still_waits_for_quiet_after_an_entry_heard_meanwhile()
+    {
+        var database = $"chronicle-link-{Guid.NewGuid()}";
+        var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
+        var scenarios = Enumerable.Range(1, 5).Select(n => new ChronicleSummary($"scenario-{n}", $"Scenario {n}")).ToList();
+        _chronicle.Record["role"] = "scenario";
+        _chronicle.Record.Remove("seededFrom");
+        _chronicle.Record["intent"] = new JsonArray();
+        _chronicle.Record["asBuilt"] = new JsonArray();
+        _chronicle.AnyRecord = true;
+        _chronicle.ReadDelay = TimeSpan.FromMilliseconds(1200);
+        _chronicle.Streams["/api/chronicles/stream"] = string.Concat(scenarios.Select(s => Sse("chronicle", JsonSerializer.Serialize(s, ChronicleWire.Options)))) + Sse("ready", "5");
+        foreach (var s in scenarios)
+            _chronicle.Streams[$"/api/chronicles/{s.Id}/entries/stream"] = Sse("ready", "0");
+        var settle = TimeSpan.FromMilliseconds(700);
+        string? last = null;
+        DateTime written = default;
+
+        List<(string Id, DateTime At)> Reads()
+        {
+            lock (_chronicle.Reads) return _chronicle.Reads.ToList();
+        }
+
+        await RunLinkUntil(options, database, () =>
+        {
+            var reads = Reads();
+            // Four records are being matched, and the fifth waits for its turn; it changes not long before it gets one.
+            if (last == null && reads.Count == 4 && DateTime.UtcNow - reads[0].At >= TimeSpan.FromMilliseconds(800))
+            {
+                last = scenarios.Select(s => s.Id).Single(id => reads.All(r => r.Id != id));
+                written = DateTime.UtcNow;
+                _chronicle.Streams[$"/api/chronicles/{last}/entries/stream"] += Sse("entry", EntryJson(9, "intent", "plannedEvent", chronicleId: last).ToJsonString());
+            }
+            return Task.FromResult(reads.Count == 5);
+        }, settle);
+
+        var waited = Reads().Single(r => r.Id == last).At - written;
+        Assert.True(waited >= settle, $"The record was matched {waited.TotalMilliseconds:F0} ms after it changed, when it must be quiet for {settle.TotalMilliseconds:F0} ms");
+    }
+
+    [Fact]
     public async Task A_followed_record_has_its_cursor_before_it_is_matched_or_an_entry_of_it_is_handled()
     {
         var database = $"chronicle-link-{Guid.NewGuid()}";
@@ -1013,6 +1054,9 @@ public class ChronicleLinkTests
 
         private int _reads;
 
+        /// <summary>Each record read while any record is given, and when.</summary>
+        public List<(string Id, DateTime At)> Reads { get; } = [];
+
         /// <summary>The scenario record, when Chronicle gives it.</summary>
         public JsonObject? ScenarioRecord { get; set; }
 
@@ -1054,6 +1098,7 @@ public class ChronicleLinkTests
             if (request.Method == HttpMethod.Get && AnyRecord)
             {
                 lock (Requests) MostReadsAtOnce = Math.Max(MostReadsAtOnce, ++_reads);
+                lock (Reads) Reads.Add((path.Split('/').Last(), DateTime.UtcNow));
                 try
                 {
                     await Task.Delay(ReadDelay, ct);
