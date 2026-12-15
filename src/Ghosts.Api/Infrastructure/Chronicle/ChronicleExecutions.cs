@@ -47,9 +47,19 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
     private DbSet<Scenario> Scenarios => context.Set<Scenario>();
     private DbSet<ChronicleCursor> Cursors => context.Set<ChronicleCursor>();
 
-    /// <summary>The last entry handled on a record; 0 when none has been.</summary>
-    public async Task<long> CursorAsync(string chronicleId, CancellationToken ct) =>
-        await Cursors.Where(c => c.ChronicleId == chronicleId).Select(c => c.Sequence).FirstOrDefaultAsync(ct);
+    /// <summary>
+    /// The last entry handled on a record; 0 when none has been. A record with no cursor gets one here: the link asks
+    /// this, on the one task that follows the record, before the record is matched or an entry of it is handled, so
+    /// matching and entry handling, which run side by side, never both make it.
+    /// </summary>
+    public async Task<long> CursorAsync(string chronicleId, CancellationToken ct)
+    {
+        var cursor = await Cursors.FindAsync([chronicleId], ct);
+        if (cursor != null) return cursor.Sequence;
+        Cursors.Add(new ChronicleCursor { ChronicleId = chronicleId, UpdatedAt = DateTime.UtcNow });
+        await context.SaveChangesAsync(ct);
+        return 0;
+    }
 
     public async Task AdvanceAsync(string chronicleId, long sequence, CancellationToken ct)
     {

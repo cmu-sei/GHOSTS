@@ -861,6 +861,19 @@ public class ChronicleLinkTests
         Assert.InRange(_chronicle.MostReadsAtOnce, 1, 4);
     }
 
+    [Fact]
+    public async Task A_followed_record_has_its_cursor_before_it_is_matched_or_an_entry_of_it_is_handled()
+    {
+        var database = $"chronicle-link-{Guid.NewGuid()}";
+        await using (var context = TestDb.Named(database))
+            Assert.Equal(0, await Handler(context).CursorAsync(Scenario.Id, default));
+
+        // So neither matching nor handling an entry makes it, and the two, side by side, cannot both make it.
+        await using var other = TestDb.Named(database);
+        var cursor = Assert.Single(other.ChronicleCursors);
+        Assert.Equal((Scenario.Id, 0, 0), (cursor.ChronicleId, cursor.Sequence, cursor.MatchedSequence));
+    }
+
     /// <summary>Has the link follow the scenario record, with one entry heard; gives the path of its entries' stream.</summary>
     private string FollowScenario()
     {
