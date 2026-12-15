@@ -169,9 +169,12 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                 }
 
                 if (publish) await PublishAsync(chronicle, view, e.Id, current, decision, ct);
-                // An event with no time may get it back as it was, so its draft, and the copies of it, wait meanwhile.
-                if (e.Unscheduled == null)
-                    await drafts.SupersedeAsync(record.Id, e.Id, decision is { State: NeedsApproval } ? decision.Reference : null, ct);
+                // An event with no time may get it back, so the draft made for it as it otherwise is (its fingerprint
+                // with a time), and the copies of that draft, wait meanwhile. Any other draft of it is set aside.
+                var waitsFor = e.Unscheduled == null
+                    ? decision is { State: NeedsApproval } ? decision.Reference : null
+                    : (await drafts.WaitingAsync(record.Id, e.Id, Fingerprint(view, e with { Offset = TimeSpan.Zero }), ct))?.Ref;
+                await drafts.SupersedeAsync(record.Id, e.Id, waitsFor, ct);
             }
 
             if (mine == null) matches.Add(mine = new ChronicleMatch { ChronicleId = record.Id, PlannedEventId = e.Id });

@@ -138,7 +138,7 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
     /// its assignment, for when that failed the first time; AssignmentConfirmedAt says when it last got through.
     /// </summary>
     /// <exception cref="KeyNotFoundException">There is no such draft.</exception>
-    /// <exception cref="InvalidOperationException">It was rejected or superseded, its event has no time GHOSTS can keep, or n8n isn't configured.</exception>
+    /// <exception cref="InvalidOperationException">It was rejected or superseded, its event has no time GHOSTS can keep or is not as it was drafted for, or n8n isn't configured.</exception>
     public async Task<WorkflowDraft> ApproveAsync(Guid id, string by, CancellationToken ct)
     {
         var draft = await GetAsync(id, ct) ?? throw new KeyNotFoundException($"There is no workflow draft {id}.");
@@ -148,8 +148,12 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
         // A draft waits while its event has no time GHOSTS can keep: the event's assignment says it is not scheduled,
         // and approving must not confirm it.
         var view = await chronicle.GetRecordAsync(draft.ChronicleId, ct);
-        if (view.PlannedEvents.FirstOrDefault(p => p.Id == draft.PlannedEventId)?.Unscheduled != null)
+        var e = view.PlannedEvents.FirstOrDefault(p => p.Id == draft.PlannedEventId);
+        if (e?.Unscheduled != null)
             throw new InvalidOperationException($"The event workflow draft {id} is for has no time GHOSTS can keep; give it a time, then approve the draft.");
+        // Nor one whose event is gone or changed since, which GHOSTS decides again when it next matches the record.
+        if (draft.Fingerprint != null && (e == null || ChronicleMatching.Fingerprint(view, e) != draft.Fingerprint))
+            throw new InvalidOperationException($"The event workflow draft {id} is for is not as it was when the draft was made; the draft cannot be approved.");
 
         if (draft.N8nId == null)
         {

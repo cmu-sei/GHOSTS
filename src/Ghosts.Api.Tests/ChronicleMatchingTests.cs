@@ -787,6 +787,49 @@ public class ChronicleMatchingTests
     }
 
     [Fact]
+    public async Task A_draft_is_set_aside_when_its_event_changes_while_it_has_no_time()
+    {
+        await using var context = TestDb.New("matching");
+        var record = await ExecutionWithACopyOfAWaitingDraft(context, "ghosts-voicemail");
+        var draft = context.WorkflowDrafts.Single();
+
+        // The time goes, and with it the event becomes exercise control's.
+        _chronicle.Revise(ScenarioId, "intent", """{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","inject":{"channel":"phone","from":"Exercise Control","content":"Call me back."}}""");
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Equal(WorkflowDraft.Superseded, draft.Status);
+        Assert.Null(Assignment("pe-voicemail"));
+        Assert.Empty(_chronicle.Part(record.Id, "asBuilt"));
+
+        // With its time back it is still not what the draft was made for, and the draft cannot be approved.
+        _chronicle.Revise(ScenarioId, "intent", """{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","offset":"00:10:00","inject":{"channel":"phone","from":"Exercise Control","content":"Call me back."}}""");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Drafts(context).ApproveAsync(draft.Id, "range-operator", default));
+        Assert.Empty(_n8n.Requests);
+    }
+
+    [Fact]
+    public async Task A_draft_cannot_be_approved_once_its_event_is_not_what_it_was_drafted_for()
+    {
+        await using var context = TestDb.New("matching");
+        Event(Voicemail.Replace("CONTENT", "Call me back."));
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+        await Matching(context).MatchAsync(Scenario, default);
+        var draft = context.WorkflowDrafts.Single();
+
+        // The event changes, and a person approves the draft before GHOSTS has matched the record again.
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Wire the money today."));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Drafts(context).ApproveAsync(draft.Id, "range-operator", default));
+
+        Assert.Empty(_n8n.Requests);
+        Assert.Equal("needsApproval", (string?)Assignment("pe-voicemail")!["state"]);
+
+        // A change of time alone leaves it what the draft was made for.
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Call me back.").Replace("00:10:00", "00:20:00"));
+        await Drafts(context).ApproveAsync(draft.Id, "range-operator", default);
+        Assert.Equal("confirmed", (string?)Assignment("pe-voicemail")!["state"]);
+    }
+
+    [Fact]
     public async Task A_copy_is_not_confirmed_by_a_later_draft_of_the_same_workflow_made_for_the_changed_event()
     {
         await using var context = TestDb.New("matching");
