@@ -1196,6 +1196,40 @@ public class ChronicleMatchingTests
         Assert.Equal((draft.Id, WorkflowDraft.Pending), (context.WorkflowDrafts.Single().Id, draft.Status));
         Assert.Equal(("needsApproval", "ghosts-voicemail"), ((string?)Assignment("pe-voicemail")!["state"], (string?)Assignment("pe-voicemail")!["reference"]));
         Assert.Equal("needsApproval", (string?)_chronicle.Part(record.Id, "asBuilt").Single()!["state"]);
+
+        // That decision is kept now: a person rejects the draft, and the rejection stands through another loss of time.
+        await Drafts(context).RejectAsync(draft.Id, "range-operator", default);
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Call me back.").Replace("\"offset\":\"00:10:00\",", ""));
+        await Matching(context).MatchAsync(Scenario, default);
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Call me back."));
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Single(_model.Requests);
+        Assert.Single(context.WorkflowDrafts);
+        Assert.Null(Assignment("pe-voicemail"));
+    }
+
+    [Fact]
+    public async Task An_approval_stopped_while_its_copies_are_settled_is_still_marked_confirmed()
+    {
+        var db = $"matching-{Guid.NewGuid()}";
+        Guid id;
+        await using (var context = TestDb.Named(db))
+        {
+            var record = await ExecutionWithACopyOfAWaitingDraft(context, "ghosts-voicemail");
+            id = context.WorkflowDrafts.Single().Id;
+
+            // Chronicle takes the confirmation; the request is given up while the execution record is read.
+            using var stop = new CancellationTokenSource();
+            _chronicle.OnRequest = r => { if (r == $"GET /api/chronicles/{record.Id}") stop.Cancel(); };
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Drafts(context).ApproveAsync(id, "range-operator", stop.Token));
+            Assert.Equal("confirmed", (string?)Assignment("pe-voicemail")!["state"]);
+        }
+
+        await using var later = TestDb.Named(db);
+        var draft = later.WorkflowDrafts.Single(d => d.Id == id);
+        Assert.NotNull(draft.AssignmentConfirmedAt);
+        Assert.Null(draft.CopiesSettledAt);
     }
 
     [Theory]
@@ -1490,6 +1524,9 @@ public class ChronicleMatchingTests
         public List<JsonNode> Posted { get; } = [];
         public List<string> Requests { get; } = [];
 
+        /// <summary>Called with each request ("GET /path") as it arrives.</summary>
+        public Action<string>? OnRequest { get; set; }
+
         public void NewRecord(string id, string role = "scenario") =>
             _records[id] = new JsonObject
             {
@@ -1558,6 +1595,8 @@ public class ChronicleMatchingTests
         {
             var path = request.RequestUri!.AbsolutePath;
             Requests.Add($"{request.Method} {path}");
+            OnRequest?.Invoke($"{request.Method} {path}");
+            ct.ThrowIfCancellationRequested();
             if (Down) throw new HttpRequestException("Connection refused");
             var id = Uri.UnescapeDataString(path.Split('/')[3]);
             if (!_records.ContainsKey(id)) return Json(HttpStatusCode.NotFound, """{"status":404,"code":"NOT_FOUND"}""");

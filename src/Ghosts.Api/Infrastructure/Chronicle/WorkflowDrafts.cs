@@ -183,6 +183,7 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
             await ChronicleMatching.PublishAsync(chronicle, view, draft.PlannedEventId, Assignment(view, draft),
                 new ChronicleMatching.Decision(ChronicleMatching.Confirmed, ChronicleMatching.How(entry), draft.Ref), ct);
             draft.AssignmentConfirmedAt = DateTime.UtcNow;
+            await context.SaveChangesAsync(ct);
         }
         // With a copy left unsettled, approving again, or the record's next match, tries it again.
         if (await ResolveCopiesAsync(draft.ChronicleId, [draft.PlannedEventId], ct)) draft.CopiesSettledAt = DateTime.UtcNow;
