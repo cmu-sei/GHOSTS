@@ -59,6 +59,14 @@ describe('ExecutionChronicleComponent', () => {
     expect(leak[6]).toBe('Not scheduled');
   });
 
+  it('says an event with no time is not scheduled, and why', () => {
+    const how = 'Not scheduled: this event has no time, and GHOSTS carries out an event only at its time. Give it a time and GHOSTS will schedule it.';
+    const [row] = rows(render({ ...chronicle, events: [{ plannedEventId: 'pe-memo', title: 'Memo', carrier: 'npcAction', state: 'needsApproval', how }] }));
+    expect(row[0]).toBe('—');
+    expect(row[4]).toBe(how);
+    expect(row[5]).toBe('Not scheduled, waiting for a time');
+  });
+
   it('says when Chronicle could not be read', () => {
     const el = render({ ...chronicle, recordRead: false, error: 'Chronicle could not be read: refused', events: [chronicle.events[0]] });
     expect(el.querySelector('.warning')!.textContent).toContain('refused');

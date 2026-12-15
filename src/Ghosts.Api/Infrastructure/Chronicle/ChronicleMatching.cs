@@ -25,8 +25,9 @@ namespace Ghosts.Api.Infrastructure.Chronicle;
 /// record. An event from anyone else is left alone. An NPC event's channel and action are matched against the workflow
 /// catalog, then against what NPCs do on their machines; a match is confirmed. An event that names no actor is prose,
 /// and a model (when one is configured) chooses from the catalog; its choice is proposed. When nothing fits an NPC event,
-/// a model drafts a workflow, and the assignment needs approval. Each event is decided again only when it changes, and
-/// an assignment a person confirmed is never overwritten.
+/// a model drafts a workflow, and the assignment needs approval. An NPC event with no time GHOSTS can keep is not
+/// scheduled, and its assignment says so. Each event is decided again only when it changes, and an assignment a person
+/// confirmed is never overwritten while GHOSTS can carry the event out.
 /// </summary>
 public class ChronicleMatching(DbContext context, ChronicleClient chronicle, WorkflowDrafts drafts,
     IAuthoringModel model, IOptions<ScenarioAuthoringOptions> modelOptions)
@@ -39,6 +40,14 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
 
     /// <summary>An assignment's reference for something NPCs do on their machines, rather than a workflow: "npc:{HandlerType}".</summary>
     public const string NpcPrefix = "npc:";
+
+    /// <summary>
+    /// An unscheduled event's assignment says one of these as its how, needs approval and has no reference: nothing is
+    /// waiting to be approved, and it cannot be confirmed in Mission Control, so it never looks ready. Giving the event
+    /// a time settles it.
+    /// </summary>
+    public const string NoTime = "Not scheduled: this event has no time, and GHOSTS carries out an event only at its time. Give it a time and GHOSTS will schedule it.";
+    public const string BadTime = "Refused: this event's time is before the start of the execution or can't be read, so GHOSTS will not carry it out. Give it a time at or after the start.";
 
     /// <summary>What NPCs do on their machines, by (channel, action).</summary>
     private static readonly Dictionary<(string Channel, string Action), (string Handler, string How)> NpcActions = new()
@@ -68,11 +77,14 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
     /// </summary>
     public async Task HandleAsync(ChronicleSummary record, ChronicleEntry entry, CancellationToken ct)
     {
-        if (entry.Kind is not ("plannedEvent" or "persona" or "personaPool")) return;
+        if (!Concerns(entry)) return;
         var cursor = await context.Set<ChronicleCursor>().FindAsync([record.Id], ct);
         if (cursor != null && entry.Sequence <= cursor.MatchedSequence) return;
         await MatchAsync(record, ct);
     }
+
+    /// <summary>Whether the entry may change a decision: one of a planned event, a persona or a pool.</summary>
+    public static bool Concerns(ChronicleEntry entry) => entry.Kind is "plannedEvent" or "persona" or "personaPool";
 
     /// <summary>
     /// Decides every planned event of the record that is new or changed since it was last decided, publishes what
@@ -103,16 +115,16 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                 continue;
             }
 
-            if (current != null && current.State == Confirmed && !ByGhosts(view, current.Id))
+            if (current != null && current.State == Confirmed && !ByGhosts(view, current.Id) && e.Unscheduled == null)
             {
                 _log.Info($"'{e.Id}' in '{record.Id}' was confirmed by a person; GHOSTS keeps it");
             }
             else
             {
-                var (decided, decision) = await DecideAsync(view, e, catalog, ct);
+                var (decided, decision) = e.Unscheduled == null ? await DecideAsync(view, e, catalog, ct) : (true, Unscheduled(view, e, current));
                 if (!decided) continue;
                 await PublishAsync(chronicle, view, e.Id, current, decision, ct);
-                if (decision?.State != NeedsApproval)
+                if (decision?.State != NeedsApproval || decision.Reference == null)
                     await drafts.SupersedeAsync(record.Id, e.Id, ct);
             }
 
@@ -124,7 +136,12 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
 
         var planned = view.PlannedEvents.Select(e => e.Id).ToHashSet();
         foreach (var gone in view.Assignments.Where(a => a.By == ChronicleWire.App && !planned.Contains(a.Of) && ByGhosts(view, a.Id)))
+        {
             await PublishAsync(chronicle, view, gone.Of, gone, null, ct);
+            await drafts.SupersedeAsync(record.Id, gone.Of, ct);
+        }
+        // An event that is gone is forgotten, so one that comes back as it was (a removal undone) is decided again.
+        matches.RemoveRange(known.Where(m => m.ChronicleId == record.Id && !planned.Contains(m.PlannedEventId)));
 
         var cursor = await context.Set<ChronicleCursor>().FindAsync([record.Id], ct);
         if (cursor == null) context.Set<ChronicleCursor>().Add(cursor = new ChronicleCursor { ChronicleId = record.Id, UpdatedAt = DateTime.UtcNow });
@@ -166,6 +183,18 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
         return await DraftAsync(view, e, ct);
     }
 
+    /// <summary>
+    /// For an event with no time GHOSTS can keep: an assignment that says so, when the event is GHOSTS's, which is when
+    /// its actor is a persona or pool, or it names none and GHOSTS has an assignment of it already. No model is asked
+    /// about an event that can't be scheduled; it is decided in full when it gets a time.
+    /// </summary>
+    private static Decision Unscheduled(ChronicleRecordView view, PlannedEventItem e, AssignmentItem current)
+    {
+        var actor = Actor(e);
+        var ours = actor != null ? IsNpc(view, actor) : current != null && e.Cyber is not { ValueKind: JsonValueKind.Object };
+        return ours ? new Decision(NeedsApproval, e.Unscheduled, null) : null;
+    }
+
     private async Task<(bool, Decision)> DraftAsync(ChronicleRecordView view, PlannedEventItem e, CancellationToken ct)
     {
         var draft = await drafts.DraftAsync(view, e, ct);
@@ -196,17 +225,18 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
     private static string Actor(PlannedEventItem e) => Text(e.Influence, "actorId") ?? e.Inject?.From;
 
     /// <summary>
-    /// What decides how an event is carried out; its time, phase and objectives don't. Whether its actor is a persona
-    /// or pool of the record does, so an event from someone who becomes one later is decided again. Only an actor who
-    /// is not one is marked (a null is left out), so an event whose actor is one, or that names none, keeps the
-    /// fingerprint it had before this was part of it and is not decided again for nothing.
+    /// What decides how an event is carried out; its time, phase and objectives don't, but having no time GHOSTS can
+    /// keep does. Whether its actor is a persona or pool of the record does, so an event from someone who becomes one
+    /// later is decided again. Only an actor who is not one, and only an event that is unscheduled, is marked (a null
+    /// is left out), so any other event keeps the fingerprint it had before these were part of it and is not decided
+    /// again for nothing.
     /// </summary>
     public static string Fingerprint(ChronicleRecordView view, PlannedEventItem e)
     {
         var actor = Actor(e);
         var actorIsNotNpc = actor != null && !IsNpc(view, actor) ? true : (bool?)null;
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-            JsonSerializer.Serialize(new { e.Title, e.Inject, e.Influence, e.Cyber, e.ExpectedResponse, actorIsNotNpc }, ChronicleWire.Options))));
+            JsonSerializer.Serialize(new { e.Title, e.Inject, e.Influence, e.Cyber, e.ExpectedResponse, actorIsNotNpc, unscheduled = e.Unscheduled }, ChronicleWire.Options))));
     }
 
     /// <summary>Whether GHOSTS wrote the item last, so a change of mind may replace it.</summary>
@@ -245,7 +275,9 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
             item,
             revises = current == null ? (Guid?)null : LastEntry(view, id)?.Id,
             author = new ChronicleAuthor(ChronicleWire.App),
-            reason = decision == null ? "GHOSTS no longer carries this event out." : $"How GHOSTS will carry this event out ({decision.State})."
+            reason = decision == null ? "GHOSTS no longer carries this event out."
+                : decision.How is NoTime or BadTime ? "GHOSTS has not scheduled this event."
+                : $"How GHOSTS will carry this event out ({decision.State})."
         }, ct);
         _log.Info($"Published GHOSTS's assignment of '{plannedEventId}' in '{view.Id}': {op} {decision?.State} {decision?.Reference}");
     }

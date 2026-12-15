@@ -203,8 +203,8 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
     /// for, updated while it has not been carried out yet, and withdrawn (Skipped) when its event or assignment is gone.
     /// Events nobody assigned to GHOSTS get no item: they are someone else's to carry out. Nor does one whose assignment
     /// names a drafted workflow nobody has approved, even if a person confirmed the assignment in Mission Control. Nor
-    /// does an event with no id, or one with no offset that waits on other events or a condition: GHOSTS schedules by
-    /// offset only, so such an event stays unscheduled rather than happening at the start.
+    /// does an event with no id, or one with no offset or an offset before the start: GHOSTS schedules by offset only,
+    /// so such an event stays unscheduled rather than happening at the start, whoever confirmed its assignment.
     /// </summary>
     private static void Reconcile(Execution execution, ChronicleRecordView view, IReadOnlySet<string> unapproved)
     {
@@ -212,11 +212,11 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
             .ToDictionary(a => a.Key, a => a.Value);
         var cast = new Cast(view.World ?? [], view.Personas, view.PersonaPools);
         var assigned = view.PlannedEvents.Where(e => e.Id != null && ours.ContainsKey(e.Id)).ToList();
-        foreach (var e in assigned.Where(e => e.WaitsWithNoOffset))
-            _log.Info($"'{e.Id}' in '{view.Id}' has no offset and waits on other events or a condition; GHOSTS leaves it unscheduled");
+        foreach (var e in assigned.Where(e => e.Unscheduled != null))
+            _log.Info($"'{e.Id}' in '{view.Id}' has no offset GHOSTS can schedule; GHOSTS leaves it unscheduled");
         var events = assigned
-            .Where(e => !e.WaitsWithNoOffset)
-            .OrderBy(e => e.Offset ?? TimeSpan.MaxValue) // a stable sort: events at one time keep the record's order
+            .Where(e => e.Unscheduled == null)
+            .OrderBy(e => e.Offset) // a stable sort: events at one time keep the record's order
             .ToList();
 
         var items = execution.TimelineItems;
@@ -291,7 +291,7 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
         var action = handler == null ? null : Action(handler, inject?.Content);
 
         item.ChroniclePlannedEventId = e.Id;
-        item.Time = $"T+{(long)(e.Offset ?? TimeSpan.Zero).TotalMinutes}m";
+        item.Time = e.Time;
         item.Description = e.Title ?? e.Id;
         item.Assigned = "Green Cell";
         item.AutomationKind = workflow != null ? "Workflow" : "MachineUpdate";

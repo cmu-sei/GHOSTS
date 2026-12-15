@@ -188,7 +188,7 @@ public class ChronicleLinkTests
     }
 
     [Fact]
-    public async Task An_event_with_no_offset_that_waits_on_another_is_left_unscheduled_until_it_has_a_time()
+    public async Task An_event_with_no_offset_is_left_unscheduled_until_it_has_a_time_even_when_its_assignment_is_confirmed()
     {
         await using var context = TestDb.New("chronicle");
         var intent = _chronicle.Record["intent"]!.AsArray();
@@ -202,14 +202,76 @@ public class ChronicleLinkTests
 
         await handler.HandleAsync(Record, Entry(1, "world", "personaPool"), Scenario.Name, default);
 
-        // An event that only has no offset still happens at the start; one that waits gets no item, so it cannot fire first.
-        Assert.Equal(["pe-opening:T+0m", "pe-phish:T+10m"], context.ExecutionTimelineItems.AsEnumerable().Select(i => $"{i.ChroniclePlannedEventId}:{i.Time}").Order());
+        // None of the three gets an item, so none can happen at the start.
+        Assert.Equal(["pe-phish:T+10m"], context.ExecutionTimelineItems.AsEnumerable().Select(i => $"{i.ChroniclePlannedEventId}:{i.Time}"));
 
         intent[4] = Item("""{"kind":"plannedEvent","id":"pe-follow-up","title":"Follow-up email","offset":"00:20:00","after":["pe-phish"],"inject":{"channel":"email","from":"p-harbor-master","content":"Did you open it?"}}""");
         _chronicle.Record["history"] = History(9);
         await handler.HandleAsync(Record, Entry(9, "intent", "plannedEvent", op: "revise"), Scenario.Name, default);
 
         Assert.Equal("T+20m", context.ExecutionTimelineItems.Single(i => i.ChroniclePlannedEventId == "pe-follow-up").Time);
+    }
+
+    [Fact]
+    public async Task An_event_whose_offset_becomes_negative_or_goes_is_withdrawn_not_moved_to_the_start()
+    {
+        await using var context = TestDb.New("chronicle");
+        var intent = _chronicle.Record["intent"]!.AsArray();
+        var handler = Handler(context);
+        await handler.HandleAsync(Record, Entry(1, "world", "personaPool"), Scenario.Name, default);
+        Assert.Equal("Pending", context.ExecutionTimelineItems.Single().Status);
+
+        foreach (var (sequence, offset) in new[] { (9, ""","offset":"-00:05:00" """), (10, "") })
+        {
+            intent[0] = Item($$"""{"kind":"plannedEvent","id":"pe-phish","title":"Phishing email"{{offset}}}""");
+            _chronicle.Record["history"] = History(sequence);
+            await handler.HandleAsync(Record, Entry(sequence, "intent", "plannedEvent", op: "revise"), Scenario.Name, default);
+
+            var item = context.ExecutionTimelineItems.Single();
+            Assert.Equal("Skipped", item.Status);
+            Assert.Equal("T+10m", item.Time);
+        }
+    }
+
+    /// <summary>
+    /// Chronicle/offsets.conformance.json is a copy of Ranger's src/chronicle/schema/offsets.conformance.json: how every
+    /// app reads an event's offset. Each case goes from a record's JSON to the item GHOSTS schedules. GHOSTS carries an
+    /// event out at the whole minute at or before its offset, so an accepted offset reads as exactly its seconds and is
+    /// scheduled at those seconds floored to the minute; a refused one gets no item, so it is never read as the start.
+    /// </summary>
+    [Fact]
+    public async Task Offsets_match_the_conformance_file()
+    {
+        var file = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Chronicle", "offsets.conformance.json")))!;
+        var accepted = file["accepted"]!.AsArray().Select((c, n) => (Id: $"pe-ok-{n}", Offset: (string)c!["offset"]!, Seconds: (long)c["seconds"]!)).ToList();
+        var refused = file["refused"]!.AsArray().Select((c, n) => (Id: $"pe-no-{n}", Offset: (string)c!)).ToList();
+        Assert.NotEmpty(accepted);
+        Assert.NotEmpty(refused);
+        _chronicle.Record["intent"] = new JsonArray(accepted.Select(c => (c.Id, c.Offset)).Concat(refused)
+            .Select(c => (JsonNode)new JsonObject { ["kind"] = "plannedEvent", ["id"] = c.Id, ["title"] = c.Offset, ["offset"] = c.Offset }).ToArray());
+        _chronicle.Record["asBuilt"] = new JsonArray(accepted.Select(c => c.Id).Concat(refused.Select(c => c.Id))
+            .Select(id => Assignment(id, "ghosts", "confirmed", "ghosts-send-email")).ToArray());
+        await using var context = TestDb.New("chronicle");
+
+        var view = await Client().GetRecordAsync(ExecutionId, default);
+        await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), Scenario.Name, default);
+
+        var events = view.PlannedEvents.ToDictionary(e => e.Id);
+        var items = context.ExecutionTimelineItems.AsEnumerable().ToDictionary(i => i.ChroniclePlannedEventId, i => i.Time);
+        foreach (var c in accepted)
+        {
+            Assert.Null(events[c.Id].Unscheduled);
+            Assert.Equal(c.Seconds, (long)events[c.Id].Offset!.Value.TotalSeconds);
+            Assert.Equal($"T+{c.Seconds / 60}m", items[c.Id]);
+            Assert.Equal(c.Seconds / 60, ExecutionService.ParseTimeOffsetMinutes(items[c.Id]));
+        }
+        foreach (var c in refused)
+        {
+            Assert.Equal(ChronicleMatching.BadTime, events[c.Id].Unscheduled);
+            Assert.Null(events[c.Id].Time);
+            Assert.DoesNotContain(c.Id, items.Keys);
+        }
+        Assert.Equal(accepted.Count, items.Count);
     }
 
     [Fact]
@@ -647,9 +709,44 @@ public class ChronicleLinkTests
             Assert.Single(context.Executions);
     }
 
-    private async Task RunLinkUntil(ChronicleOptions options, string database, Func<Task<bool>> done)
+    [Fact]
+    public async Task A_record_is_matched_once_its_entries_have_been_quiet_not_at_each_entry()
     {
-        var link = new ChronicleLink(Options.Create(options), Services(options, database).GetRequiredService<IServiceScopeFactory>());
+        var database = $"chronicle-link-{Guid.NewGuid()}";
+        var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
+        _chronicle.Record["id"] = Scenario.Id;
+        _chronicle.Record["role"] = "scenario";
+        _chronicle.Record.Remove("seededFrom");
+        _chronicle.Record["asBuilt"] = new JsonArray();
+        _chronicle.Streams["/api/chronicles/stream"] = Sse("chronicle", JsonSerializer.Serialize(Scenario, ChronicleWire.Options)) + Sse("ready", "1");
+        // The same event written three times over, as Mission Control writes a scenario after every edit.
+        _chronicle.Streams[$"/api/chronicles/{Scenario.Id}/entries/stream"] =
+            string.Concat(new[] { 6, 7, 8 }.Select(n => Sse("entry", EntryJson(n, "intent", "plannedEvent", n == 6 ? "add" : "revise", chronicleId: Scenario.Id).ToJsonString()))) + Sse("ready", "8");
+        var settle = TimeSpan.FromMilliseconds(500);
+        DateTime? advanced = null;
+
+        await RunLinkUntil(options, database, async () =>
+        {
+            if (advanced == null && await TestDb.Named(database).ChronicleCursors.AnyAsync(c => c.ChronicleId == Scenario.Id && c.Sequence == 8))
+            {
+                // Every entry is passed, and the record has not been read: matching waits for quiet.
+                advanced = DateTime.UtcNow;
+                Assert.Empty(_chronicle.Posted);
+            }
+            return advanced != null && DateTime.UtcNow - advanced > settle * 4;
+        }, settle);
+
+        var posted = Assert.Single(_chronicle.Posted);
+        Assert.Equal("as-ghosts-pe-phish", (string)posted["itemId"]!);
+        lock (_chronicle.Requests)
+            Assert.Single(_chronicle.Requests, r => r.Method == "GET" && r.Path == $"/api/chronicles/{Scenario.Id}");
+        await using var context = TestDb.Named(database);
+        Assert.Equal(8, context.ChronicleCursors.Single().MatchedSequence);
+    }
+
+    private async Task RunLinkUntil(ChronicleOptions options, string database, Func<Task<bool>> done, TimeSpan? settle = null)
+    {
+        var link = new ChronicleLink(Options.Create(options), Services(options, database).GetRequiredService<IServiceScopeFactory>()) { SettleDelay = settle ?? TimeSpan.FromSeconds(5) };
         await link.StartAsync(default);
         try
         {

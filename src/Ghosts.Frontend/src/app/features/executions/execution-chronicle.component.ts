@@ -105,7 +105,8 @@ export class ExecutionChronicleComponent implements OnInit {
     switch (e.state) {
       case 'confirmed': return 'Confirmed';
       case 'proposed': return 'Proposed, waiting for a person to confirm';
-      case 'needsApproval': return 'Drafted workflow, waiting for approval';
+      // With no reference nothing was drafted: the event has no time GHOSTS can keep, and its how says so.
+      case 'needsApproval': return e.reference ? 'Drafted workflow, waiting for approval' : 'Not scheduled, waiting for a time';
       default: return '';
     }
   }

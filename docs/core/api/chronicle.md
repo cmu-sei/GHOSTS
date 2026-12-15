@@ -35,8 +35,9 @@ event to carry it out. The Integration role gives its key that rung.
 
 For each record's planned events, GHOSTS decides which are NPC activity and how it will carry each out. It publishes
 each decision into the same record as an As Built `assignment` with `by: ghosts` (id `as-ghosts-{plannedEventId}`).
-It does this when it first follows a record, and again whenever a planned event, a persona or a persona pool is added
-or changed.
+It does this when it first follows a record, and again whenever a planned event, a persona or a persona pool is added,
+changed or removed. Mission Control writes a scenario's record after every edit, so GHOSTS waits until a record's
+entries have been quiet for five seconds and then decides once, from the record as it stands.
 
 - **Whose event it is.** An event whose actor (`inject.from`, or `influence.actorId`) is a persona or persona pool of the
   record, by id or name, is NPC activity. An event from anyone else is left alone: it gets no assignment from GHOSTS. A
@@ -58,12 +59,20 @@ or changed.
   `state: needsApproval`. A draft that fails the checks is not kept, and the event stays unassigned. When the event
   changes and is drafted again, the new draft has its own id and the one that waited is superseded, so approving the
   draft a person looked at can't approve a different workflow.
+- **An event with no time GHOSTS can keep.** GHOSTS schedules by offset only. An NPC event with no `offset` is not
+  scheduled, and one whose offset is negative or can't be read is refused. Neither is confirmed: the assignment is
+  published as `state: needsApproval` with no `reference`, and its `how` says why, starting "Not scheduled:" or
+  "Refused:". Mission Control can't confirm such an assignment; giving the event a time settles it, and it is then
+  decided as above. No model is asked about such an event, so a prose event with no time gets no assignment until it
+  has one. An assignment that a person confirmed is replaced the same way when its event loses its time.
 
 GHOSTS keeps a fingerprint of what it decided from in `chronicle_matches`. That is the event's title, inject,
 influence, cyber event and expected response, and whether its actor is a persona or pool, not its time or phase. An
 event is decided again only when these change, so an event whose actor becomes a persona later is decided then.
-A changed decision revises the one assignment, and an event that is removed has its assignment retracted. An assignment
-of GHOSTS's that a person has confirmed is kept as the person left it.
+Having no time GHOSTS can keep is part of the fingerprint too. A changed decision revises the one assignment. An event
+that is removed has its assignment retracted, any draft waiting for it set aside and its fingerprint forgotten, so an
+event that is put back is decided again. An assignment of GHOSTS's that a person has confirmed is kept as the person
+left it.
 
 An execution record carries the assignments copied from its scenario, and its execution uses those: only
 `state: confirmed` ones become items. Events the scenario record already decided, and whose assignments were copied,
@@ -101,8 +110,9 @@ The first entry GHOSTS hears of an execution record (`role: execution`) makes a 
   own, and nobody is made its owner: an Administrator adds its members. The API refuses to delete it (409).
 - **The timeline.** GHOSTS adds an item for each planned event that has an `assignment` with `by: ghosts` and
   `state: confirmed`. Nothing else becomes an item: the other events are for someone else to carry out. The item's time
-  is the event's offset; an event with no offset is at the start, unless it waits on other events (`after`) or on a
-  `condition`, which GHOSTS doesn't follow: such an event gets no item until it has an offset. Its extras hold the event's id, title, phase, expected response and inject, so the workflow
+  is the event's offset in whole minutes: GHOSTS carries an event out at the whole minute at or before its offset, so
+  one at `00:05:30` happens at T+5m. An event with no offset, a negative one or one that can't be read gets no item
+  until it has a time, whoever confirmed its assignment: it never happens at the start. Its extras hold the event's id, title, phase, expected response and inject, so the workflow
   webhook gets them. If the inject is from a persona, the persona's name is used, so a workflow can find the NPC playing
   it. An event with influence activity and no inject sends that in the inject's place: its text, its actor and its
   service. When the assignment has a `reference`, the item is carried out by that n8n workflow. Otherwise it goes to

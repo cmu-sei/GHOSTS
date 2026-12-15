@@ -54,7 +54,7 @@ public static class ChronicleEventMap
                 ours.TryGetValue(e.Id, out var assignment);
                 itemOf.TryGetValue(e.Id, out var item);
                 return new ChronicleEventMappingDto(e.Id, e.Title ?? e.Id, e.Phase,
-                    e.Offset == null ? null : $"T+{(long)e.Offset.Value.TotalMinutes}m",
+                    e.Time,
                     assignment == null ? NotGhosts : CarrierOf(assignment.Reference),
                     assignment?.State, assignment?.How, assignment?.Reference, item?.Id, item?.Status);
             })

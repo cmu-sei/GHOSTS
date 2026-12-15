@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -112,7 +113,7 @@ public record PlannedEventItem(
     string Id,
     string Title,
     string Phase = null,
-    TimeSpan? Offset = null,
+    [property: JsonConverter(typeof(OffsetConverter))] TimeSpan? Offset = null,
     PlannedInject Inject = null,
     string ExpectedResponse = null,
     JsonElement? Cyber = null,
@@ -121,10 +122,33 @@ public record PlannedEventItem(
     string Condition = null)
 {
     /// <summary>
-    /// Whether it has no time of its own and waits on other events or on a condition. GHOSTS schedules by offset only,
-    /// so it makes no item for such an event: at T+0 it would happen before what it waits on.
+    /// Why GHOSTS, which schedules by offset only, leaves it unscheduled, in words for a person; null when it has a
+    /// time GHOSTS can keep. With no offset it would happen at the start, before whatever it waits on; one before the
+    /// start, or that can't be read, is refused.
     /// </summary>
-    public bool WaitsWithNoOffset => Offset == null && (After is { Count: > 0 } || !string.IsNullOrWhiteSpace(Condition));
+    public string Unscheduled => Offset == null ? ChronicleMatching.NoTime : Offset < TimeSpan.Zero ? ChronicleMatching.BadTime : null;
+
+    /// <summary>When GHOSTS carries it out: the whole minute at or before its offset, as "T+5m". Null when it is unscheduled.</summary>
+    public string Time => Unscheduled == null ? $"T+{(long)Offset.Value.TotalMinutes}m" : null;
+}
+
+/// <summary>
+/// A planned event's offset: a TimeSpan as Chronicle writes one, such as 01:40:00 or 1.02:00:00. Anything else reads as
+/// a time before the start, which is refused, so one unreadable offset neither stops the record being read nor is
+/// taken for the start.
+/// </summary>
+public class OffsetConverter : JsonConverter<TimeSpan>
+{
+    public override TimeSpan Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String && TimeSpan.TryParseExact(reader.GetString(), "c", CultureInfo.InvariantCulture, out var offset))
+            return offset;
+        reader.Skip();
+        return TimeSpan.MinValue;
+    }
+
+    public override void Write(Utf8JsonWriter writer, TimeSpan value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value.ToString("c", CultureInfo.InvariantCulture));
 }
 
 /// <summary>A planned event's message for people.</summary>

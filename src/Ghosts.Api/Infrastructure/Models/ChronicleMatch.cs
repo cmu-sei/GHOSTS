@@ -15,7 +15,7 @@ public class ChronicleMatch
 
     public string PlannedEventId { get; set; }
 
-    /// <summary>A hash of the event's title, inject, influence, cyber event and expected response, and of its actor not being a persona or pool.</summary>
+    /// <summary>A hash of the event's title, inject, influence, cyber event and expected response, and of its actor not being a persona or pool and its having no time GHOSTS can keep.</summary>
     public string Fingerprint { get; set; }
 
     public DateTime MatchedAt { get; set; }
