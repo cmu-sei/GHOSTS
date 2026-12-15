@@ -13,6 +13,7 @@ using Xunit;
 
 namespace Ghosts.Client.Universal.Tests.Handlers;
 
+[Collection("TIMELINE log")]
 public class ReportTimingTests
 {
     // The TIMELINE line a handler reports carries when the action started, when it finished and the process that ran it.

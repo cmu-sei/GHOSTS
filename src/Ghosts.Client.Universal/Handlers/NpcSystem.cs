@@ -56,6 +56,7 @@ public class NpcSystem(Timeline entireTimeline, TimelineHandler timelineHandler,
                         Handler = HandlerType.NpcSystem.ToString(),
                         Command = timelineEvent.Command,
                         Arg = string.Join(",", timelineEvent.CommandArgs),
+                        Trackable = timelineEvent.TrackableId,
                         Result = this.Handler.Initial,
                         StartedUtc = DateTime.UtcNow
                     });

@@ -116,6 +116,7 @@ internal class Watcher(Timeline entireTimeline, TimelineHandler timelineHandler,
         var capturedPath = folderPath;
         var capturedMaxSize = folderMaxSizeBytes;
         var capturedApproach = deletionApproach;
+        var capturedTrackable = timelineEvent.TrackableId;
 
         var watcher = new FileSystemWatcher(folderPath)
         {
@@ -124,13 +125,13 @@ internal class Watcher(Timeline entireTimeline, TimelineHandler timelineHandler,
             IncludeSubdirectories = true
         };
 
-        watcher.Changed += (_, _) => OnFolderChanged(capturedPath, capturedMaxSize, capturedApproach);
+        watcher.Changed += (_, _) => OnFolderChanged(capturedPath, capturedMaxSize, capturedApproach, capturedTrackable);
 
         watchers.Add(watcher);
         _log.Trace($"Watcher:: Set up folder watcher for '{folderPath}' with maxSize {folderMaxSizeBytes} bytes, approach={deletionApproach}.");
     }
 
-    private void OnFolderChanged(string folderPath, long maxSizeBytes, string deletionApproach)
+    private void OnFolderChanged(string folderPath, long maxSizeBytes, string deletionApproach, string trackable)
     {
         try
         {
@@ -178,6 +179,7 @@ internal class Watcher(Timeline entireTimeline, TimelineHandler timelineHandler,
                         Handler = Handler.HandlerType.ToString(),
                         Command = "folder-delete",
                         Arg = target.FullName,
+                        Trackable = trackable,
                         StartedUtc = started
                     });
                 }
