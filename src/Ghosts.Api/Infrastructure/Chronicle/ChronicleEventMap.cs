@@ -48,7 +48,7 @@ public static class ChronicleEventMap
         var itemOf = ItemsByEvent(items);
         return view.PlannedEvents
             .Where(e => e.Id != null) // nothing can be assigned to an event with no id, and it cannot key a lookup
-            .OrderBy(e => e.Offset ?? TimeSpan.MaxValue) // a stable sort: events at one time keep the record's order
+            .OrderBy(e => e.Unscheduled == null ? e.Offset : TimeSpan.MaxValue) // a stable sort: events at one time keep the record's order; those with no time GHOSTS can keep come last
             .Select(e =>
             {
                 ours.TryGetValue(e.Id, out var assignment);

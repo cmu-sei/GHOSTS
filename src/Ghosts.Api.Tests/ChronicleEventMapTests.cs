@@ -77,6 +77,24 @@ public class ChronicleEventMapTests
     }
 
     [Fact]
+    public void Events_with_no_time_ghosts_can_keep_come_after_those_with_one()
+    {
+        var view = JsonNode.Parse("""
+            {"id":"harbor-ttx-x1","name":"First run","intent":[
+              {"kind":"plannedEvent","id":"pe-soon","title":"Soon","offset":"soon"},
+              {"kind":"plannedEvent","id":"pe-before","title":"Before the start","offset":"-00:05:00"},
+              {"kind":"plannedEvent","id":"pe-none","title":"No time"},
+              {"kind":"plannedEvent","id":"pe-later","title":"Later","offset":"00:10:00"},
+              {"kind":"plannedEvent","id":"pe-start","title":"At the start","offset":"00:00:00"}]}
+            """).Deserialize<ChronicleRecordView>(ChronicleWire.Options)!;
+
+        var events = ChronicleEventMap.FromRecord(view, []);
+
+        Assert.Equal(["pe-start", "pe-later", "pe-soon", "pe-before", "pe-none"], events.Select(e => e.PlannedEventId));
+        Assert.Equal(["T+0m", "T+10m", null, null, null], events.Select(e => e.Time));
+    }
+
+    [Fact]
     public void Without_the_record_the_events_are_those_ghosts_made_items_for()
     {
         var events = ChronicleEventMap.FromItems([.. Items(), new ExecutionTimelineItem { Id = 13, Number = 3, Description = "Made in GHOSTS" }]);
