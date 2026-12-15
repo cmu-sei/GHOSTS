@@ -148,20 +148,22 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                 {
                     (decided, decision) = await DecidedBeforeAsync(mine, catalog, ct);
                 }
-                else if (await drafts.WaitingAsync(record.Id, e.Id, fingerprint, ct) is { } waiting)
-                {
-                    // No decision is kept for the event as it is, but a draft made for it still waits: that is the decision.
-                    decision = Drafted(waiting);
-                    decided = true;
-                }
 
                 if (!decided)
                 {
-                    (decided, decision) = await DecideAsync(view, e, catalog, ct);
-                    if (!decided)
+                    if (await drafts.WaitingAsync(record.Id, e.Id, fingerprint, ct) is { } waiting)
                     {
-                        all = false;
-                        continue;
+                        // No decision is kept for the event as it is, but a draft made for it still waits: that is the decision.
+                        decision = Drafted(waiting);
+                    }
+                    else
+                    {
+                        (decided, decision) = await DecideAsync(view, e, catalog, ct);
+                        if (!decided)
+                        {
+                            all = false;
+                            continue;
+                        }
                     }
 
                     // Stored before it is published: the event is not matched until Chronicle has the assignment.
