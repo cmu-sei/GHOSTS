@@ -26,6 +26,7 @@ public abstract class BaseHandler : IHandler
     internal static readonly Random _random = new();
     private static readonly Dictionary<string, DateTime> _lastErrorSent = new();
     internal static readonly TimeSpan ErrorThrottle = TimeSpan.FromMinutes(5);
+    internal static readonly AsyncLocal<Guid> CurrentTimelineId = new();
 
     public int JitterFactor = 0;
     protected readonly TimelineHandler Handler;
@@ -56,6 +57,9 @@ public abstract class BaseHandler : IHandler
     // otherwise be restarted at once in the loop, spawning tasks without end (Clicks, Watcher, Outlook).
     public void Run()
     {
+        // Run is synchronous, so the value stays in the caller's flow: put the caller's back when done
+        var callerTimelineId = CurrentTimelineId.Value;
+        CurrentTimelineId.Value = this.Timeline.Id;
         _log.Info($"{GetType().Name} executing for timeline {this.Timeline.Id} (loop={this.Handler.Loop})");
         try
         {
@@ -88,6 +92,10 @@ public abstract class BaseHandler : IHandler
             _log.Debug(e);
             ReportError(this.Handler.HandlerType.ToString(), ErrorClassifier.FromException(e, ErrorCode.HandlerCrashed), e.Message);
             throw;
+        }
+        finally
+        {
+            CurrentTimelineId.Value = callerTimelineId;
         }
     }
 
@@ -125,15 +133,16 @@ public abstract class BaseHandler : IHandler
     }
 
     /// <summary>
-    /// Sends a handler error to the server. The same handler, code and target is sent at most once per ErrorThrottle,
+    /// Sends a handler error to the server. The same handler, code, target and timeline is sent at most once per ErrorThrottle,
     /// so a handler failing on every loop does not flood the server.
     /// </summary>
     public static void ReportError(string handler, ErrorCode code, string message, string target = null)
     {
         _log.Error($"{handler} {code}: {message} {target}");
-        if (!ShouldSendError($"{handler}|{code}|{target}", DateTime.UtcNow)) return;
+        var timelineId = CurrentTimelineId.Value == Guid.Empty ? (Guid?)null : CurrentTimelineId.Value;
+        if (!ShouldSendError($"{handler}|{code}|{target}|{timelineId}", DateTime.UtcNow)) return;
 
-        var o = JsonConvert.SerializeObject(new ResultError { Handler = handler, Code = code, Message = message, Target = target },
+        var o = JsonConvert.SerializeObject(new ResultError { Handler = handler, Code = code, Message = message, Target = target, TimelineId = timelineId },
             Formatting.None,
             new JsonSerializerSettings
             {

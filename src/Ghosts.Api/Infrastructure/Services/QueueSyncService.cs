@@ -294,6 +294,7 @@ namespace Ghosts.Api.Infrastructure.Services
                                         Code = data.Code,
                                         Message = data.Message,
                                         Target = data.Target,
+                                        TimelineId = (Guid?)data.TimelineId,
                                         CreatedUtc = time
                                     });
                                     break;

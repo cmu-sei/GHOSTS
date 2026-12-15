@@ -1,21 +1,29 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using Ghosts.Client.Universal.Handlers;
 using Ghosts.Client.Universal.Health;
 using Ghosts.Client.Universal.Infrastructure;
+using Ghosts.Domain;
 using Ghosts.Domain.Messages.MesssagesForServer;
 using MailKit.Security;
+using Newtonsoft.Json;
+using NLog;
+using NLog.Config;
+using NLog.Targets;
 using Renci.SshNet.Common;
 using Xunit;
 
 namespace Ghosts.Client.Universal.Tests.Infrastructure;
 
+[Collection("TIMELINE log")]
 public class AgentErrorTests
 {
     [Theory]
@@ -75,6 +83,49 @@ public class AgentErrorTests
         Assert.True(BaseHandler.ShouldSendError(Guid.NewGuid().ToString(), now));
     }
 
+    [Fact]
+    public void ReportError_CarriesTheCurrentTimelineId()
+    {
+        var target = ErrorLog("report-error-timeline");
+        var timelineId = Guid.NewGuid();
+        var handler = Guid.NewGuid().ToString();
+        BaseHandler.CurrentTimelineId.Value = timelineId;
+
+        BaseHandler.ReportError(handler, ErrorCode.FileMissing, "missing");
+
+        Assert.Equal(timelineId, SentErrors(target, handler).Single().TimelineId);
+    }
+
+    [Fact]
+    public void ReportError_LeavesTimelineIdOut_WhenNoTimelineIsRunning()
+    {
+        var target = ErrorLog("report-error-no-timeline");
+        var handler = Guid.NewGuid().ToString();
+        BaseHandler.CurrentTimelineId.Value = Guid.Empty;
+
+        BaseHandler.ReportError(handler, ErrorCode.FileMissing, "missing");
+
+        var line = target.Logs.Single(l => l.Contains(handler));
+        Assert.DoesNotContain("TimelineId", line);
+    }
+
+    [Fact]
+    public void ReportError_SendsTheSameErrorOncePerTimeline()
+    {
+        var target = ErrorLog("report-error-throttle");
+        var handler = Guid.NewGuid().ToString();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+
+        BaseHandler.CurrentTimelineId.Value = first;
+        BaseHandler.ReportError(handler, ErrorCode.WrongPassword, "denied", "host");
+        BaseHandler.ReportError(handler, ErrorCode.WrongPassword, "denied", "host");
+        BaseHandler.CurrentTimelineId.Value = second;
+        BaseHandler.ReportError(handler, ErrorCode.WrongPassword, "denied", "host");
+
+        Assert.Equal([first, second], SentErrors(target, handler).Select(e => e.TimelineId!.Value));
+    }
+
     private const string Header = " USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME\r\n";
 
     [Fact]
@@ -104,4 +155,53 @@ public class AgentErrorTests
         // an orchestrator that starts the client over RDP reconnects to the agent's own session on every start, under a new rdp-tcp#N name
         Assert.Null(SessionWatch.Check(Header + ">administrator         rdp-tcp#2           2  Active      .   12/1/2026 11:02 AM\r\n"));
     }
+
+    // Run() sets the timeline before RunOnce(), so a crash in a fresh async flow is reported with its timeline.
+    [Fact]
+    public async Task Run_ReportsACrashWithItsTimelineId()
+    {
+        var target = ErrorLog("run-crash-timeline");
+        var timelineId = Guid.NewGuid();
+        var message = Guid.NewGuid().ToString();
+        var handler = new TimelineHandler { HandlerType = HandlerType.Clicks, TimeLineEvents = new List<TimelineEvent>() };
+        var sut = new CrashingHandler(new Timeline { Id = timelineId }, handler, message);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Task.Run(sut.Run));
+
+        Assert.Equal(timelineId, SentErrors(target, message).Single().TimelineId);
+    }
+
+    // Run() is synchronous: once it returns, an error in its caller's flow is not the finished timeline's.
+    [Fact]
+    public void ReportError_AfterRunReturns_LeavesTheFinishedTimelineOut()
+    {
+        var target = ErrorLog("after-run-timeline");
+        var handler = Guid.NewGuid().ToString();
+        var timeline = new TimelineHandler { HandlerType = HandlerType.Clicks, TimeLineEvents = new List<TimelineEvent>() };
+        BaseHandler.CurrentTimelineId.Value = Guid.Empty;
+        Assert.Throws<InvalidOperationException>(() => new CrashingHandler(new Timeline { Id = Guid.NewGuid() }, timeline, "crash").Run());
+
+        BaseHandler.ReportError(handler, ErrorCode.FileMissing, "after the run");
+
+        Assert.Null(SentErrors(target, handler).Single().TimelineId);
+    }
+
+    private sealed class CrashingHandler(Timeline timeline, TimelineHandler handler, string message)
+        : BaseHandler(timeline, handler, CancellationToken.None)
+    {
+        protected override Task RunOnce() => throw new InvalidOperationException(message);
+    }
+
+    private static MemoryTarget ErrorLog(string name)
+    {
+        var target = new MemoryTarget(name) { Layout = "${message}" };
+        var config = LogManager.Configuration ?? new LoggingConfiguration();
+        config.AddRuleForAllLevels(target, "TIMELINE");
+        LogManager.Configuration = config;
+        return target;
+    }
+
+    private static ResultError[] SentErrors(MemoryTarget target, string handler) =>
+        target.Logs.Where(l => l.StartsWith("ERROR|") && l.Contains(handler))
+            .Select(l => JsonConvert.DeserializeObject<ResultError>(l.Split('|', 3)[2])).ToArray();
 }

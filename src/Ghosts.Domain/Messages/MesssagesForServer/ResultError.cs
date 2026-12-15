@@ -1,5 +1,6 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
+using System;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 
@@ -34,5 +35,8 @@ namespace Ghosts.Domain.Messages.MesssagesForServer
 
         /// <summary>What the error is about: an RDP/SSH host, a file path, a credential key.</summary>
         public string Target { get; set; }
+
+        /// <summary>The timeline whose handler reported the error; null outside a handler and from older clients.</summary>
+        public Guid? TimelineId { get; set; }
     }
 }

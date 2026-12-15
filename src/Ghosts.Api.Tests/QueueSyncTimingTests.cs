@@ -53,7 +53,42 @@ public class QueueSyncTimingTests
         Assert.Null(trackable);
     }
 
+    // A client's ERROR line carries the timeline whose handler failed; the server stores it on the error row.
+    [Fact]
+    public async Task Sync_StoresTheTimelineIdOfAnError()
+    {
+        var timelineId = Guid.NewGuid();
+
+        var error = await SyncError(new ResultError { Handler = "Rdp", Code = ErrorCode.WrongPassword, TimelineId = timelineId });
+
+        Assert.Equal(timelineId, error.TimelineId);
+    }
+
+    // Clients that predate the timeline id leave it out of the ERROR line; the error row is stored without it.
+    [Fact]
+    public async Task Sync_LeavesTheErrorTimelineIdEmpty_WhenTheClientDoesNotSendIt()
+    {
+        var error = await SyncError(new ResultError { Handler = "Rdp", Code = ErrorCode.WrongPassword });
+
+        Assert.Null(error.TimelineId);
+    }
+
     private static async Task<(HistoryTimeline, HistoryTrackable?)> Sync(TimeLineRecord record)
+    {
+        // the line as a client's BaseHandler.Report writes it
+        var json = JsonConvert.SerializeObject(record, Formatting.None, new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
+        await using var db = await SyncLine($"TIMELINE|05/13/2026 12:00:03.250Z|{json}");
+        return (db.HistoryTimeline.Single(), db.HistoryTrackables.SingleOrDefault());
+    }
+
+    private static async Task<HistoryError> SyncError(ResultError error)
+    {
+        var json = JsonConvert.SerializeObject(error, Formatting.None, new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
+        await using var db = await SyncLine($"ERROR|05/13/2026 12:00:03.250Z|{json}");
+        return db.HistoryErrors.Single();
+    }
+
+    private static async Task<ApplicationDbContext> SyncLine(string line)
     {
         var databaseName = $"queue-sync-{Guid.NewGuid()}";
         var machine = new Machine { Id = Guid.NewGuid(), Name = "client" };
@@ -62,10 +97,6 @@ public class QueueSyncTimingTests
             seed.Machines.Add(machine);
             await seed.SaveChangesAsync();
         }
-
-        // the line as a client's BaseHandler.Report writes it
-        var json = JsonConvert.SerializeObject(record, Formatting.None, new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
-        var line = $"TIMELINE|05/13/2026 12:00:03.250Z|{json}";
 
         var queue = new BackgroundQueue();
         queue.Enqueue(new QueueEntry
@@ -85,7 +116,6 @@ public class QueueSyncTimingTests
         var sync = new QueueSyncService(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), queue);
         await (Task)typeof(QueueSyncService).GetMethod("Sync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(sync, null)!;
 
-        await using var db = TestDb.Named(databaseName);
-        return (db.HistoryTimeline.Single(), db.HistoryTrackables.SingleOrDefault());
+        return TestDb.Named(databaseName);
     }
 }

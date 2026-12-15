@@ -151,7 +151,7 @@ namespace Ghosts.Api.Infrastructure.Data
         }
 
         /// <summary>
-        /// Creates history_errors, the client handler errors, when it is missing. The DDL is what EnsureCreated builds from HistoryError.
+        /// Creates history_errors, the client handler errors, when it is missing, and adds timelineid to a table from before it. The DDL is what EnsureCreated builds from HistoryError.
         /// </summary>
         private static async Task EnsureHistoryErrorsTableExists(ApplicationDbContext context, ILogger<DbInitializer> logger)
         {
@@ -171,10 +171,12 @@ namespace Ghosts.Api.Infrastructure.Data
                         code       TEXT,
                         message    TEXT,
                         target     TEXT,
+                        timelineid UUID,
                         CONSTRAINT pk_history_errors PRIMARY KEY (id)
                     );
                     CREATE INDEX IF NOT EXISTS ix_history_errors_createdutc ON history_errors (createdutc);
-                    CREATE INDEX IF NOT EXISTS ix_history_errors_machineid ON history_errors (machineid);";
+                    CREATE INDEX IF NOT EXISTS ix_history_errors_machineid ON history_errors (machineid);
+                    ALTER TABLE history_errors ADD COLUMN IF NOT EXISTS timelineid UUID;";
                 await createCmd.ExecuteNonQueryAsync();
             }
             catch (Exception ex)

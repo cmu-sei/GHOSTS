@@ -44,6 +44,7 @@ namespace Ghosts.Api.Infrastructure.Models
         public string Code { get; set; }
         public string Message { get; set; }
         public string Target { get; set; }
+        public Guid? TimelineId { get; set; }
     }
 
     /// <summary>One machine's errors of one handler and code in the summary window, with the latest message.</summary>
