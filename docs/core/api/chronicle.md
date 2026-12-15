@@ -92,16 +92,25 @@ no item is made for it until the draft is approved here. The endpoints, each nee
 | `POST /api/animations/workflows/drafts/{id}/approve` | Imports the workflow into n8n through its API (`N8N_API_URL`, `N8N_API_KEY`) and activates it. The draft joins the catalog, and its assignment is revised to `confirmed` |
 | `POST /api/animations/workflows/drafts/{id}/reject` | Sets the draft aside and retracts its assignment |
 
-Approving the same draft again doesn't import it a second time. It only publishes the assignment again, in case that
-failed the first time: a draft's `assignmentConfirmedAt` is empty until Chronicle has taken the confirmation, and the
-frontend offers **Confirm assignment** for an approved draft until then. It also stays empty while a copy of the
-assignment in an execution record could not be settled, so approving again tries that copy again.
+A draft can be approved only while its event is what it was drafted for: one whose event has no time GHOSTS can keep,
+or has changed or gone since, is refused (409) until the event is that again. A change of time alone doesn't count.
+
+Approving the same draft again doesn't import it a second time. It publishes the assignment again, in case that
+failed the first time, and settles the copies again: a draft's `assignmentConfirmedAt` is empty until Chronicle has
+taken the confirmation and every copy of the assignment in an execution record was settled, and the frontend offers
+**Confirm assignment** for an approved draft until then. Approving again is not refused when the event has changed
+since: nothing is published for the changed event, which GHOSTS decides when it next matches the record, and a copy is
+confirmed only in an execution record whose event is still what the draft was made for.
 
 Chronicle copies a scenario's assignments into an execution record once, when the record is made. So approving or
 rejecting a draft also confirms or retracts the copies of its assignment that still need approval in the scenario's
 execution records that are not over, and an execution record GHOSTS first hears of later is brought up to date when
 its events are matched. A draft that is set aside, because its event was removed from the scenario or changed so that
 something else carries it out, can no longer be approved, so the copies of its assignment are retracted the same way.
+A copy that could not be reached then is tried again each time the scenario's record is matched, until every one is
+settled. A draft keeps waiting, with its copies, while its event only has no time; and when an event's time is cleared
+and set again with nothing else changed, GHOSTS makes the decision it made before, a person's approval or rejection
+of a draft included, without asking a model again.
 GHOSTS knows a copied event from the execution record's own history: the event was added, then GHOSTS's assignment
 of it, and the event is still as it was added. It doesn't decide such an event again.
 
