@@ -104,12 +104,18 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
     public Task<bool> WaitsAsync(string chronicleId, string plannedEventId, string reference, CancellationToken ct) =>
         Drafts.AnyAsync(d => d.ChronicleId == chronicleId && d.PlannedEventId == plannedEventId && d.Ref == reference && d.Status == WorkflowDraft.Pending, ct);
 
-    /// <summary>Drafts still waiting for an event that something else now carries out are set aside.</summary>
+    /// <summary>
+    /// Drafts still waiting for an event that something else now carries out, or that is gone, are set aside. Nobody
+    /// can approve one then, so the copies of its assignment that execution records hold are retracted.
+    /// </summary>
     public async Task SupersedeAsync(string chronicleId, string plannedEventId, CancellationToken ct)
     {
-        foreach (var draft in await Drafts.Where(d => d.ChronicleId == chronicleId && d.PlannedEventId == plannedEventId && d.Status == WorkflowDraft.Pending).ToListAsync(ct))
+        var waiting = await Drafts.Where(d => d.ChronicleId == chronicleId && d.PlannedEventId == plannedEventId && d.Status == WorkflowDraft.Pending).ToListAsync(ct);
+        foreach (var draft in waiting)
             draft.Status = WorkflowDraft.Superseded;
         await context.SaveChangesAsync(ct);
+        foreach (var draft in waiting)
+            await ResolveCopiesAsync(draft, ct);
     }
 
     /// <summary>
@@ -196,39 +202,37 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
             {
                 continue; // the record is gone from Chronicle, so there is no copy to decide
             }
-            await ResolveCopyAsync(view, draft, view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == draft.PlannedEventId), ct);
+            var copy = view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == draft.PlannedEventId);
+            if (copy?.Reference == draft.Ref) await ResolveCopyAsync(view, copy, ct);
         }
     }
 
     /// <summary>
-    /// For an execution record's copy of an assignment that still needs approval: confirms it when the draft it names
-    /// was approved, and retracts it when the draft was rejected. A copy of a draft nobody has decided is left waiting.
+    /// Settles an execution record's assignment that still needs approval by the drafts of the workflow it names for
+    /// its event, made in this record or in its scenario's: it is confirmed when one was approved, left waiting while
+    /// one still waits, and retracted when each was rejected or set aside, since nobody can approve it then. Drafts of
+    /// other records, and an assignment that names no draft, are left alone.
     /// </summary>
     public async Task ResolveCopyAsync(ChronicleRecordView view, AssignmentItem copy, CancellationToken ct)
     {
-        if (copy?.Reference == null) return;
-        var decided = await Drafts.Where(d => d.Ref == copy.Reference && d.PlannedEventId == copy.Of
-                                              && (d.Status == WorkflowDraft.Approved || d.Status == WorkflowDraft.Rejected)).ToListAsync(ct);
-        // A ref a rejected draft had may be an approved draft's now; the approved one is the workflow in n8n.
-        var draft = decided.FirstOrDefault(d => d.Status == WorkflowDraft.Approved) ?? decided.FirstOrDefault();
-        if (draft != null) await ResolveCopyAsync(view, draft, copy, ct);
-    }
+        if (copy is not { State: ChronicleMatching.NeedsApproval, Reference: not null }) return;
+        var scenarioId = view.SeededFrom?.FirstOrDefault();
+        var named = await Drafts.Where(d => d.Ref == copy.Reference && d.PlannedEventId == copy.Of
+                                            && (d.ChronicleId == view.Id || d.ChronicleId == scenarioId)).ToListAsync(ct);
+        var approved = named.FirstOrDefault(d => d.Status == WorkflowDraft.Approved);
+        if (named.Count == 0 || (approved == null && named.Any(d => d.Status == WorkflowDraft.Pending))) return;
 
-    /// <summary>Only a copy that still needs approval and names this draft's workflow: one a person changed since is theirs.</summary>
-    private async Task ResolveCopyAsync(ChronicleRecordView view, WorkflowDraft draft, AssignmentItem copy, CancellationToken ct)
-    {
-        if (copy is not { State: ChronicleMatching.NeedsApproval } || copy.Reference != draft.Ref) return;
-        var decision = draft.Status == WorkflowDraft.Approved
-            ? new ChronicleMatching.Decision(ChronicleMatching.Confirmed, ChronicleMatching.How(JsonSerializer.Deserialize<WorkflowCatalogEntry>(draft.Catalog, CatalogJson)), draft.Ref)
-            : null;
-        await ChronicleMatching.PublishAsync(chronicle, view, draft.PlannedEventId, copy, decision, ct);
-        if (decision != null || view.PlannedEvents.FirstOrDefault(p => p.Id == draft.PlannedEventId) is not { } e) return;
+        var decision = approved == null
+            ? null
+            : new ChronicleMatching.Decision(ChronicleMatching.Confirmed, ChronicleMatching.How(JsonSerializer.Deserialize<WorkflowCatalogEntry>(approved.Catalog, CatalogJson)), approved.Ref);
+        await ChronicleMatching.PublishAsync(chronicle, view, copy.Of, copy, decision, ct);
+        if (decision != null || view.PlannedEvents.FirstOrDefault(p => p.Id == copy.Of) is not { } e) return;
 
         // The event is decided in this record now, as the rejection decided it in the draft's. Without that, having no
         // assignment here, it would be drafted again for this record when it is next matched.
         var matches = context.Set<ChronicleMatch>();
-        var match = await matches.FindAsync([view.Id, draft.PlannedEventId], ct)
-                    ?? matches.Add(new ChronicleMatch { ChronicleId = view.Id, PlannedEventId = draft.PlannedEventId }).Entity;
+        var match = await matches.FindAsync([view.Id, copy.Of], ct)
+                    ?? matches.Add(new ChronicleMatch { ChronicleId = view.Id, PlannedEventId = copy.Of }).Entity;
         match.Fingerprint = ChronicleMatching.Fingerprint(view, e);
         match.MatchedAt = DateTime.UtcNow;
         await context.SaveChangesAsync(ct);

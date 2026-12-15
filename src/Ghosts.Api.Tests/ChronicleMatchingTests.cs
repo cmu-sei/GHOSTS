@@ -597,6 +597,81 @@ public class ChronicleMatchingTests
         Assert.Equal("ghosts-social-post", (string)_chronicle.Part(record.Id, "asBuilt").Single()!["reference"]!);
     }
 
+    [Fact]
+    public async Task A_copied_event_removed_from_the_scenario_before_its_execution_record_was_first_matched_is_not_decided_again()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour online","offset":"00:10:00"}""");
+        _model.Replies.Enqueue("""{"npc": true, "ref": "ghosts-social-post"}""");
+        await Matching(context).MatchAsync(Scenario, default);
+        var record = ExecutionRecord("harbor-ttx-x1");
+
+        // The scenario drops the event, and is matched, before GHOSTS first matches the execution record.
+        _chronicle.Retract(ScenarioId, "intent", "pe-rumour");
+        await Matching(context).MatchAsync(Scenario, default);
+        _chronicle.Posted.Clear();
+        await Matching(context).MatchAsync(record, default);
+
+        Assert.Single(_model.Requests);
+        Assert.Empty(_chronicle.Posted);
+        Assert.Equal("ghosts-social-post", (string)_chronicle.Part(record.Id, "asBuilt").Single()!["reference"]!);
+
+        // Changed in the execution record, it is decided there, as any changed event is.
+        _chronicle.Revise(record.Id, "intent", """{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour in chat","offset":"00:10:00"}""");
+        _model.Replies.Enqueue("""{"npc": true, "ref": "ghosts-chat-message"}""");
+        await Matching(context).MatchAsync(record, default);
+        Assert.Equal("ghosts-chat-message", (string)_chronicle.Part(record.Id, "asBuilt").Single()!["reference"]!);
+    }
+
+    [Fact]
+    public async Task A_draft_waiting_in_an_execution_record_is_not_settled_by_an_older_rejected_draft_of_the_same_workflow()
+    {
+        await using var context = TestDb.New("matching");
+        var record = ExecutionRecord("harbor-ttx-x1");
+        const string voicemail = """{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","offset":"00:10:00","inject":{"channel":"phone","from":"p-harbor-master","content":"CONTENT"}}""";
+        _chronicle.Add(record.Id, "intent", voicemail.Replace("CONTENT", "Call me back."));
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+        await Matching(context).MatchAsync(record, default);
+        await Drafts(context).RejectAsync(context.WorkflowDrafts.Single().Id, "range-operator", default);
+
+        // The event changes and is drafted again; a rejected draft's ref is free, and the model uses it.
+        _chronicle.Revise(record.Id, "intent", voicemail.Replace("CONTENT", "Call me back today."));
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+        await Matching(context).MatchAsync(record, default);
+        await Matching(context).MatchAsync(record, default);
+
+        var assignment = _chronicle.Part(record.Id, "asBuilt").Single()!;
+        Assert.Equal(("needsApproval", "ghosts-voicemail"), ((string?)assignment["state"], (string?)assignment["reference"]));
+        Assert.Single(context.WorkflowDrafts, d => d.Status == WorkflowDraft.Pending);
+    }
+
+    [Fact]
+    public async Task A_copy_waiting_for_a_draft_is_retracted_when_the_scenario_sets_the_draft_aside()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","offset":"00:10:00","inject":{"channel":"phone","from":"p-harbor-master","content":"Call me back."}}""");
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+        await Matching(context).MatchAsync(Scenario, default);
+        var built = ExecutionRecord("harbor-ttx-x1");
+        await Executions(context).HandleAsync(built, Entry(built.Id, 1, "world", "personaPool"), null, default);
+        await Matching(context).MatchAsync(built, default);
+        var unheard = ExecutionRecord("harbor-ttx-x2");
+
+        // The scenario drops the event: its draft is set aside, and nobody can approve it any more.
+        _chronicle.Retract(ScenarioId, "intent", "pe-voicemail");
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Equal(WorkflowDraft.Superseded, context.WorkflowDrafts.Single().Status);
+        Assert.Empty(_chronicle.Part(built.Id, "asBuilt"));
+
+        // An execution record GHOSTS had not heard of is reached when it is first matched. Neither drafts it again.
+        await Matching(context).MatchAsync(unheard, default);
+        await Matching(context).MatchAsync(built, default);
+        Assert.Empty(_chronicle.Part(unheard.Id, "asBuilt"));
+        Assert.Empty(_chronicle.Part(built.Id, "asBuilt"));
+        Assert.Single(_model.Requests);
+    }
+
     // ── events GHOSTS can't schedule ──────────────────────────────────────
 
     [Fact]

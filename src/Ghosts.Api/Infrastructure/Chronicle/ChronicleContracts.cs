@@ -88,6 +88,8 @@ public record ChronicleRecordView(
     List<JsonElement> AsRun = null,
     List<ChronicleEntry> History = null)
 {
+    public bool IsExecution => Role == "execution";
+
     /// <summary>The last entry this view holds.</summary>
     public long LastSequence => History?.Max(e => e.Sequence) ?? 0;
 

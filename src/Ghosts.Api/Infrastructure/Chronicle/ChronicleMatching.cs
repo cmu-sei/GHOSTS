@@ -100,20 +100,19 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
         var view = await chronicle.GetRecordAsync(record.Id, ct);
         var catalog = await drafts.CatalogAsync(ct);
         var matches = context.Set<ChronicleMatch>();
-        var known = await matches.Where(m => m.ChronicleId == record.Id || m.ChronicleId == record.ScenarioId).ToListAsync(ct);
+        var known = await matches.Where(m => m.ChronicleId == record.Id).ToListAsync(ct);
 
         foreach (var e in view.PlannedEvents.Where(e => e.Id != null))
         {
             var fingerprint = Fingerprint(view, e);
-            var mine = known.FirstOrDefault(m => m.ChronicleId == record.Id && m.PlannedEventId == e.Id);
+            var mine = known.FirstOrDefault(m => m.PlannedEventId == e.Id);
             var current = view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == e.Id);
             // Decided in the scenario and copied with its assignment. One decided there after the copy was made has no
             // assignment here, so it is decided again.
-            var copied = mine?.Fingerprint == null && current != null
-                         && known.Any(m => m.ChronicleId == record.ScenarioId && m.PlannedEventId == e.Id && m.Fingerprint == fingerprint);
+            var copied = mine?.Fingerprint == null && current != null && Copied(view, e, current, fingerprint);
             if (mine?.Fingerprint == fingerprint || copied)
             {
-                // A copy is noted here as matched, so it stays so when the scenario's event, and its match with it, is gone.
+                // A copy is noted here as matched, so it stays so whatever is written to its assignment later.
                 if (copied)
                 {
                     if (mine == null) matches.Add(mine = new ChronicleMatch { ChronicleId = record.Id, PlannedEventId = e.Id });
@@ -122,7 +121,7 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                     await context.SaveChangesAsync(ct);
                 }
                 // A copy made while its drafted workflow waited is decided where the draft is; the decision is brought here.
-                if (record.ScenarioId != null && current?.State == NeedsApproval)
+                if (record.ScenarioId != null)
                     await drafts.ResolveCopyAsync(view, current, ct);
                 continue;
             }
@@ -186,7 +185,7 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
         }
         // An event that is gone is forgotten, so one that comes back as it was (a removal undone) is decided again. Its
         // draft is set aside whether or not its assignment reached Chronicle, or is still GHOSTS's to retract.
-        var forgotten = known.Where(m => m.ChronicleId == record.Id && !planned.Contains(m.PlannedEventId)).ToList();
+        var forgotten = known.Where(m => !planned.Contains(m.PlannedEventId)).ToList();
         foreach (var match in forgotten)
             await drafts.SupersedeAsync(record.Id, match.PlannedEventId, ct);
         matches.RemoveRange(forgotten);
@@ -287,6 +286,25 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             JsonSerializer.Serialize(new { e.Title, e.Inject, e.Influence, e.Cyber, e.ExpectedResponse, actorIsNotNpc, unscheduled = e.Unscheduled }, ChronicleWire.Options))));
     }
+
+    /// <summary>
+    /// Whether an execution record's event came from its scenario with GHOSTS's assignment of it, and is as it came.
+    /// The record's own history says so, whatever has become of the scenario since: Chronicle copies the scenario's
+    /// events and then its assignments, each as an add, so the assignment was first added after the event was, and
+    /// what was added is what the event is now (but for what does not decide how it is carried out, such as its time).
+    /// An assignment GHOSTS added here itself has a match of its own, and is not asked about.
+    /// </summary>
+    private static bool Copied(ChronicleRecordView view, PlannedEventItem e, AssignmentItem current, string fingerprint)
+    {
+        if (!view.IsExecution) return false;
+        var came = FirstEntry(view, e.Id);
+        var assigned = FirstEntry(view, current.Id);
+        return came is { Op: "add", Item: not null } && assigned is { Op: "add" } && came.Sequence < assigned.Sequence
+               && Fingerprint(view, came.Item.Value.Deserialize<PlannedEventItem>(ChronicleWire.Options)) == fingerprint;
+    }
+
+    private static ChronicleEntry FirstEntry(ChronicleRecordView view, string itemId) =>
+        view.History?.Where(h => h.ItemId == itemId).OrderBy(h => h.Sequence).FirstOrDefault();
 
     /// <summary>Whether GHOSTS wrote the item last, so a change of mind may replace it.</summary>
     private static bool ByGhosts(ChronicleRecordView view, string itemId) =>
