@@ -614,6 +614,7 @@ public class ChronicleMatchingTests
     [Theory]
     [InlineData("-00:05:00")]
     [InlineData("soon")]
+    [InlineData("00:00:.")]
     public async Task An_npc_event_with_a_negative_or_unreadable_offset_is_refused_and_says_so(string offset)
     {
         await using var context = TestDb.New("matching");

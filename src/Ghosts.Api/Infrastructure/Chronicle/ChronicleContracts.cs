@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace Ghosts.Api.Infrastructure.Chronicle;
 
@@ -135,13 +136,18 @@ public record PlannedEventItem(
 /// <summary>
 /// A planned event's offset: a TimeSpan as Chronicle writes one, such as 01:40:00 or 1.02:00:00. Anything else reads as
 /// a time before the start, which is refused, so one unreadable offset neither stops the record being read nor is
-/// taken for the start.
+/// taken for the start. .NET reads more than Chronicle writes ("00:00:." is zero to it), so the offset must also be
+/// in the form Chronicle's schema gives.
 /// </summary>
-public class OffsetConverter : JsonConverter<TimeSpan>
+public partial class OffsetConverter : JsonConverter<TimeSpan>
 {
+    [GeneratedRegex(@"^([0-9]+\.)?[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,7})?\z")]
+    private static partial Regex Form();
+
     public override TimeSpan Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        if (reader.TokenType == JsonTokenType.String && TimeSpan.TryParseExact(reader.GetString(), "c", CultureInfo.InvariantCulture, out var offset))
+        if (reader.TokenType == JsonTokenType.String && reader.GetString() is { } text && Form().IsMatch(text)
+            && TimeSpan.TryParseExact(text, "c", CultureInfo.InvariantCulture, out var offset))
             return offset;
         reader.Skip();
         return TimeSpan.MinValue;
