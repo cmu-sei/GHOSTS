@@ -55,10 +55,7 @@ public class WorkflowDraft
 
     public DateTime CreatedAt { get; set; }
 
-    /// <summary>
-    /// When a person approved or rejected it. On one set aside, when the copies of its assignment in execution records
-    /// were settled; null until then, so they are looked for again.
-    /// </summary>
+    /// <summary>When a person approved or rejected it.</summary>
     public DateTime? DecidedAt { get; set; }
 
     public string DecidedBy { get; set; }
@@ -68,4 +65,10 @@ public class WorkflowDraft
     /// after n8n took the workflow, so its event still needs approval there until it is approved again.
     /// </summary>
     public DateTime? AssignmentConfirmedAt { get; set; }
+
+    /// <summary>
+    /// On a draft that no longer waits (approved, rejected or set aside): when the copies of its assignment in the
+    /// scenario's execution records were all settled. Null until then, so they are looked for when the record is next matched.
+    /// </summary>
+    public DateTime? CopiesSettledAt { get; set; }
 }
