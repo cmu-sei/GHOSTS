@@ -25,6 +25,7 @@ public class TrackableReportTests
     [Fact]
     public void Bash_ReportsTheEventTrackableId()
     {
+        if (!OperatingSystem.IsLinux()) return; //runs bash
         var log = TimelineLog();
         var trackable = Guid.NewGuid().ToString();
 
@@ -48,6 +49,7 @@ public class TrackableReportTests
     [Fact]
     public void Aws_ReportsTheEventTrackableId()
     {
+        if (!OperatingSystem.IsLinux()) return; //fakes the aws CLI with a copy of /bin/echo
         var log = TimelineLog();
         var trackable = Guid.NewGuid().ToString();
 
@@ -59,6 +61,7 @@ public class TrackableReportTests
     [Fact]
     public void Azure_ReportsTheEventTrackableId()
     {
+        if (!OperatingSystem.IsLinux()) return; //fakes the az CLI with a copy of /bin/echo
         var log = TimelineLog();
         var trackable = Guid.NewGuid().ToString();
 
