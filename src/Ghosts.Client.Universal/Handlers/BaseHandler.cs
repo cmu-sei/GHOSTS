@@ -57,6 +57,8 @@ public abstract class BaseHandler : IHandler
     // otherwise be restarted at once in the loop, spawning tasks without end (Clicks, Watcher, Outlook).
     public void Run()
     {
+        // Run is synchronous, so the value stays in the caller's flow: put the caller's back when done
+        var callerTimelineId = CurrentTimelineId.Value;
         CurrentTimelineId.Value = this.Timeline.Id;
         _log.Info($"{GetType().Name} executing for timeline {this.Timeline.Id} (loop={this.Handler.Loop})");
         try
@@ -90,6 +92,10 @@ public abstract class BaseHandler : IHandler
             _log.Debug(e);
             ReportError(this.Handler.HandlerType.ToString(), ErrorClassifier.FromException(e, ErrorCode.HandlerCrashed), e.Message);
             throw;
+        }
+        finally
+        {
+            CurrentTimelineId.Value = callerTimelineId;
         }
     }
 

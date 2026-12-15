@@ -171,6 +171,21 @@ public class AgentErrorTests
         Assert.Equal(timelineId, SentErrors(target, message).Single().TimelineId);
     }
 
+    // Run() is synchronous: once it returns, an error in its caller's flow is not the finished timeline's.
+    [Fact]
+    public void ReportError_AfterRunReturns_LeavesTheFinishedTimelineOut()
+    {
+        var target = ErrorLog("after-run-timeline");
+        var handler = Guid.NewGuid().ToString();
+        var timeline = new TimelineHandler { HandlerType = HandlerType.Clicks, TimeLineEvents = new List<TimelineEvent>() };
+        BaseHandler.CurrentTimelineId.Value = Guid.Empty;
+        Assert.Throws<InvalidOperationException>(() => new CrashingHandler(new Timeline { Id = Guid.NewGuid() }, timeline, "crash").Run());
+
+        BaseHandler.ReportError(handler, ErrorCode.FileMissing, "after the run");
+
+        Assert.Null(SentErrors(target, handler).Single().TimelineId);
+    }
+
     private sealed class CrashingHandler(Timeline timeline, TimelineHandler handler, string message)
         : BaseHandler(timeline, handler, CancellationToken.None)
     {
