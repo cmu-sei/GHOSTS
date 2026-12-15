@@ -759,6 +759,41 @@ public class ChronicleMatchingTests
         Assert.Equal("ghosts-send-email", context.ExecutionTimelineItems.Single().WorkflowId);
     }
 
+    [Fact]
+    public async Task A_draft_whose_assignment_chronicle_did_not_take_cannot_be_approved_once_its_event_is_removed()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","offset":"00:10:00","inject":{"channel":"phone","from":"p-harbor-master","content":"Call me back."}}""");
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+        _chronicle.TakesNoEntries = true;
+        await Assert.ThrowsAsync<ChronicleException>(() => Matching(context).MatchAsync(Scenario, default));
+
+        _chronicle.TakesNoEntries = false;
+        _chronicle.Retract(ScenarioId, "intent", "pe-voicemail");
+        await Matching(context).MatchAsync(Scenario, default);
+
+        var draft = Assert.Single(context.WorkflowDrafts);
+        Assert.Equal(WorkflowDraft.Superseded, draft.Status);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Drafts(context).ApproveAsync(draft.Id, "range-operator", default));
+        Assert.Empty(_n8n.Requests);
+        Assert.Empty(_chronicle.Posted);
+    }
+
+    [Fact]
+    public async Task A_draft_whose_assignment_a_person_changed_is_set_aside_when_its_event_is_removed()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-voicemail","title":"Voicemail","offset":"00:10:00","inject":{"channel":"phone","from":"p-harbor-master","content":"Call me back."}}""");
+        _model.Replies.Enqueue(Draft("ghosts-voicemail"));
+        await Matching(context).MatchAsync(Scenario, default);
+        _chronicle.Revise(ScenarioId, "asBuilt", """{"kind":"assignment","id":"as-ghosts-pe-voicemail","of":"pe-voicemail","by":"ghosts","how":"A voicemail, once approved","reference":"ghosts-voicemail","state":"needsApproval"}""");
+
+        _chronicle.Retract(ScenarioId, "intent", "pe-voicemail");
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Equal(WorkflowDraft.Superseded, Assert.Single(context.WorkflowDrafts).Status);
+    }
+
     // ── a record that changes with every edit ─────────────────────────────
 
     [Fact]

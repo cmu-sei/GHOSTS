@@ -184,8 +184,12 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
             await PublishAsync(chronicle, view, gone.Of, gone, null, ct);
             await drafts.SupersedeAsync(record.Id, gone.Of, ct);
         }
-        // An event that is gone is forgotten, so one that comes back as it was (a removal undone) is decided again.
-        matches.RemoveRange(known.Where(m => m.ChronicleId == record.Id && !planned.Contains(m.PlannedEventId)));
+        // An event that is gone is forgotten, so one that comes back as it was (a removal undone) is decided again. Its
+        // draft is set aside whether or not its assignment reached Chronicle, or is still GHOSTS's to retract.
+        var forgotten = known.Where(m => m.ChronicleId == record.Id && !planned.Contains(m.PlannedEventId)).ToList();
+        foreach (var match in forgotten)
+            await drafts.SupersedeAsync(record.Id, match.PlannedEventId, ct);
+        matches.RemoveRange(forgotten);
 
         var cursor = await context.Set<ChronicleCursor>().FindAsync([record.Id], ct);
         if (cursor == null) context.Set<ChronicleCursor>().Add(cursor = new ChronicleCursor { ChronicleId = record.Id, UpdatedAt = DateTime.UtcNow });
