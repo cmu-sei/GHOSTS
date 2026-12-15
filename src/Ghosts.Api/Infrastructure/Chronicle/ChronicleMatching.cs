@@ -140,7 +140,7 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                 {
                     decision = Unscheduled(view, e, current);
                 }
-                else if (mine?.DecidedFingerprint == fingerprint)
+                else if (mine != null && mine.DecidedFingerprint == fingerprint)
                 {
                     // Decided before, and Chronicle did not take it: the same decision, with no model asked again. A
                     // draft a person approved or rejected since is settled by that, so its assignment is theirs.
@@ -310,11 +310,11 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
     {
         if (!view.IsExecution || view.History == null) return false;
         var came = view.History.Where(h => h.ItemId == e.Id && h.Op == "add" && h.Item != null).OrderBy(h => h.Sequence).LastOrDefault();
-        if (came == null) return false;
+        if (came?.Item is not { } item) return false;
         var assigned = view.History.Any(h => h.Sequence > came.Sequence && h.Kind == "assignment" && h.Op == "add"
                                              && Text(h.Item, "of") == e.Id && Text(h.Item, "by") == ChronicleWire.App);
-        var world = view.History.Where(h => h.Sequence < came.Sequence && h.Part == "world" && h.Op == "add" && h.Item != null).Select(h => h.Item.Value).ToList();
-        return assigned && Fingerprint(view with { World = world }, came.Item.Value.Deserialize<PlannedEventItem>(ChronicleWire.Options)) == fingerprint;
+        var world = view.History.Where(h => h.Sequence < came.Sequence && h.Part == "world" && h.Op == "add").Select(h => h.Item).OfType<JsonElement>().ToList();
+        return assigned && Fingerprint(view with { World = world }, item.Deserialize<PlannedEventItem>(ChronicleWire.Options)) == fingerprint;
     }
 
     /// <summary>Whether GHOSTS wrote the item last, so a change of mind may replace it.</summary>

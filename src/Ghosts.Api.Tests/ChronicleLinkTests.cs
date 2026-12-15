@@ -244,7 +244,7 @@ public class ChronicleLinkTests
     [Fact]
     public async Task Offsets_match_the_conformance_file()
     {
-        var file = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Chronicle", "offsets.conformance.json")))!;
+        var file = JsonNode.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Chronicle", "offsets.conformance.json")))!;
         var accepted = file["accepted"]!.AsArray().Select((c, n) => (Id: $"pe-ok-{n}", Offset: (string)c!["offset"]!, Seconds: (double)c["seconds"]!)).ToList();
         var refused = file["refused"]!.AsArray().Select((c, n) => (Id: $"pe-no-{n}", Offset: (string)c!)).ToList();
         Assert.NotEmpty(accepted);

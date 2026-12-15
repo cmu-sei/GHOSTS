@@ -227,6 +227,7 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            // Cancelled, not failed: nothing to log, and no wait before the next try.
         }
         catch (ChronicleException ex) when (ex.Status == 404)
         {

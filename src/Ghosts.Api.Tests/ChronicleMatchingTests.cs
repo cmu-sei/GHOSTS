@@ -878,9 +878,8 @@ public class ChronicleMatchingTests
 
         await Matching(context).MatchAsync(Scenario, default);
 
-        foreach (var id in new[] { "pe-phish", "pe-follow-up" })
+        foreach (var assignment in new[] { "pe-phish", "pe-follow-up" }.Select(id => Assignment(id)!.AsObject()))
         {
-            var assignment = Assignment(id)!.AsObject();
             Assert.Equal("needsApproval", (string)assignment["state"]!);
             Assert.Equal(ChronicleMatching.NoTime, (string)assignment["how"]!);
             Assert.StartsWith("Not scheduled: this event has no time", (string)assignment["how"]!);

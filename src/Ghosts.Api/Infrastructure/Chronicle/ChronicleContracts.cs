@@ -132,7 +132,7 @@ public record PlannedEventItem(
     public string Unscheduled => Offset == null ? ChronicleMatching.NoTime : Offset < TimeSpan.Zero ? ChronicleMatching.BadTime : null;
 
     /// <summary>When GHOSTS carries it out: the whole minute at or before its offset, as "T+5m". Null when it is unscheduled.</summary>
-    public string Time => Unscheduled == null ? $"T+{(long)Offset.Value.TotalMinutes}m" : null;
+    public string Time => Offset is { } offset && offset >= TimeSpan.Zero ? $"T+{(long)offset.TotalMinutes}m" : null;
 }
 
 /// <summary>
