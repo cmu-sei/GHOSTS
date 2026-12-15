@@ -46,6 +46,14 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
 
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromMinutes(1);
 
+    /// <summary>
+    /// How many records are matched at once. Every followed record is due when GHOSTS starts, and each match reads
+    /// Chronicle and the database and may ask a model.
+    /// </summary>
+    private const int MatchesAtOnce = 4;
+
+    private readonly SemaphoreSlim _matchSlots = new(MatchesAtOnce, MatchesAtOnce);
+
     /// <summary>Every record heard of, by id, for a scenario's name.</summary>
     private readonly ConcurrentDictionary<string, ChronicleSummary> _records = new();
 
@@ -165,8 +173,9 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
     }
 
     /// <summary>
-    /// Matches each record whose entries have been quiet for SettleDelay, records side by side. One whose last match
-    /// failed waits out its delay first. An entry heard since the failure may be what puts it right, so the record is
+    /// Matches each record whose entries have been quiet for SettleDelay, a few records side by side (MatchesAtOnce);
+    /// the rest wait their turn. One whose last match failed waits out its delay first. An entry heard since the
+    /// failure may be what puts it right, so the record is
     /// matched early for it, once: when that match fails too, entries wait like the rest, so a record that keeps
     /// changing is matched at most twice in a wait.
     /// </summary>
@@ -198,8 +207,11 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
     /// </summary>
     private async Task MatchAsync(ChronicleSummary record, ChronicleEntry entry, bool early, CancellationToken ct)
     {
+        var turn = false;
         try
         {
+            await _matchSlots.WaitAsync(ct);
+            turn = true;
             using var scope = scopes.CreateScope();
             var matching = scope.ServiceProvider.GetRequiredService<ChronicleMatching>();
             if (entry == null ? await matching.MatchAsync(record, ct) : await matching.HandleAsync(record, entry, ct))
@@ -223,6 +235,7 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
         }
         finally
         {
+            if (turn) _matchSlots.Release();
             _matching.TryRemove(record.Id, out _);
         }
     }

@@ -838,6 +838,29 @@ public class ChronicleLinkTests
         Assert.Empty(_chronicle.Posted);
     }
 
+    [Fact]
+    public async Task Records_due_together_as_at_startup_are_matched_a_few_at_a_time()
+    {
+        var database = $"chronicle-link-{Guid.NewGuid()}";
+        var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
+        var scenarios = Enumerable.Range(1, 12).Select(n => new ChronicleSummary($"scenario-{n}", $"Scenario {n}")).ToList();
+        _chronicle.Record["role"] = "scenario";
+        _chronicle.Record.Remove("seededFrom");
+        _chronicle.Record["intent"] = new JsonArray();
+        _chronicle.Record["asBuilt"] = new JsonArray();
+        _chronicle.AnyRecord = true;
+        _chronicle.ReadDelay = TimeSpan.FromMilliseconds(150);
+        _chronicle.Streams["/api/chronicles/stream"] = string.Concat(scenarios.Select(s => Sse("chronicle", JsonSerializer.Serialize(s, ChronicleWire.Options)))) + Sse("ready", "12");
+        foreach (var s in scenarios)
+            _chronicle.Streams[$"/api/chronicles/{s.Id}/entries/stream"] = Sse("ready", "0");
+
+        // Every record is matched, whatever was heard, when it is first followed.
+        await RunLinkUntil(options, database, async () => await TestDb.Named(database).ChronicleCursors.CountAsync(c => c.MatchedSequence == 8) == scenarios.Count,
+            TimeSpan.FromMilliseconds(300));
+
+        Assert.InRange(_chronicle.MostReadsAtOnce, 1, 4);
+    }
+
     /// <summary>Has the link follow the scenario record, with one entry heard; gives the path of its entries' stream.</summary>
     private string FollowScenario()
     {
@@ -969,6 +992,14 @@ public class ChronicleLinkTests
         /// <summary>While true, the record is given under whichever id is asked for, as several executions of one scenario.</summary>
         public bool AnyRecord { get; set; }
 
+        /// <summary>How long reading a record takes.</summary>
+        public TimeSpan ReadDelay { get; set; }
+
+        /// <summary>The most records that were being read at one moment.</summary>
+        public int MostReadsAtOnce { get; private set; }
+
+        private int _reads;
+
         /// <summary>The scenario record, when Chronicle gives it.</summary>
         public JsonObject? ScenarioRecord { get; set; }
 
@@ -1009,6 +1040,15 @@ public class ChronicleLinkTests
 
             if (request.Method == HttpMethod.Get && AnyRecord)
             {
+                lock (Requests) MostReadsAtOnce = Math.Max(MostReadsAtOnce, ++_reads);
+                try
+                {
+                    await Task.Delay(ReadDelay, ct);
+                }
+                finally
+                {
+                    lock (Requests) _reads--;
+                }
                 JsonObject copy;
                 lock (Record) copy = Record.DeepClone().AsObject();
                 copy["id"] = path.Split('/').Last();
