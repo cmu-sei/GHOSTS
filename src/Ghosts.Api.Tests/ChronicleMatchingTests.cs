@@ -730,6 +730,35 @@ public class ChronicleMatchingTests
         Assert.Empty(_n8n.Requests);
     }
 
+    [Fact]
+    public async Task A_not_scheduled_assignment_a_person_confirmed_is_decided_in_full_when_its_event_gets_a_time()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-phish","title":"Phishing email","inject":{"channel":"email","from":"p-harbor-master","content":"Open it."}}""");
+        await Matching(context).MatchAsync(Scenario, default);
+        _chronicle.Revise(ScenarioId, "asBuilt", new JsonObject
+        {
+            ["kind"] = "assignment", ["id"] = "as-ghosts-pe-phish", ["of"] = "pe-phish", ["by"] = "ghosts", ["how"] = ChronicleMatching.NoTime, ["state"] = "confirmed"
+        }.ToJsonString());
+
+        _chronicle.Revise(ScenarioId, "intent", """{"kind":"plannedEvent","id":"pe-phish","title":"Phishing email","offset":"00:10:00","inject":{"channel":"email","from":"p-harbor-master","content":"Open it."}}""");
+
+        // An execution made before the event is decided gets no item for it: the assignment says how nothing is done.
+        var early = ExecutionRecord("harbor-ttx-x0");
+        await Executions(context).HandleAsync(early, Entry(early.Id, 1, "world", "personaPool"), null, default);
+        Assert.Empty(context.ExecutionTimelineItems);
+
+        await Matching(context).MatchAsync(Scenario, default);
+
+        var assignment = Assignment("pe-phish")!;
+        Assert.Equal(("confirmed", "ghosts-send-email", "Send an email workflow"), ((string?)assignment["state"], (string?)assignment["reference"], (string?)assignment["how"]));
+
+        // The execution carries it out by the workflow, not by its NPCs with nothing to do.
+        var record = ExecutionRecord("harbor-ttx-x1");
+        await Executions(context).HandleAsync(record, Entry(record.Id, 1, "world", "personaPool"), null, default);
+        Assert.Equal("ghosts-send-email", context.ExecutionTimelineItems.Single().WorkflowId);
+    }
+
     // ── a record that changes with every edit ─────────────────────────────
 
     [Fact]

@@ -127,7 +127,8 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                 continue;
             }
 
-            if (current != null && current.State == Confirmed && !ByGhosts(view, current.Id) && e.Unscheduled == null)
+            // "Not scheduled" or "Refused" that a person confirmed says nothing of how; the event is decided in full.
+            if (current != null && current.State == Confirmed && !ByGhosts(view, current.Id) && e.Unscheduled == null && current.How is not (NoTime or BadTime))
             {
                 _log.Info($"'{e.Id}' in '{record.Id}' was confirmed by a person; GHOSTS keeps it");
             }

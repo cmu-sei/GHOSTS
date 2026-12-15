@@ -202,13 +202,15 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
     /// Brings the execution's items up to the record: an item for each planned event GHOSTS has a confirmed assignment
     /// for, updated while it has not been carried out yet, and withdrawn (Skipped) when its event or assignment is gone.
     /// Events nobody assigned to GHOSTS get no item: they are someone else's to carry out. Nor does one whose assignment
-    /// names a drafted workflow nobody has approved, even if a person confirmed the assignment in Mission Control. Nor
+    /// names a drafted workflow nobody has approved, even if a person confirmed the assignment in Mission Control, or
+    /// whose assignment only says GHOSTS has not scheduled it, which names nothing to do. Nor
     /// does an event with no id, or one with no offset or an offset before the start: GHOSTS schedules by offset only,
     /// so such an event stays unscheduled rather than happening at the start, whoever confirmed its assignment.
     /// </summary>
     private static void Reconcile(Execution execution, ChronicleRecordView view, IReadOnlySet<string> unapproved)
     {
         var ours = view.OursToCarryOut.Where(a => a.Value.Reference == null || !unapproved.Contains(a.Value.Reference))
+            .Where(a => a.Value.How is not (ChronicleMatching.NoTime or ChronicleMatching.BadTime))
             .ToDictionary(a => a.Key, a => a.Value);
         var cast = new Cast(view.World ?? [], view.Personas, view.PersonaPools);
         var assigned = view.PlannedEvents.Where(e => e.Id != null && ours.ContainsKey(e.Id)).ToList();
