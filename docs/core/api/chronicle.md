@@ -99,7 +99,10 @@ frontend offers **Confirm assignment** for an approved draft until then.
 Chronicle copies a scenario's assignments into an execution record once, when the record is made. So approving or
 rejecting a draft also confirms or retracts the copies of its assignment that still need approval in the scenario's
 execution records that are not over, and an execution record GHOSTS first hears of later is brought up to date when
-its events are matched.
+its events are matched. A draft that is set aside, because its event was removed from the scenario or changed so that
+something else carries it out, can no longer be approved, so the copies of its assignment are retracted the same way.
+GHOSTS knows a copied event from the execution record's own history: the event was added, then GHOSTS's assignment
+of it, and the event is still as it was added. It doesn't decide such an event again.
 
 ## An execution record
 
