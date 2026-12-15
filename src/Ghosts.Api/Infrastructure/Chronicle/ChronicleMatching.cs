@@ -113,8 +113,16 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                          && known.Any(m => m.ChronicleId == record.ScenarioId && m.PlannedEventId == e.Id && m.Fingerprint == fingerprint);
             if (mine?.Fingerprint == fingerprint || copied)
             {
+                // A copy is noted here as matched, so it stays so when the scenario's event, and its match with it, is gone.
+                if (copied)
+                {
+                    if (mine == null) matches.Add(mine = new ChronicleMatch { ChronicleId = record.Id, PlannedEventId = e.Id });
+                    mine.Fingerprint = fingerprint;
+                    mine.MatchedAt = DateTime.UtcNow;
+                    await context.SaveChangesAsync(ct);
+                }
                 // A copy made while its drafted workflow waited is decided where the draft is; the decision is brought here.
-                if (copied && current.State == NeedsApproval)
+                if (record.ScenarioId != null && current?.State == NeedsApproval)
                     await drafts.ResolveCopyAsync(view, current, ct);
                 continue;
             }

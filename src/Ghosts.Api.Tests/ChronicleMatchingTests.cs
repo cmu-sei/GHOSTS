@@ -575,6 +575,28 @@ public class ChronicleMatchingTests
         Assert.Equal("confirmed", (string)posted["item"]!["state"]!);
     }
 
+    [Fact]
+    public async Task A_copied_event_is_not_decided_again_in_its_execution_record_when_it_is_removed_from_the_scenario()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour online","offset":"00:10:00"}""");
+        _model.Replies.Enqueue("""{"npc": true, "ref": "ghosts-social-post"}""");
+        await Matching(context).MatchAsync(Scenario, default);
+        var record = ExecutionRecord("harbor-ttx-x1");
+        await Matching(context).MatchAsync(record, default);
+
+        _chronicle.Retract(ScenarioId, "intent", "pe-rumour");
+        await Matching(context).MatchAsync(Scenario, default);
+        _chronicle.Posted.Clear();
+
+        // As after a restart, when every followed record is matched whatever was heard.
+        await Matching(context).MatchAsync(record, default);
+
+        Assert.Single(_model.Requests);
+        Assert.Empty(_chronicle.Posted);
+        Assert.Equal("ghosts-social-post", (string)_chronicle.Part(record.Id, "asBuilt").Single()!["reference"]!);
+    }
+
     // ── events GHOSTS can't schedule ──────────────────────────────────────
 
     [Fact]
