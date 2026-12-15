@@ -64,6 +64,8 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
     public async Task AdvanceAsync(string chronicleId, long sequence, CancellationToken ct)
     {
         var cursor = await Cursors.FindAsync([chronicleId], ct);
+        // The link has made the cursor already (CursorAsync); only a caller that advances a record it does not follow,
+        // as a test does, has none.
         if (cursor == null) Cursors.Add(cursor = new ChronicleCursor { ChronicleId = chronicleId });
         cursor.Sequence = Math.Max(cursor.Sequence, sequence);
         cursor.UpdatedAt = DateTime.UtcNow;

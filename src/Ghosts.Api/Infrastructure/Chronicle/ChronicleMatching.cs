@@ -190,6 +190,8 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
             await drafts.SupersedeAsync(record.Id, match.PlannedEventId, ct);
         matches.RemoveRange(forgotten);
 
+        // The link makes a record's cursor before it matches the record (ChronicleExecutions.CursorAsync); only a caller
+        // that matches one it does not follow, as a test does, has none.
         var cursor = await context.Set<ChronicleCursor>().FindAsync([record.Id], ct);
         if (cursor == null) context.Set<ChronicleCursor>().Add(cursor = new ChronicleCursor { ChronicleId = record.Id, UpdatedAt = DateTime.UtcNow });
         cursor.MatchedSequence = Math.Max(cursor.MatchedSequence, view.LastSequence);
