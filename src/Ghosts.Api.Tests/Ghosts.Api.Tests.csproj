@@ -25,6 +25,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- A copy of Ranger's src/chronicle/schema/offsets.conformance.json, which this repo can't reference -->
+    <None Update="Chronicle\offsets.conformance.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Ghosts.Api\Ghosts.Api.csproj" />
   </ItemGroup>
 

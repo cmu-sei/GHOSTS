@@ -1,0 +1,16 @@
+{
+  "about": "How every app reads a planned event's offset (a TimeSpan string from the start of an execution). Each app that reads offsets runs this file in its tests: every accepted offset must read as exactly the seconds given, and every refused offset must be refused, never read as zero. An offset is never negative.",
+  "accepted": [
+    { "offset": "00:00:00", "seconds": 0 },
+    { "offset": "00:00:30", "seconds": 30 },
+    { "offset": "00:05:30", "seconds": 330 },
+    { "offset": "00:05:30.5000000", "seconds": 330.5 },
+    { "offset": "00:10:00", "seconds": 600 },
+    { "offset": "01:40:00", "seconds": 6000 },
+    { "offset": "23:59:59", "seconds": 86399 },
+    { "offset": "1.00:00:00", "seconds": 86400 },
+    { "offset": "1.02:00:00", "seconds": 93600 },
+    { "offset": "30.00:00:00", "seconds": 2592000 }
+  ],
+  "refused": ["-00:05:00", "-1.00:00:00", "T+5m", "soon", "00:00:.", "00:00:00.", "00:05:."]
+}

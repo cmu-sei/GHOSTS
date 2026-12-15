@@ -59,7 +59,7 @@ export interface ChronicleEventMapping {
   phase?: string | null;
   time?: string | null;
   carrier: ChronicleCarrier;
-  /** GHOSTS's assignment: confirmed, proposed (a model's match, waiting for a person) or needsApproval (a drafted workflow). */
+  /** GHOSTS's assignment: confirmed, proposed (a model's match, waiting for a person) or needsApproval (a drafted workflow, or with no reference an event with no time GHOSTS can keep). */
   state?: string | null;
   how?: string | null;
   reference?: string | null;

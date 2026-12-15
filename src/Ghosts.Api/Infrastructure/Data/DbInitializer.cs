@@ -124,6 +124,8 @@ namespace Ghosts.Api.Infrastructure.Data
                         matchedat      TIMESTAMP WITHOUT TIME ZONE NOT NULL,
                         CONSTRAINT pk_chronicle_matches PRIMARY KEY (chronicleid, plannedeventid)
                     );
+                    ALTER TABLE chronicle_matches ADD COLUMN IF NOT EXISTS decidedfingerprint TEXT;
+                    ALTER TABLE chronicle_matches ADD COLUMN IF NOT EXISTS decision TEXT;
                     CREATE TABLE IF NOT EXISTS workflow_drafts (
                         id             UUID NOT NULL,
                         chronicleid    TEXT,
@@ -141,7 +143,8 @@ namespace Ghosts.Api.Infrastructure.Data
                         decidedby      TEXT,
                         CONSTRAINT pk_workflow_drafts PRIMARY KEY (id)
                     );
-                    ALTER TABLE workflow_drafts ADD COLUMN IF NOT EXISTS assignmentconfirmedat TIMESTAMP WITHOUT TIME ZONE;";
+                    ALTER TABLE workflow_drafts ADD COLUMN IF NOT EXISTS assignmentconfirmedat TIMESTAMP WITHOUT TIME ZONE;
+                    ALTER TABLE workflow_drafts ADD COLUMN IF NOT EXISTS fingerprint TEXT;";
                 await cmd.ExecuteNonQueryAsync();
             }
             catch (Exception ex)

@@ -47,13 +47,25 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
     private DbSet<Scenario> Scenarios => context.Set<Scenario>();
     private DbSet<ChronicleCursor> Cursors => context.Set<ChronicleCursor>();
 
-    /// <summary>The last entry handled on a record; 0 when none has been.</summary>
-    public async Task<long> CursorAsync(string chronicleId, CancellationToken ct) =>
-        await Cursors.Where(c => c.ChronicleId == chronicleId).Select(c => c.Sequence).FirstOrDefaultAsync(ct);
+    /// <summary>
+    /// The last entry handled on a record; 0 when none has been. A record with no cursor gets one here: the link asks
+    /// this, on the one task that follows the record, before the record is matched or an entry of it is handled, so
+    /// matching and entry handling, which run side by side, never both make it.
+    /// </summary>
+    public async Task<long> CursorAsync(string chronicleId, CancellationToken ct)
+    {
+        var cursor = await Cursors.FindAsync([chronicleId], ct);
+        if (cursor != null) return cursor.Sequence;
+        Cursors.Add(new ChronicleCursor { ChronicleId = chronicleId, UpdatedAt = DateTime.UtcNow });
+        await context.SaveChangesAsync(ct);
+        return 0;
+    }
 
     public async Task AdvanceAsync(string chronicleId, long sequence, CancellationToken ct)
     {
         var cursor = await Cursors.FindAsync([chronicleId], ct);
+        // The link has made the cursor already (CursorAsync); only a caller that advances a record it does not follow,
+        // as a test does, has none.
         if (cursor == null) Cursors.Add(cursor = new ChronicleCursor { ChronicleId = chronicleId });
         cursor.Sequence = Math.Max(cursor.Sequence, sequence);
         cursor.UpdatedAt = DateTime.UtcNow;
@@ -202,21 +214,23 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
     /// Brings the execution's items up to the record: an item for each planned event GHOSTS has a confirmed assignment
     /// for, updated while it has not been carried out yet, and withdrawn (Skipped) when its event or assignment is gone.
     /// Events nobody assigned to GHOSTS get no item: they are someone else's to carry out. Nor does one whose assignment
-    /// names a drafted workflow nobody has approved, even if a person confirmed the assignment in Mission Control. Nor
-    /// does an event with no id, or one with no offset that waits on other events or a condition: GHOSTS schedules by
-    /// offset only, so such an event stays unscheduled rather than happening at the start.
+    /// names a drafted workflow nobody has approved, even if a person confirmed the assignment in Mission Control, or
+    /// whose assignment only says GHOSTS has not scheduled it, which names nothing to do. Nor
+    /// does an event with no id, or one with no offset or an offset before the start: GHOSTS schedules by offset only,
+    /// so such an event stays unscheduled rather than happening at the start, whoever confirmed its assignment.
     /// </summary>
     private static void Reconcile(Execution execution, ChronicleRecordView view, IReadOnlySet<string> unapproved)
     {
         var ours = view.OursToCarryOut.Where(a => a.Value.Reference == null || !unapproved.Contains(a.Value.Reference))
+            .Where(a => a.Value.How is not (ChronicleMatching.NoTime or ChronicleMatching.BadTime))
             .ToDictionary(a => a.Key, a => a.Value);
         var cast = new Cast(view.World ?? [], view.Personas, view.PersonaPools);
         var assigned = view.PlannedEvents.Where(e => e.Id != null && ours.ContainsKey(e.Id)).ToList();
-        foreach (var e in assigned.Where(e => e.WaitsWithNoOffset))
-            _log.Info($"'{e.Id}' in '{view.Id}' has no offset and waits on other events or a condition; GHOSTS leaves it unscheduled");
+        foreach (var e in assigned.Where(e => e.Unscheduled != null))
+            _log.Info($"'{e.Id}' in '{view.Id}' has no offset GHOSTS can schedule; GHOSTS leaves it unscheduled");
         var events = assigned
-            .Where(e => !e.WaitsWithNoOffset)
-            .OrderBy(e => e.Offset ?? TimeSpan.MaxValue) // a stable sort: events at one time keep the record's order
+            .Where(e => e.Unscheduled == null)
+            .OrderBy(e => e.Offset) // a stable sort: events at one time keep the record's order
             .ToList();
 
         var items = execution.TimelineItems;
@@ -291,7 +305,7 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
         var action = handler == null ? null : Action(handler, inject?.Content);
 
         item.ChroniclePlannedEventId = e.Id;
-        item.Time = $"T+{(long)(e.Offset ?? TimeSpan.Zero).TotalMinutes}m";
+        item.Time = e.Time;
         item.Description = e.Title ?? e.Id;
         item.Assigned = "Green Cell";
         item.AutomationKind = workflow != null ? "Workflow" : "MachineUpdate";

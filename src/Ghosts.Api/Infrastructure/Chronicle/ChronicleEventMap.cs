@@ -48,13 +48,13 @@ public static class ChronicleEventMap
         var itemOf = ItemsByEvent(items);
         return view.PlannedEvents
             .Where(e => e.Id != null) // nothing can be assigned to an event with no id, and it cannot key a lookup
-            .OrderBy(e => e.Offset ?? TimeSpan.MaxValue) // a stable sort: events at one time keep the record's order
+            .OrderBy(e => e.Unscheduled == null ? e.Offset : TimeSpan.MaxValue) // a stable sort: events at one time keep the record's order; those with no time GHOSTS can keep come last
             .Select(e =>
             {
                 ours.TryGetValue(e.Id, out var assignment);
                 itemOf.TryGetValue(e.Id, out var item);
                 return new ChronicleEventMappingDto(e.Id, e.Title ?? e.Id, e.Phase,
-                    e.Offset == null ? null : $"T+{(long)e.Offset.Value.TotalMinutes}m",
+                    e.Time,
                     assignment == null ? NotGhosts : CarrierOf(assignment.Reference),
                     assignment?.State, assignment?.How, assignment?.Reference, item?.Id, item?.Status);
             })

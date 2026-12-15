@@ -15,8 +15,17 @@ public class ChronicleMatch
 
     public string PlannedEventId { get; set; }
 
-    /// <summary>A hash of the event's title, inject, influence, cyber event and expected response, and of its actor not being a persona or pool.</summary>
+    /// <summary>A hash of the event's title, inject, influence, cyber event and expected response, and of its actor not being a persona or pool and its having no time GHOSTS can keep.</summary>
     public string Fingerprint { get; set; }
 
     public DateTime MatchedAt { get; set; }
+
+    /// <summary>
+    /// The <see cref="Fingerprint"/> of the content GHOSTS has decided but not yet got into Chronicle, and the decision
+    /// (JSON; null when GHOSTS does not carry the event out), so that publishing it again asks no model again. Both are
+    /// null once it is published.
+    /// </summary>
+    public string DecidedFingerprint { get; set; }
+
+    public string Decision { get; set; }
 }

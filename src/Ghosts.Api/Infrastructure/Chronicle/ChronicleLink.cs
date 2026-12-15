@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,8 +17,11 @@ namespace Ghosts.Api.Infrastructure.Chronicle;
 /// <summary>
 /// GHOSTS's link to Chronicle, on while Chronicle:Url is set. It follows the stream of records and, for each record it
 /// may see that isn't archived, that record's entries, from where it left off (chronicle_cursors), handing each to
-/// ChronicleExecutions, then to ChronicleMatching. Every few seconds it publishes what GHOSTS did (ChronicleResults). A dropped stream reconnects
-/// with backoff; an entry that fails is not passed, so it is tried again on the reconnect.
+/// ChronicleExecutions. A record is matched (ChronicleMatching) once its entries have been quiet for a moment, so a
+/// record that changes with every edit is matched once per pause, not once per entry. A record whose match failed
+/// waits longer after each failure before it is matched again. Every few seconds it publishes what GHOSTS did
+/// (ChronicleResults). A dropped stream reconnects with backoff; an entry that fails is not passed, so it is tried
+/// again on the reconnect.
 /// </summary>
 public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFactory scopes) : BackgroundService
 {
@@ -29,7 +33,27 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
     /// <summary>The first wait before reconnecting; it doubles, up to a minute.</summary>
     public TimeSpan ReconnectDelay { get; init; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// How long a record's entries must be quiet before it is matched. Mission Control writes a scenario after every
+    /// edit, and a half-typed event must not be matched, least of all by a model, at each one.
+    /// </summary>
+    public TimeSpan SettleDelay { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// The longest a record whose match failed waits before it is matched again. The wait starts at SettleDelay and
+    /// doubles at each failure.
+    /// </summary>
+    public TimeSpan MaxMatchDelay { get; init; } = TimeSpan.FromMinutes(5);
+
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// How many records are matched at once. Every followed record is due when GHOSTS starts, and each match reads
+    /// Chronicle and the database and may ask a model.
+    /// </summary>
+    private const int MatchesAtOnce = 4;
+
+    private readonly SemaphoreSlim _matchSlots = new(MatchesAtOnce, MatchesAtOnce);
 
     /// <summary>Every record heard of, by id, for a scenario's name.</summary>
     private readonly ConcurrentDictionary<string, ChronicleSummary> _records = new();
@@ -37,11 +61,26 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
     /// <summary>The records whose entries are being followed.</summary>
     private readonly HashSet<string> _following = [];
 
+    /// <summary>
+    /// The records waiting to be matched: each with the last entry heard that may change a decision (null when it is
+    /// to be matched whatever was heard) and when it was heard.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, (ChronicleSummary Record, ChronicleEntry Entry, DateTime At)> _unsettled = new();
+
+    /// <summary>The records being matched now; a record is never matched twice at once.</summary>
+    private readonly ConcurrentDictionary<string, bool> _matching = new();
+
+    /// <summary>
+    /// The records whose last match failed: how long each waits before it is matched again, when it failed, and whether
+    /// that match was an early one, made for an entry heard during the wait.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, (TimeSpan Delay, DateTime At, bool Early)> _failed = new();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!options.Value.Enabled) return;
         _log.Info($"Following Chronicle at {options.Value.Url}");
-        await Task.WhenAll(FollowRecordsAsync(stoppingToken), PublishAsync(stoppingToken));
+        await Task.WhenAll(FollowRecordsAsync(stoppingToken), MatchSettledAsync(stoppingToken), PublishAsync(stoppingToken));
     }
 
     private async Task FollowRecordsAsync(CancellationToken ct)
@@ -79,6 +118,7 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
     private async Task FollowRecordAsync(ChronicleSummary record, CancellationToken ct)
     {
         var delay = ReconnectDelay;
+        var first = true;
         while (!ct.IsCancellationRequested)
         {
             try
@@ -92,6 +132,10 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
                     after = await handler.CursorAsync(record.Id, ct);
                 }
 
+                // Entries passed before GHOSTS last stopped may not have been matched: matching waits for quiet.
+                if (first) _unsettled.TryAdd(record.Id, (record, null, DateTime.UtcNow));
+                first = false;
+
                 using var streamScope = scopes.CreateScope();
                 await foreach (var e in streamScope.ServiceProvider.GetRequiredService<ChronicleClient>().EntriesAsync(record.Id, after, ct))
                 {
@@ -103,7 +147,8 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
                     using var scope = scopes.CreateScope();
                     var handler = scope.ServiceProvider.GetRequiredService<ChronicleExecutions>();
                     var more = await handler.HandleAsync(record, entry, ScenarioName(record), ct);
-                    if (more) await scope.ServiceProvider.GetRequiredService<ChronicleMatching>().HandleAsync(record, entry, ct);
+                    if (more && ChronicleMatching.Concerns(entry))
+                        _unsettled.AddOrUpdate(record.Id, (record, entry, DateTime.UtcNow), (_, was) => (record, was.Entry == null ? null : entry, DateTime.UtcNow));
                     await handler.AdvanceAsync(record.Id, sequence, ct);
                     after = sequence;
                     if (!more) return;
@@ -126,6 +171,90 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
             if (!await WaitAsync(delay, ct)) return;
             delay = Longer(delay);
         }
+    }
+
+    /// <summary>
+    /// Matches each record whose entries have been quiet for SettleDelay, a few records side by side (MatchesAtOnce);
+    /// the rest wait their turn. One whose last match failed waits out its delay first. An entry heard since the
+    /// failure may be what puts it right, so the record is
+    /// matched early for it, once: when that match fails too, entries wait like the rest, so a record that keeps
+    /// changing is matched at most twice in a wait.
+    /// </summary>
+    private async Task MatchSettledAsync(CancellationToken ct)
+    {
+        var tick = TimeSpan.FromTicks(Math.Max(1, Math.Min(SettleDelay.Ticks, TimeSpan.FromSeconds(1).Ticks)));
+        while (await WaitAsync(tick, ct))
+        {
+            // The longest quiet first: with more records due than turns, none is passed over for good.
+            foreach (var (id, waiting) in _unsettled.OrderBy(u => u.Value.At))
+            {
+                var now = DateTime.UtcNow;
+                if (now - waiting.At < SettleDelay) continue;
+                var early = _failed.TryGetValue(id, out var failed) && now - failed.At < failed.Delay;
+                if (early && (failed.Early || waiting.At <= failed.At)) continue;
+                if (_matching.ContainsKey(id)) continue;
+                // A record with no turn yet stays waiting, so an entry heard before it gets one still has its quiet.
+                if (!_matchSlots.Wait(0)) break;
+                // An entry heard since leaves the record waiting, for its own quiet.
+                if (_unsettled.TryRemove(new KeyValuePair<string, (ChronicleSummary, ChronicleEntry, DateTime)>(id, waiting)))
+                {
+                    _matching[id] = true;
+                    _ = Task.Run(() => MatchAsync(waiting.Record, waiting.Entry, early, ct), ct);
+                }
+                else
+                {
+                    _matchSlots.Release();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Matches one record, whose turn (a place in _matchSlots) the caller took and this gives back. One that fails is tried again after a wait: SettleDelay at first, doubling at each failure
+    /// up to MaxMatchDelay, until a match succeeds. One with an event left undecided, as when a model fails, is not
+    /// tried again by itself (the event is decided on the record's next change), but its next changes wait the same way.
+    /// </summary>
+    private async Task MatchAsync(ChronicleSummary record, ChronicleEntry entry, bool early, CancellationToken ct)
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var matching = scope.ServiceProvider.GetRequiredService<ChronicleMatching>();
+            if (entry == null ? await matching.MatchAsync(record, ct) : await matching.HandleAsync(record, entry, ct))
+                _failed.TryRemove(record.Id, out _);
+            else
+                _log.Warn($"Matching Chronicle record '{record.Id}' left an event undecided; not matched again before {Failed(record.Id, early).Until:HH:mm:ss} UTC, bar once if it changes");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Cancelled, not failed: nothing to log, and no wait before the next try.
+        }
+        catch (ChronicleException ex) when (ex.Status == 404)
+        {
+            _log.Info($"Chronicle record '{record.Id}' is gone; nothing to match");
+            _failed.TryRemove(record.Id, out _);
+        }
+        catch (Exception ex)
+        {
+            var (at, until) = Failed(record.Id, early);
+            _log.Warn(ex, $"Matching Chronicle record '{record.Id}': {ex.Message}; trying again in {(until - at).TotalSeconds:F0}s, at {until:HH:mm:ss} UTC");
+            _unsettled.TryAdd(record.Id, (record, entry, at));
+        }
+        finally
+        {
+            _matchSlots.Release();
+            _matching.TryRemove(record.Id, out _);
+        }
+    }
+
+    /// <summary>Notes that the record's match failed, now, and makes its wait SettleDelay, or twice what it was; gives when the wait ends.</summary>
+    private (DateTime At, DateTime Until) Failed(string id, bool early)
+    {
+        var delay = _failed.TryGetValue(id, out var was) ? was.Delay * 2 : SettleDelay;
+        if (delay > MaxMatchDelay) delay = MaxMatchDelay;
+        var at = DateTime.UtcNow;
+        _failed[id] = (delay, at, early);
+        return (at, at + delay);
     }
 
     private string ScenarioName(ChronicleSummary record) =>
