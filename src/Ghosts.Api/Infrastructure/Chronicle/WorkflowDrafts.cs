@@ -145,7 +145,8 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
     /// nothing: it publishes the confirmation again, for when that failed the first time, and settles the copies again.
     /// When the event is no longer what the draft was made for, nothing is published for it (GHOSTS decides it when it
     /// matches the record), and each copy is still settled by <see cref="ResolveCopyAsync"/>, which confirms only a copy
-    /// whose event is. AssignmentConfirmedAt says when all of that last got through.
+    /// whose event is. AssignmentConfirmedAt says when the confirmation in the draft's own record last got through, and
+    /// CopiesSettledAt when the copies were all settled.
     /// </summary>
     /// <exception cref="KeyNotFoundException">There is no such draft.</exception>
     /// <exception cref="InvalidOperationException">It was rejected or superseded, or it is not approved yet and its event has no time GHOSTS can keep or is not as it was drafted for, or n8n isn't configured.</exception>
@@ -181,10 +182,10 @@ public partial class WorkflowDrafts(DbContext context, ChronicleClient chronicle
             var entry = JsonSerializer.Deserialize<WorkflowCatalogEntry>(draft.Catalog, CatalogJson);
             await ChronicleMatching.PublishAsync(chronicle, view, draft.PlannedEventId, Assignment(view, draft),
                 new ChronicleMatching.Decision(ChronicleMatching.Confirmed, ChronicleMatching.How(entry), draft.Ref), ct);
+            draft.AssignmentConfirmedAt = DateTime.UtcNow;
         }
         // With a copy left unsettled, approving again, or the record's next match, tries it again.
-        if (!await ResolveCopiesAsync(draft.ChronicleId, [draft.PlannedEventId], ct)) return draft;
-        draft.AssignmentConfirmedAt = draft.CopiesSettledAt = DateTime.UtcNow;
+        if (await ResolveCopiesAsync(draft.ChronicleId, [draft.PlannedEventId], ct)) draft.CopiesSettledAt = DateTime.UtcNow;
         await context.SaveChangesAsync(ct);
         return draft;
     }

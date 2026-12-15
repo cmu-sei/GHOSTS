@@ -96,11 +96,12 @@ A draft can be approved only while its event is what it was drafted for: one who
 or has changed or gone since, is refused (409) until the event is that again. A change of time alone doesn't count.
 
 Approving the same draft again doesn't import it a second time. It publishes the assignment again, in case that
-failed the first time, and settles the copies again: a draft's `assignmentConfirmedAt` is empty until Chronicle has
-taken the confirmation and every copy of the assignment in an execution record was settled, and the frontend offers
-**Confirm assignment** for an approved draft until then. Approving again is not refused when the event has changed
-since: nothing is published for the changed event, which GHOSTS decides when it next matches the record, and a copy is
-confirmed only in an execution record whose event is still what the draft was made for.
+failed the first time, and settles the copies again. A draft's `assignmentConfirmedAt` is empty until Chronicle has
+taken the confirmation in the draft's own record, and the frontend offers **Confirm assignment** for an approved draft
+until then. It says nothing of the copies in execution records, which are settled on their own (below). Approving
+again is not refused when the event has changed since: nothing is published for the changed event, which GHOSTS
+decides when it next matches the record, so `assignmentConfirmedAt` stays as it was, and a copy is confirmed only in
+an execution record whose event is still what the draft was made for.
 
 Chronicle copies a scenario's assignments into an execution record once, when the record is made. So approving or
 rejecting a draft also confirms or retracts the copies of its assignment that still need approval in the scenario's

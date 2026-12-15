@@ -1134,7 +1134,9 @@ public class ChronicleMatchingTests
         // Approved, but the execution record does not take the confirmation of its copy.
         _chronicle.TakesNoEntriesOf.Add(record.Id);
         await Drafts(context).ApproveAsync(draft.Id, "range-operator", default);
-        Assert.Null(draft.AssignmentConfirmedAt);
+        // The scenario's assignment is confirmed, and says so; only the copies are not settled.
+        Assert.NotNull(draft.AssignmentConfirmedAt);
+        Assert.Null(draft.CopiesSettledAt);
         Assert.Equal("confirmed", (string?)Assignment("pe-voicemail")!["state"]);
         Assert.Equal("needsApproval", (string?)_chronicle.Part(record.Id, "asBuilt").Single()!["state"]);
 
@@ -1147,9 +1149,53 @@ public class ChronicleMatchingTests
         // The execution's event is what the draft was made for, and its copy is confirmed. Nothing is published for the
         // scenario's changed event, which is GHOSTS's to decide when it next matches the record.
         Assert.Equal("confirmed", (string?)_chronicle.Part(record.Id, "asBuilt").Single()!["state"]);
-        Assert.NotNull(draft.AssignmentConfirmedAt);
+        Assert.NotNull(draft.CopiesSettledAt);
         Assert.Equal(posted, _chronicle.Posted.Count(p => (string)p["chronicleId"]! == ScenarioId));
         Assert.Equal(2, _n8n.Requests.Count); // imported and activated once
+    }
+
+    [Fact]
+    public async Task An_approved_drafts_assignment_is_marked_confirmed_only_when_the_confirmation_was_published()
+    {
+        await using var context = TestDb.New("matching");
+        var record = await ExecutionWithACopyOfAWaitingDraft(context, "ghosts-voicemail");
+        var draft = context.WorkflowDrafts.Single();
+
+        // n8n takes the workflow, but the scenario's record does not take the confirmation; then its event changes.
+        _chronicle.TakesNoEntriesOf.Add(ScenarioId);
+        await Assert.ThrowsAsync<ChronicleException>(() => Drafts(context).ApproveAsync(draft.Id, "range-operator", default));
+        _chronicle.TakesNoEntriesOf.Clear();
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Wire the money today."));
+
+        // Approving again publishes nothing for the changed event, so its assignment is not marked confirmed; the copy
+        // in the execution, whose event is what the draft was made for, is confirmed and marked settled.
+        await Drafts(context).ApproveAsync(draft.Id, "range-operator", default);
+        Assert.Null(draft.AssignmentConfirmedAt);
+        Assert.NotNull(draft.CopiesSettledAt);
+        Assert.Equal("needsApproval", (string?)Assignment("pe-voicemail")!["state"]);
+        Assert.Equal("confirmed", (string?)_chronicle.Part(record.Id, "asBuilt").Single()!["state"]);
+    }
+
+    [Fact]
+    public async Task A_waiting_draft_is_used_when_the_time_is_back_even_with_no_decision_kept_for_its_event()
+    {
+        await using var context = TestDb.New("matching");
+        var record = await ExecutionWithACopyOfAWaitingDraft(context, "ghosts-voicemail");
+        var draft = context.WorkflowDrafts.Single();
+        // As a match made before decisions were kept left it: matched, with no decision stored.
+        var match = context.ChronicleMatches.Single(m => m.ChronicleId == ScenarioId);
+        match.DecidedFingerprint = match.Decision = null;
+        await context.SaveChangesAsync();
+
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Call me back.").Replace("\"offset\":\"00:10:00\",", ""));
+        await Matching(context).MatchAsync(Scenario, default);
+        _chronicle.Revise(ScenarioId, "intent", Voicemail.Replace("CONTENT", "Call me back."));
+        await Matching(context).MatchAsync(Scenario, default);
+
+        Assert.Single(_model.Requests);
+        Assert.Equal((draft.Id, WorkflowDraft.Pending), (context.WorkflowDrafts.Single().Id, draft.Status));
+        Assert.Equal(("needsApproval", "ghosts-voicemail"), ((string?)Assignment("pe-voicemail")!["state"], (string?)Assignment("pe-voicemail")!["reference"]));
+        Assert.Equal("needsApproval", (string?)_chronicle.Part(record.Id, "asBuilt").Single()!["state"]);
     }
 
     [Theory]
