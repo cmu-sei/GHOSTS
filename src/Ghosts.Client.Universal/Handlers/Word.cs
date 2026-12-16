@@ -18,6 +18,11 @@ namespace Ghosts.Client.Universal.Handlers;
 public class Word(Timeline entireTimeline, TimelineHandler timelineHandler, CancellationToken cancellationToken)
     : BaseHandler(entireTimeline, timelineHandler, cancellationToken)
 {
+    internal static int JitteredDelayAfter(int delayAfter, int jitterFactor)
+    {
+        return Jitter.JitterFactorDelay(delayAfter, jitterFactor);
+    }
+
     protected override Task RunOnce()
     {
         if (!OperatingSystem.IsWindows())
@@ -292,7 +297,7 @@ public class Word(Timeline entireTimeline, TimelineHandler timelineHandler, Canc
                         //sleep and leave the app open
                         _log.Trace($"Sleep after for {timelineEvent.DelayAfterActual} with jitter");
                         // Thread.Sleep(timelineEvent.DelayAfterActual - writeSleep);
-                        if (Token.WaitHandle.WaitOne(timelineEvent.DelayAfterActual.GetSafeSleepTime(Jitter.JitterFactorDelay(timelineEvent.DelayAfterActual, jitterFactor)))) Token.ThrowIfCancellationRequested();
+                        if (Token.WaitHandle.WaitOne(JitteredDelayAfter(timelineEvent.DelayAfterActual, jitterFactor))) Token.ThrowIfCancellationRequested();
                     }
                     else
                     {
