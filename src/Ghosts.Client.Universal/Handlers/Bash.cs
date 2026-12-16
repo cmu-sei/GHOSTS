@@ -100,6 +100,7 @@ public class Bash(Timeline timeline, TimelineHandler handler, CancellationToken 
         p.Start();
         var processId = p.Id;
 
+        this.Result = ""; // report this command's output, not every earlier one's too
         while (!p.StandardOutput.EndOfStream)
         {
             this.Result += p.StandardOutput.ReadToEnd();
