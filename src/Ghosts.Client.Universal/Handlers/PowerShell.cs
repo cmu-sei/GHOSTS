@@ -114,7 +114,7 @@ public class PowerShell(Timeline entireTimeline, TimelineHandler timelineHandler
             pshell = "pwsh";
         }
         _log.Trace($"Spawning {pshell} with command {command}");
-        var processStartInfo = new ProcessStartInfo("powershell.exe")
+        var processStartInfo = new ProcessStartInfo(pshell)
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false
         };
