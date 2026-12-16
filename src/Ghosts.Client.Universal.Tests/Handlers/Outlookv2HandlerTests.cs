@@ -166,4 +166,14 @@ public class Outlookv2HandlerTests
         var v2Handler = new Outlookv2(timeline, handler, cts.Token);
         Assert.NotNull(v2Handler);
     }
+
+    // Attachments and links are documents and URLs, not programs: they only open through the shell
+    [Fact]
+    public void OpenStartInfo_OpensTheFileOrUrlThroughTheShell()
+    {
+        var info = Outlookv2.OpenStartInfo("https://example.com/");
+
+        Assert.Equal("https://example.com/", info.FileName);
+        Assert.True(info.UseShellExecute);
+    }
 }

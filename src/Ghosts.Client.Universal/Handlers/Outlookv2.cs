@@ -1273,6 +1273,13 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
         return retval;  //eventually may want to do something with these attachments
     }
 
+    // Documents and URLs open through the shell; started without it, .NET runs them as programs and fails.
+    internal static System.Diagnostics.ProcessStartInfo OpenStartInfo(string fileOrUrl) => new()
+    {
+        FileName = fileOrUrl,
+        UseShellExecute = true
+    };
+
     private void HandleAttachmentsAndLinks(MailItem folderItem, TimelineEvent timelineEvent)
     {
         var savedFiles = DownloadAttachments(folderItem);
@@ -1288,7 +1295,7 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
                     {
                         _log.Trace($"Outlookv2:: Executing attachment {filePath}");
                         var started = DateTime.UtcNow;
-                        var process = System.Diagnostics.Process.Start(filePath);
+                        var process = System.Diagnostics.Process.Start(OpenStartInfo(filePath));
                         Report(new ReportItem { Handler = "Outlookv2", Command = "execute-attachment", Arg = filePath, Trackable = timelineEvent.TrackableId, StartedUtc = started, ProcessId = process?.Id });
                     }
                     catch (System.Exception e)
@@ -1320,7 +1327,7 @@ public class Outlookv2(Timeline timeline, TimelineHandler handler, CancellationT
                         var url = list.PickRandom();
                         _log.Trace($"Outlookv2:: Clicking link {url}");
                         var started = DateTime.UtcNow;
-                        url.OpenUrl();
+                        System.Diagnostics.Process.Start(OpenStartInfo(url)); // throws when the link cannot be opened, so it is not reported
                         Report(new ReportItem { Handler = "Outlookv2", Command = "click-link", Arg = url, Trackable = timelineEvent.TrackableId, StartedUtc = started });
                     }
                 }
