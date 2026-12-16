@@ -1,73 +1,85 @@
 # Pidgin Configuration
 
-The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Universal/Sample%20Timelines/Pidgin.json>
+The Pidgin handler simulates instant-messaging traffic: it logs in to an XMPP (Jabber) server and sends short chat messages to other users. Use `"HandlerType": "Pidgin"`. Despite the name, it does not use the Pidgin application; the client speaks XMPP itself, so it works on any platform. You need a reachable XMPP server and an account on it for the client to log in with.
 
-Exercises a Pidgin client - tested with Pidgin 2.14.1 (libpurple 2.14.1) ane Centos 7.3 ejabberd server
+## Commands
 
-## Prequisites
-- Pidgin must be installed and already configured with an enabled account in %APPDATA%\.purple\accounts.xml and pointing to the target server. 
-- The logged in user must have an enabled Pidgin account in accounts.xml
-- Pidgin preferences must have already been set in  %APPDATA%\.purple\prefs.xml
-- Conversations must be TABBED (in prefs.xml/conversations section, name='tabs' type='bool' value='1')
+The Command is ignored; any value (for example `random`) works. Each event does the following:
 
-## Implementation
-- This implementation is about 95% open loop as there are no C# bindings for the Pidgin libpurple.dll
-- The only feedback to GHOSTS is via window titles, it cannot determine when messages arrive or message content.
-- GHOSTS cannot parse the chat logs to synch converstations as the Pidgin process has these log files locked.
-- So messages are sent open loop with simple delays between messages.
-- The GHOSTS time line CommandArgs lists chat targets (username@domain)
+1. Waits `DelayBefore`.
+2. Picks a number of messages N, a random whole number from `RepliesMin` to `RepliesMax` (both included).
+3. Sends N messages. Each goes to a recipient chosen at random from the CommandArgs and contains 3 to 11 random everyday words (for example "Quick question meeting tomorrow sounds good"). Between messages it waits a random time from `TimeBetweenMessagesMin` to `TimeBetweenMessagesMax`.
+4. Waits `DelayAfter`.
 
-Activity Cycle - each activity cycle is seperated by DelayAfter. An activity cycle does:
+Every message uses a new connection: connect, optional STARTTLS, log in, send one message, disconnect.
 
-- Pick a random target from the timeline -  this is only used to initiate the first chat
-- If Pidgin is not started then Pidgin is started.
-- If an IM window is not open, the roll against NewChatProbability and open an IM window to the random target chosen from the timeline
-- If roll against  NewChatProbability was not successful, end activity cycle.
-- If an IM window is open and a new chat was not initiated, the roll against CloseChatProbability, if successful, close current chat and end activity cycle.
-- If get to this point, then IM window is open with one or more targets and message loop is entered.
-- Enter a loop in which between RepliesMin and RepliesMax messages are sent.
-- The first message is sent to current selected target in the Chat window, then the next chat target in the Chat window is selected. If the max replies is reached, then the loop exits and the activity cycle is ended. The next activity cycle picks up where the last activity cycle ended as per the first chat target.
+## CommandArgs
 
-A chat target can be the current logged in user, which means messages are simply echoed back from the server.
+A list of recipient JIDs, for example `"bob@chat.example.org"`. Recipients are picked at random, so a JID may receive several messages in one event and another none. An event with no CommandArgs is skipped, including its `DelayAfter`. Empty strings are skipped without sending.
 
-- As chats arrive from other different users, the number of open tabs in the grows, but chats can be closed by CloseChatProbability
-- Between 1-4 random emojis are added to a message based on EmojiProbability
-- During an activity cycle, any popup windows that match a title in ErrorWindowTitles are closed
+## HandlerArgs
 
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `xmpp-server` | string | none, required | Host name or IP address of the XMPP server to connect to. |
+| `xmpp-port` | integer | 5222 | TCP port of the server. |
+| `xmpp-username` | string | none, required | Account name used to log in (SASL PLAIN), normally the part of the JID before the `@`. |
+| `xmpp-password` | string | none, required | Account password, in plain text. |
+| `xmpp-domain` | string | none, required | XMPP domain of the account, for example `chat.example.org`. Can differ from `xmpp-server`. |
+| `xmpp-use-tls` | true/false | false | `true`: upgrade the connection with STARTTLS before logging in; if the server refuses STARTTLS, no message is sent. The server certificate is not validated. `false`: no encryption, so the password crosses the network in clear text. |
+| `TimeBetweenMessagesMin` | integer (ms) | 4000 | Shortest wait between messages in one event. |
+| `TimeBetweenMessagesMax` | integer (ms) | 10000 | Longest wait between messages in one event. |
+| `RepliesMin` | integer | 1 | Fewest messages per event. |
+| `RepliesMax` | integer | 6 | Most messages per event. |
+| `delay-jitter` | integer 0-50 | 0 | Varies the wait between messages and `DelayAfter` randomly by up to ± this percentage. Other values become 0. |
+
+If any required key is missing, the handler logs an error and sends nothing; with `Loop` true it checks again (and logs again) every second. Numbers may be written as JSON numbers or strings; negative or unreadable numbers keep the default.
+
+## Example
 
 ```json
 {
-  "Status": "Run",
   "TimeLineHandlers": [
     {
       "HandlerType": "Pidgin",
       "HandlerArgs": {
+        "xmpp-server": "192.0.2.30",
+        "xmpp-port": 5222,
+        "xmpp-username": "alice",
+        "xmpp-password": "<password>",
+        "xmpp-domain": "chat.example.org",
+        "xmpp-use-tls": true,
+        "TimeBetweenMessagesMin": 5000,
+        "TimeBetweenMessagesMax": 15000,
         "RepliesMin": 2,
         "RepliesMax": 5,
-        "ErrorWindowTitles": [ "XMPP Message Error" ],
-        "EmoticonProbability": 50,
-        "NewChatProbability": 100,
-        "CloseChatProbability": 100,
-        "TimeBetweenMessagesMax": 10000,
-        "TimeBetweenMessagesMin": 5000
+        "delay-jitter": 20
       },
       "Initial": "",
       "UtcTimeOn": "00:00:00",
       "UtcTimeOff": "24:00:00",
-      "Loop": "True",
+      "Loop": true,
       "TimeLineEvents": [
         {
           "Command": "random",
           "CommandArgs": [
-            "bjones@sitea.com",
-            "pharvey@sitea.com",
-
+            "bob@chat.example.org",
+            "carol@chat.example.org"
           ],
-          "DelayAfter": 20000,
-          "DelayBefore": 0
+          "DelayBefore": 0,
+          "DelayAfter": {"random": true, "min": 60000, "max": 300000}
         }
       ]
     }
   ]
 }
 ```
+
+## Notes
+
+- `DelayBefore` and `DelayAfter` are milliseconds: a number, or `{"random": true, "min": ..., "max": ...}`. A string such as `"5000"` counts as 0. `delay-jitter` does not apply to `DelayBefore`.
+- Keep `RepliesMin` at or below `RepliesMax`, and `TimeBetweenMessagesMin` at or below `TimeBetweenMessagesMax`; otherwise the event stops with an error.
+- The handler only sends. It does not read or answer incoming messages.
+- Only STARTTLS on the normal port is supported, not direct TLS (port 5223). The server must offer SASL PLAIN.
+- A message whose STARTTLS or login fails is logged as an error but still reported to the server as sent.
+- A message that fails otherwise (for example the server cannot be reached) is only logged, not reported to the server.

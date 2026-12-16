@@ -1,80 +1,75 @@
 # Guacamole Helper Configuration
 
+The `guacamole` command makes a browser handler (`BrowserChrome` or `BrowserFirefox`; `BrowserEdge` should work but is untested) use an [Apache Guacamole](https://guacamole.apache.org/) web gateway: it signs in to the Guacamole website, opens a connection, types commands into it or holds it open, and then signs out. It has been tested with Guacamole 1.5.5 and 1.6.0.
 
-The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Universal/Sample%20Timelines/BrowserChromeGuacamole.json>)
+## Commands
 
-The 'guacamole' command for a browser handler drives an [Apache Guacamole](https://guacamole.apache.org/) web gateway: it logs into the Guacamole website, opens a connection, types commands into it or holds it open for a while, and then logs out.
+| Command | What it does |
+|---------|--------------|
+| `guacamole` | Picks one CommandArgs entry at random, signs in, opens that connection, types its commands or holds the session open, and signs out. Every event does all of this. |
 
-It is a `"Command": "guacamole"` event on the `BrowserChrome` or `BrowserFirefox` handlers. `BrowserEdge` uses the same base handler, but it is untested. It has been tested against Guacamole 1.6.0 and 1.5.5.
+The `Command` value must match exactly (case-sensitive). Unknown commands are ignored.
 
-The handlerArgs for the guacamole command are:
+## CommandArgs
 
-- "guacamole-url": `Guacamole base URL`, required, e.g. `https://guacamole.example.com/guacamole/`
-- "guacamole-credentials-file": `json credentials file path`, credentials file, see SSh.json sample handler for format
-- "guacamole-credentials": embedded credentials instead of an external file. If both are present, `guacamole-credentials` takes precedence.
-- "guacamole-credential-key": `credential key`, required, the credential used to log into the Guacamole website
-- "guacamole-execution-time": `milliseconds`, how long to hold a connection that has no commands, default 20000
+Each entry is `connectionName|credKey|cmd1;cmd2`. One entry is picked at random for each event. If the chosen entry has no `|`, the event does nothing.
 
-The credentials use the standard GHOSTS credentials format, with base64 encoded passwords:
+| Part | Meaning |
+|------|---------|
+| `connectionName` | The Guacamole connection name. It must match exactly one connection that the Guacamole user can see. |
+| `credKey` | The key of the credential whose username and password are typed at the terminal login prompt. Leave it empty (`name||cmd`) if the connection stores its own login; then nothing is typed for the login. |
+| `cmd1;cmd2` | Commands, separated by `;`, each typed followed by Enter. Leave it empty (`name|` or `name|credKey|`) to just hold the session open for `guacamole-execution-time`, for example for RDP or VNC. |
+
+- The entry is split on the first two `|` only, so `ps aux | grep sshd` in the commands is kept.
+- Write `\;` (in JSON: `\\;`) to type a literal `;`. The remote shell still reads it, so quote it as needed, for example `echo 'a\\;b'`.
+- Commands, and the terminal login, are typed only on `ssh` and `telnet` connections. Guacamole decides the protocol. An entry with commands for another protocol is refused: an error is logged and nothing is typed.
+- Do not give a `credKey` for a connection that logs in by itself: the username and password would be typed into the remote shell.
+
+## HandlerArgs
+
+| Key | Type | Default | Effect |
+|-----|------|---------|--------|
+| `guacamole-url` | string | required | The Guacamole base URL, for example `https://guacamole.example.com/guacamole/`. |
+| `guacamole-credential-key` | string | required | The key of the credential used to sign in to the Guacamole website. |
+| `guacamole-credentials` | object | none | Inline credentials (see below). |
+| `guacamole-credentials-file` | string | none | Path to a JSON file with the credentials. `guacamole-credentials` wins if both are set. |
+| `guacamole-execution-time` | number (ms) | 20000 | How long to hold a session that has no commands. A value that is not a number of 0 or more makes the event do nothing. |
+
+Without `guacamole-url` or valid credentials, the event does nothing.
+
+Credentials format (the password is base64-encoded UTF-8). One file can hold both the Guacamole and the terminal credentials:
 
 ```json
-{
-  "Version": "1.0",
-  "Data": {
-    "guacuser": {"username":"guacuser","password":"pw1base64"},
-    "sshuser": {"username":"sshuser","password":"pw2base64"}
-  }
-}
+{"Version": "1", "Data": {"guacuser": {"username": "guacuser", "password": "cGFzc3dvcmQ="}, "sshuser": {"username": "sshuser", "password": "cGFzc3dvcmQ="}}}
 ```
 
-The CommandArgs are strings of the form `connectionName|credKey|cmd1;cmd2`. One entry is picked at random for each event.
+`DelayBefore` and `DelayAfter` are in milliseconds. Each is a number or `{"random": true, "min": 1000, "max": 5000}`; a string becomes 0.
 
-- The entry is split on `|` into at most 3 parts, so a `|` inside the commands is kept (e.g. `ps aux | grep sshd`).
-- connectionName: the name of the Guacamole connection. It must match exactly one connection the Guacamole user can see; a missing or ambiguous name is refused.
-- credKey: the credential key whose username and password are typed at the terminal login prompt. Leave it empty (`connectionName||cmd1`) when the credentials are stored in the Guacamole connection; nothing is typed for the login then. Do not give a credKey for such a connection: the helper cannot see whether a login prompt is showing, so the username and password would be typed into the remote shell (and end up in its history).
-- cmd1;cmd2: the commands, separated by `;`. Use `\;` to type a literal `;` (written `\\;` in JSON). The shell on the remote still interprets that `;`, so quote it as needed, e.g. `echo 'a\\;b'`. To type a literal `\;` (as in `find . -exec ls {} \;`), write `\\;` (`\\\\;` in JSON).
-- With no commands (`connectionName|` or `connectionName|credKey|`) the session is just held open for `guacamole-execution-time`, then closed. This is the RDP/VNC use case.
-
-SSH vs RDP is decided by Guacamole, not by the timeline. After connecting, the helper reads the connection's protocol from Guacamole. Commands (and the terminal login) are typed only on `ssh` and `telnet` connections. An entry with commands for a connection with any other protocol is refused: an error is logged, nothing is typed, the session is closed and nothing is reported.
-
-When the Guacamole user has a single connection, Guacamole connects to it automatically after login. The helper then checks that the connected name matches connectionName and refuses the entry if it does not.
-
-Each event logs in, does its work and logs out, so Guacamole sessions do not accumulate. If a session from an earlier event is still logged in, it is logged out first.
-
-On success, the event is reported with the handler type, command `guacamole` and arg `connectionName|commands`. Credentials are not reported, but the commands are, so do not put secrets in commands.
-
-Limitations:
-
-- There are fixed 2 second waits around the terminal login and after each command. Slow targets, host-key prompts or MOTD prompts are not handled.
-- Connections inside balancing connection groups cannot be reached.
-- The same connection name in two places is refused as ambiguous.
-- Characters outside the Unicode Basic Multilingual Plane (e.g. emoji) are not supported, and control characters other than newline and tab are dropped.
-- On Windows, the cleanup of a concurrently running `BrowserChrome` handler kills all Chrome processes, including the one used by this handler (existing behaviour of that handler).
+## Example
 
 ```json
 {
-  "Status": "Run",
   "TimeLineHandlers": [
     {
       "HandlerType": "BrowserChrome",
-      "HandlerArgs": {
-        "isheadless": "false",
-        "command-line-args": [ "--ignore-certificate-errors" ],
-        "guacamole-url": "https://guacamole.example.com/guacamole/",
-        "guacamole-credentials": {
-          "Version": "1.0",
-          "Data": {
-            "guacuser": {"username":"guacuser","password":"pw1base64"},
-            "sshuser": {"username":"sshuser","password":"pw2base64"}
-          }
-        },
-        "guacamole-credential-key": "guacuser",
-        "guacamole-execution-time": 60000
-      },
       "Initial": "about:blank",
       "UtcTimeOn": "00:00:00",
       "UtcTimeOff": "24:00:00",
-      "Loop": "True",
+      "Loop": true,
+      "HandlerArgs": {
+        "isheadless": "true",
+        "accept-insecure-certificates": "true",
+        "guacamole-url": "https://guacamole.example.com/guacamole/",
+        "guacamole-credential-key": "guacuser",
+        "guacamole-execution-time": 60000,
+        "guacamole-credentials": {
+          "Version": "1",
+          "Data": {
+            "guacuser": {"username": "guacuser", "password": "cGFzc3dvcmQ="},
+            "sshuser": {"username": "sshuser", "password": "cGFzc3dvcmQ="}
+          }
+        }
+      },
       "TimeLineEvents": [
         {
           "Command": "guacamole",
@@ -84,8 +79,8 @@ Limitations:
             "linux-ssh-server|sshuser|ps aux | grep sshd;echo 'first\\; second' > /tmp/ghosts.txt",
             "windows-rdp-desktop|"
           ],
-          "DelayAfter": 60000,
-          "DelayBefore": 0
+          "DelayBefore": 0,
+          "DelayAfter": 60000
         }
       ]
     }
@@ -93,4 +88,13 @@ Limitations:
 }
 ```
 
-Instead of placing the credentials in the timeline, they can be read from a file with the `HandlerArgs[guacamole-credentials-file]` key, e.g. `"guacamole-credentials-file": "c:\\ghosts_data\\guacamole_creds.json"`. Placing the credentials directly in the timeline is a better approach if the GhostsApi server is used to update the timeline as this makes the timeline self-contained.
+## Notes
+
+- Each step (page load, sign-in, connecting) waits up to 60 seconds. On a timeout or error, the problem is logged, the event is not reported, and the helper signs out.
+- It always signs out at the end of an event, which closes the connection. A session left over from an earlier event is signed out first.
+- If the Guacamole user has only one connection, Guacamole opens it straight away; the helper still checks that its name matches `connectionName`.
+- There is a fixed 2-second wait around the terminal login and after each command. Host-key or other prompts are not handled.
+- Connections inside balancing connection groups cannot be opened.
+- A successful event is reported as `connectionName|commands`, so do not put secrets in commands.
+- Characters outside the Unicode Basic Multilingual Plane (for example emoji) and control characters other than newline and tab are not typed.
+- Do not set `blockscripts`: the helper needs JavaScript.
