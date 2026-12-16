@@ -45,7 +45,7 @@ public class Outlookv2HandlerTests
     }
 
     [Fact]
-    public void Outlookv2_Run_WithNoSmtpHost_CompletesWithoutThrowing()
+    public void Outlookv2_Run_WithNoHandlerArgs_CompletesWithoutThrowing()
     {
         var timeline = CreateTimeline();
         var handler = CreateHandler(new Dictionary<string, object>());
@@ -53,7 +53,7 @@ public class Outlookv2HandlerTests
 
         var v2Handler = new Outlookv2(timeline, handler, cts.Token);
 
-        // Without smtp-host, the handler logs an error and returns
+        // Off Windows the handler logs that it is not supported and returns
         v2Handler.Run();
     }
 
