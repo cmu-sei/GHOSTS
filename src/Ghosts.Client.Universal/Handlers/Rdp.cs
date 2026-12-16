@@ -195,6 +195,13 @@ public class Rdp(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
         }
     }
 
+    // A mouse-sleep-time of 0 would never add up to execution-time, so the session would never end
+    internal int MouseSleepTime()
+    {
+        var sleepTime = Jitter.JitterFactorDelay(_mouseSleepTime, _jitterFactor);
+        return sleepTime <= 0 ? 1000 : sleepTime;
+    }
+
     private void ExecuteRdp(TimelineEvent timelineEvent, string command)
     {
         var charSeparators = new char[] { '|' };
@@ -256,8 +263,7 @@ public class Rdp(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
             while (totalTime < _executionTime && !(watchExit && process.HasExited))
             {
                 Token.ThrowIfCancellationRequested();
-                var sleepTime = Jitter.JitterFactorDelay(_mouseSleepTime, _jitterFactor);
-                if (sleepTime <= 0) sleepTime = 1000;
+                var sleepTime = MouseSleepTime();
                 if (Token.WaitHandle.WaitOne(sleepTime)) Token.ThrowIfCancellationRequested();
                 totalTime += sleepTime;
             }
@@ -407,7 +413,7 @@ public class Rdp(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
             while (totalTime <  _executionTime)
             {
                 var started = DateTime.UtcNow;
-                var sleepTime = Jitter.JitterFactorDelay(_mouseSleepTime, JitterFactor);
+                var sleepTime = MouseSleepTime();
                 if (Token.WaitHandle.WaitOne(sleepTime)) Token.ThrowIfCancellationRequested();  
                 totalTime += sleepTime;
                 winHandle = Winuser.FindWindow("TscShellContainerClass", caption);
