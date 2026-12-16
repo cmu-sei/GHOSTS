@@ -73,6 +73,7 @@ public class Mqtt(Timeline entireTimeline, TimelineHandler timelineHandler, Canc
                 else
                 {
                    _log.Error("MQTT:: No target-ip is supplied in handler arguments, exiting.");
+                    if (Handler.Loop && Token.WaitHandle.WaitOne(FailureDelay)) Token.ThrowIfCancellationRequested(); // with Loop, do not retry at once: the setting will not appear by itself
                     return Task.CompletedTask;
                 }
 

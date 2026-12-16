@@ -80,12 +80,14 @@ public class Irc(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
                     {
                         _log.Error(e);
                         _log.Error($"IRC: Unable to parse {_targetIP} as valid IP address, exiting.");
+                        if (Handler.Loop && Token.WaitHandle.WaitOne(FailureDelay)) Token.ThrowIfCancellationRequested(); // with Loop, do not retry at once: the setting will not change by itself
                         return Task.CompletedTask;
                     }
                 }
                 else
                 {
                    _log.Error("IRC:: No target-ip is supplied in handler arguments, exiting.");
+                    if (Handler.Loop && Token.WaitHandle.WaitOne(FailureDelay)) Token.ThrowIfCancellationRequested(); // with Loop, do not retry at once: the setting will not appear by itself
                     return Task.CompletedTask;
                 }
 
