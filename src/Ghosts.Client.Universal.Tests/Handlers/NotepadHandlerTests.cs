@@ -201,4 +201,32 @@ public class NotepadHandlerTests
         Assert.Equal(testPath, handler.HandlerArgs["output-directory"].ToString());
         Assert.Equal(testPath, handler.HandlerArgs["input-directory"].ToString());
     }
+
+    // Each action falls back to create when the folder it works on has no .txt file: view reads the input folder,
+    // modify and delete change the output folder.
+    [Theory]
+    [InlineData("view", true, false, "view")]
+    [InlineData("view", false, true, "create")]
+    [InlineData("modify", false, true, "modify")]
+    [InlineData("modify", true, false, "create")]
+    [InlineData("delete", false, true, "delete")]
+    [InlineData("delete", true, false, "create")]
+    [InlineData("create", false, false, "create")]
+    public void FallBackToCreate_ChecksTheFolderTheActionWorksOn(string action, bool inputHasFile, bool outputHasFile, string expected)
+    {
+        var input = Directory.CreateTempSubdirectory().FullName;
+        var output = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            if (inputHasFile) File.WriteAllText(Path.Combine(input, "a.txt"), "x");
+            if (outputHasFile) File.WriteAllText(Path.Combine(output, "b.txt"), "x");
+
+            Assert.Equal(expected, Notepad.FallBackToCreate(action, input, output));
+        }
+        finally
+        {
+            Directory.Delete(input, true);
+            Directory.Delete(output, true);
+        }
+    }
 }
