@@ -49,7 +49,7 @@ public class TrackableReportTests
     [Fact]
     public void Aws_ReportsTheEventTrackableId()
     {
-        if (!OperatingSystem.IsLinux()) return; //fakes the aws CLI with a copy of /bin/echo
+        if (!OperatingSystem.IsLinux()) return; //fakes the aws CLI with an echo script
         var log = TimelineLog();
         var trackable = Guid.NewGuid().ToString();
 
@@ -61,7 +61,7 @@ public class TrackableReportTests
     [Fact]
     public void Azure_ReportsTheEventTrackableId()
     {
-        if (!OperatingSystem.IsLinux()) return; //fakes the az CLI with a copy of /bin/echo
+        if (!OperatingSystem.IsLinux()) return; //fakes the az CLI with an echo script
         var log = TimelineLog();
         var trackable = Guid.NewGuid().ToString();
 
@@ -111,9 +111,9 @@ public class TrackableReportTests
         }
     }
 
-    private static Timeline Timeline() => new() { Id = Guid.NewGuid(), Status = Ghosts.Domain.Timeline.TimelineStatus.Run };
+    internal static Timeline Timeline() => new() { Id = Guid.NewGuid(), Status = Ghosts.Domain.Timeline.TimelineStatus.Run };
 
-    private static TimelineHandler Handler(HandlerType type, string command, string trackable, params object[] args) => new()
+    internal static TimelineHandler Handler(HandlerType type, string command, string trackable, params object[] args) => new()
     {
         HandlerType = type,
         Loop = false,
@@ -121,7 +121,7 @@ public class TrackableReportTests
         TimeLineEvents = new List<TimelineEvent> { new() { Command = command, CommandArgs = args.ToList(), TrackableId = trackable } }
     };
 
-    private static MemoryTarget TimelineLog()
+    internal static MemoryTarget TimelineLog()
     {
         var target = new MemoryTarget($"trackable-{Guid.NewGuid():N}") { Layout = "${message}" };
         var config = LogManager.Configuration ?? new LoggingConfiguration();
@@ -131,7 +131,7 @@ public class TrackableReportTests
     }
 
     /// <summary>The TIMELINE record the handler reported for the event (the trackable is unique per test).</summary>
-    private static TimeLineRecord Reported(MemoryTarget log, string trackable)
+    internal static TimeLineRecord Reported(MemoryTarget log, string trackable)
     {
         var line = log.Logs.First(l => l.Contains(trackable));
         var record = JsonConvert.DeserializeObject<TimeLineRecord>(line.Split('|', 3)[2]);
@@ -140,11 +140,13 @@ public class TrackableReportTests
     }
 
     /// <summary>Runs with a stand-in for a cloud CLI first on PATH, so the handler's process starts without the real one.</summary>
-    private static void WithFakeCli(string name, Action run)
+    internal static void WithFakeCli(string name, Action run)
     {
         var folder = Directory.CreateTempSubdirectory().FullName;
         var cli = Path.Combine(folder, name);
-        File.Copy("/bin/echo", cli);
+        // a script, not a copy of /bin/echo: a multi-call coreutils echo refuses to run under another name
+        File.WriteAllText(cli, "#!/bin/sh\necho \"$@\"\n");
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(cli, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var path = Environment.GetEnvironmentVariable("PATH");
         Environment.SetEnvironmentVariable("PATH", $"{folder}{Path.PathSeparator}{path}");
         try

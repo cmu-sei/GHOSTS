@@ -68,6 +68,7 @@ public class Azure(Timeline timeline, TimelineHandler handler, CancellationToken
             var started = DateTime.UtcNow;
             p.Start();
 
+            this.Result = ""; // report this command's output, not every earlier one's too
             while (!p.StandardOutput.EndOfStream)
             {
                 this.Result += p.StandardOutput.ReadToEnd();
