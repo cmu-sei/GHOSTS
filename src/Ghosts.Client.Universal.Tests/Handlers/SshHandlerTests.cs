@@ -2,8 +2,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 using Ghosts.Client.Universal.Handlers;
+using Ghosts.Client.Universal.Infrastructure;
 using Ghosts.Domain;
 using Newtonsoft.Json;
 using Xunit;
@@ -84,5 +87,27 @@ public class SshHandlerTests
 
         // Should complete - the handler catches connection failures internally
         sshHandler.Run();
+    }
+
+    [Fact]
+    public void Ssh_Run_WaitsDelayAfterOncePerEvent()
+    {
+        var handler = CreateHandler();
+        handler.TimeLineEvents = new List<TimelineEvent> { new() { Command = "random", CommandArgs = new List<object> { "" }, DelayAfter = 2000, DelayBefore = 0 } };
+
+        var watch = Stopwatch.StartNew();
+        new Ssh(CreateTimeline(), handler, CancellationToken.None).Run();
+
+        Assert.InRange(watch.ElapsedMilliseconds, 2000, 3900); // waiting twice takes 4000
+    }
+
+    [Fact]
+    public void Ssh_RandomExtension_CanPickTheLastExtension()
+    {
+        var support = new SshSupport(CancellationToken.None) { ValidExts = new[] { "first", "last" } };
+
+        var picked = Enumerable.Range(0, 200).Select(_ => support.ParseSshCmd(null, "touch x.[randomextension]")).ToList();
+
+        Assert.Contains("touch x.last", picked);
     }
 }

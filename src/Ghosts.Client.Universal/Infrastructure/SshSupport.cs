@@ -82,7 +82,7 @@ public partial class SshSupport : SshSftpSupport
     /// </summary>
     /// <param name="cmd"></param>  - string parse for reserved words
     /// <returns></returns>
-    private string ParseSshCmd(ShellStream client, string cmd)
+    internal string ParseSshCmd(ShellStream client, string cmd)
     {
         var currentcmd = cmd;
         if (currentcmd.Contains("[remotedirectory]"))
@@ -94,7 +94,7 @@ public partial class SshSupport : SshSftpSupport
 
         if (currentcmd.Contains("[randomextension]"))
         {
-            currentcmd = currentcmd.Replace("[randomextension]", ValidExts[_random.Next(0, ValidExts.Length - 1)]);
+            currentcmd = currentcmd.Replace("[randomextension]", ValidExts[_random.Next(0, ValidExts.Length)]);
         }
 
         if (currentcmd.Contains("[randomname]"))
