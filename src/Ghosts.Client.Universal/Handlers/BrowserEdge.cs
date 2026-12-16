@@ -118,7 +118,7 @@ namespace Ghosts.Client.Universal.Handlers;
         }
 
         
-        internal static IWebDriver GetDriver(TimelineHandler handler, out int? processId)
+        internal static EdgeOptions GetOptions(TimelineHandler handler)
         {
             var options = new EdgeOptions();
             options.AddArguments("disable-infobars");
@@ -178,7 +178,7 @@ namespace Ghosts.Client.Universal.Handlers;
 
                 if (handler.HandlerArgs.ContainsKeyWithOption("blockimages", "true"))
                 {
-                    options.AddLocalStatePreference("profile.managed_default_content_settings.images", 2);
+                    options.AddUserProfilePreference("profile.managed_default_content_settings.images", 2); // a profile pref: Local State does not hold content settings
                 }
 
                 if (handler.HandlerArgs.ContainsKeyWithOption("blockflash", "true"))
@@ -188,7 +188,7 @@ namespace Ghosts.Client.Universal.Handlers;
 
                 if (handler.HandlerArgs.ContainsKeyWithOption("blockscripts", "true"))
                 {
-                    options.AddLocalStatePreference("profile.managed_default_content_settings.javascript", 1);
+                    options.AddUserProfilePreference("profile.managed_default_content_settings.javascript", 2); // 2 blocks, 1 allows
                 }
 
                 if (handler.HandlerArgs.ContainsKey("ua-string"))
@@ -242,6 +242,12 @@ namespace Ghosts.Client.Universal.Handlers;
             options.AddUserProfilePreference("safebrowsing.enabled", true);
             options.AddArguments("--safebrowsing-disable-download-protection");
             options.AddArguments("--safebrowsing-disable-extension-blacklist");
+            return options;
+        }
+
+        internal static IWebDriver GetDriver(TimelineHandler handler, out int? processId)
+        {
+            var options = GetOptions(handler);
 
             
             EdgeDriver driver;
