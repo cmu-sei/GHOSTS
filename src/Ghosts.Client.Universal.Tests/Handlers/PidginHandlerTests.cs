@@ -168,11 +168,12 @@ public class PidginHandlerTests
         Assert.Contains("user2@example.com", timelineEvent.CommandArgs[1].ToString());
     }
 
-    // A server that rejects STARTTLS or the login must not count as a sent message.
+    // A server that rejects STARTTLS or the login, or hangs up on the login, must not count as a sent message.
     [Theory]
-    [InlineData("false", "WrongPassword")]
-    [InlineData("true", "ConnectionFailed")]
-    public void Pidgin_Run_ReportsAnError_NotASentMessage_WhenTheServerRejects(string useTls, string code)
+    [InlineData("false", "<failure/>", "WrongPassword")]
+    [InlineData("true", "<failure/>", "ConnectionFailed")]
+    [InlineData("false", "", "ConnectionFailed")] // "" closes the connection instead of answering
+    public void Pidgin_Run_ReportsAnError_NotASentMessage_WhenTheServerRejects(string useTls, string rejection, string code)
     {
         var log = TimelineLog();
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -187,8 +188,9 @@ public class PidginHandlerTests
             {
                 var request = Encoding.UTF8.GetString(buffer, 0, read);
                 var reply = request.Contains("<auth") || request.Contains("<starttls")
-                    ? "<failure/>"
+                    ? rejection
                     : "<stream:stream xmlns:stream='http://etherx.jabber.org/streams'>";
+                if (reply.Length == 0) break;
                 stream.Write(Encoding.UTF8.GetBytes(reply));
             }
         });

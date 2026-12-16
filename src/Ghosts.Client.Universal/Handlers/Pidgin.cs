@@ -224,6 +224,12 @@ public class Pidgin(Timeline timeline, TimelineHandler handler, CancellationToke
         WriteToStream(stream, authStanza);
         var authResponse = ReadFromStream(stream);
 
+        if (authResponse.Length == 0)
+        {
+            // ReadFromStream returns nothing on a closed connection or a timeout: that is no login rejection
+            throw new IOException("No response from server to the login");
+        }
+
         if (!authResponse.Contains("<success", StringComparison.OrdinalIgnoreCase))
         {
             throw new AuthenticationException("SASL authentication failed");
