@@ -39,7 +39,7 @@ If either is missing, or the key is not in the credentials, the `sharepoint` com
 | `sharepoint-deletion-probability` | 0-100 | off | Chance (%) of delete. |
 | `sharepoint-upload-directory` | string | `~/Downloads` | Folder that uploads are taken from. Environment variables are expanded. If the folder does not exist, `~/Downloads` is used. |
 | `sharepoint-credentials` | object | none | Inline credentials (see below). |
-| `sharepoint-credentials-file` | string | none | Path to a JSON file with the credentials. `sharepoint-credentials` wins if both are set. |
+| `sharepoint-credentials-file` | string | none | Path to a JSON file with the credentials. `sharepoint-credentials` wins if both are set, but the file is read first: if it cannot be read or parsed, `sharepoint` stops for as long as the handler runs, so leave this key out when using `sharepoint-credentials` alone. |
 | `delay-jitter` | 0-50 | 0 | Varies `DelayAfter` by up to ± this percent. Other values become 0. |
 
 Set all three probabilities. If they add up to more than 100, or to 0, `sharepoint` does nothing. If they add up to less than 100, the remaining chance is an event with no action. Values outside 0-100 become 0.

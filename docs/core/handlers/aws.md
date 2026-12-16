@@ -53,7 +53,7 @@ Placeholders work only inside HandlerArg values, not directly in CommandArgs. Th
           "Command": "aws",
           "CommandArgs": [
             "s3api create-bucket --bucket {bucket}",
-            "s3 cp {local_file} s3://{bucket}/{object_name}",
+            "s3 cp \"{local_file}\" s3://{bucket}/{object_name}",
             "s3 ls s3://{bucket}/",
             "s3 rm s3://{bucket} --recursive",
             "s3api delete-bucket --bucket {bucket}"
@@ -70,5 +70,6 @@ Placeholders work only inside HandlerArg values, not directly in CommandArgs. Th
 ## Notes
 
 - `DelayBefore` and `DelayAfter` are milliseconds: a number, or `{"random": true, "min": ..., "max": ...}`. A string such as `"5000"` counts as 0. `delay-jitter` is not supported.
+- HandlerArg values are inserted as they are and the command line is split at spaces, so put quotes around a value that can contain spaces, such as a file path (`\"{local_file}\"` in JSON).
 - Commands run one after another, each waiting for the previous to finish, and there is no wait between them. A failing command does not stop the rest.
 - To target a non-AWS endpoint (for example a lab S3 service), add `--endpoint-url https://...` to each CommandArg or set it in the CLI configuration.

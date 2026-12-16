@@ -48,7 +48,7 @@ For every field the client first draws a recipient count from the `Email` sectio
 | 8 | Optional: text the subject contains (case-insensitive). |
 | 9 | Optional: text the sender contains, or `""` for any sender. Only used with 8. |
 
-Without index 8 the oldest unread email is used; if none is unread, nothing happens. With index 8 the most recently received matching email is used, read or unread; if none matches, nothing is sent and an error is reported.
+Without index 8 (or with it empty) the oldest unread email is used, and index 9 is ignored; if none is unread, nothing happens. With index 8 the most recently received matching email is used, read or unread; if none matches, nothing is sent and an error is reported.
 
 The reply goes to the original's Reply-To address (or From if there is none), with subject `RE: <original subject>` and a plain-text body: a random line from `email-reply.csv`, then the original text quoted with `> `.
 
@@ -59,7 +59,7 @@ The reply goes to the original's Reply-To address (or From if there is none), wi
 | 0 | Optional: text the subject contains (case-insensitive). |
 | 1 | Optional: text the sender contains, or `""` for any sender. Only used with 0. |
 
-Without index 0 the oldest unread email is marked read; if none is unread, nothing happens. With index 0 the most recently received matching email is used, read or unread; if none matches, an error is reported.
+Without index 0 (or with it empty) the oldest unread email is marked read, and index 1 is ignored; if none is unread, nothing happens. With index 0 the most recently received matching email is used, read or unread; if none matches, an error is reported.
 
 ### `download`
 

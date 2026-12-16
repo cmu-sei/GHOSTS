@@ -42,7 +42,7 @@ With `random`, CommandArgs must not be empty, and every entry needs the `|<dbKey
 | `max-rows` | integer | 0 | When above 0 and a table holds more rows than this, the cycle deletes a row instead of rolling for an action. 0 means no limit. |
 | `delete-probability` | integer | 20 | Percent chance of a delete. |
 | `insert-probability` | integer | 30 | Percent chance of an insert. |
-| `query-probability` | integer | 50 | Has no effect of its own: when `delete-probability` is set, the query chance takes that value instead; otherwise it stays 50. |
+| `query-probability` | integer | 50 | Has no effect of its own: when both this and `delete-probability` are set, the query chance takes `delete-probability`'s value; otherwise it stays 50. |
 | `delay-jitter` | integer 0-50 | 0 | Varies `DelayAfter` randomly by up to ± this percentage. Other values become 0. |
 
 ### DatabaseTargets

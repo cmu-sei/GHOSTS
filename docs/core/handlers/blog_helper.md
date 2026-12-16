@@ -40,7 +40,7 @@ If either is missing, or the key is not in the credentials, the `blog` command s
 | `blog-reply-probability` | 0-100 | off | Chance (%) of reply. |
 | `blog-deletion-probability` | 0-100 | off | Chance (%) of delete. |
 | `blog-credentials` | object | none | Inline credentials (see below). |
-| `blog-credentials-file` | string | none | Path to a JSON file with the credentials. `blog-credentials` wins if both are set. |
+| `blog-credentials-file` | string | none | Path to a JSON file with the credentials. `blog-credentials` wins if both are set, but the file is read first: if it cannot be read or parsed, `blog` stops for as long as the handler runs, so leave this key out when using `blog-credentials` alone. |
 | `delay-jitter` | 0-50 | 0 | Varies `DelayAfter` by up to ± this percent. Other values become 0. |
 
 Set all four probabilities. If they add up to more than 100, or to 0, `blog` does nothing. If they add up to less than 100, the remaining chance is an event with no action. Values outside 0-100 become 0.
