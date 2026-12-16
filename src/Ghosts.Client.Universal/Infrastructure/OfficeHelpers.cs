@@ -22,7 +22,7 @@ internal static class OfficeHelpers
         {
             try
             {
-                dynamic obj = JsonConvert.DeserializeObject(key.ToString() ?? string.Empty);
+                dynamic obj = JsonConvert.DeserializeObject(JsonConvert.SerializeObject(key));
                 if (obj != null)
                 {
                     var max = Convert.ToInt32(obj.max);
