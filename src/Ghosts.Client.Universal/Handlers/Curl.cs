@@ -38,6 +38,8 @@ public class Curl(Timeline entireTimeline, TimelineHandler timelineHandler, Canc
             int.TryParse(v3.ToString(), out _depthMax);
         }
 
+        if (_depthMax < _depthMin) _depthMax = _depthMin; // Random.Next(min, max) throws when max < min
+
         _currentUserAgent = UserAgentManager.Get();
 
         _log.Trace($"Spawning Curl with stickiness {_stickiness}/{_depthMin}/{_depthMax}...");
@@ -98,9 +100,10 @@ public class Curl(Timeline entireTimeline, TimelineHandler timelineHandler, Canc
         }
     }
 
-    private void ProcessCommand(string command, string trackable)
+    private void ProcessCommand(string command, string trackable, bool followedLink = false)
     {
         Result = ""; // DeepBrowse picks its next link from the page just fetched
+        _currentHost = null; // a command that is not a bare URL (e.g. "-s http://x/") gives DeepBrowse no site
         try
         {
             var escapedArgs = command; //.Replace("\"", "\\\"");
@@ -119,10 +122,14 @@ public class Curl(Timeline entireTimeline, TimelineHandler timelineHandler, Canc
                 _log.Debug(e);
             }
 
-            if (!escapedArgs.Contains("--user-agent ") && !escapedArgs.Contains("-A"))
+            // a followed URL can hold "-A" (as "%41" unescapes to "A"), and it never sets a user agent itself
+            if (followedLink || (!escapedArgs.Contains("--user-agent ") && !escapedArgs.Contains("-A")))
             {
                 escapedArgs += $" -A \"{_currentUserAgent}\"";
             }
+
+            // a link from a fetched page: its escaped URL is one argument, and [] {} in it are not curl globs
+            if (followedLink) escapedArgs = $"--globoff {escapedArgs}";
 
             Console.WriteLine($"curl {escapedArgs}");
 
@@ -213,11 +220,11 @@ public class Curl(Timeline entireTimeline, TimelineHandler timelineHandler, Canc
                     return;
                 }
 
-                var href = link.Url.ToString();
+                var href = link.Url.AbsoluteUri; // ToString() unescapes, so "%20-o%20file" would become curl arguments
 
                 if (!string.IsNullOrEmpty(href))
                 {
-                    ProcessCommand(href, trackable);
+                    ProcessCommand(href, trackable, followedLink: true);
                 }
             }
             catch (Exception e)
