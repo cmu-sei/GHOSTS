@@ -103,6 +103,7 @@ public class Sftp(Timeline timeline, TimelineHandler handler, CancellationToken 
             if (_currentCreds == null)
             {
                 ReportError(Handler.HandlerType.ToString(), ErrorCode.CredentialsMissing, "No credentials supplied, either CredentialsFile or Credentials must be supplied in handler args");
+                if (Handler.Loop && Token.WaitHandle.WaitOne(FailureDelay)) Token.ThrowIfCancellationRequested(); // with Loop, do not retry at once: the setting will not appear by itself
                 return Task.CompletedTask;
             }
 

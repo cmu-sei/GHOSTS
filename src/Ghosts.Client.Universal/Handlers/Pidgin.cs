@@ -109,6 +109,7 @@ public class Pidgin(Timeline timeline, TimelineHandler handler, CancellationToke
                 string.IsNullOrEmpty(xmppPassword) || string.IsNullOrEmpty(xmppDomain))
             {
                 _log.Error("Pidgin:: Missing required XMPP configuration (xmpp-server, xmpp-username, xmpp-password, xmpp-domain).");
+                if (Handler.Loop && Token.WaitHandle.WaitOne(FailureDelay)) Token.ThrowIfCancellationRequested(); // with Loop, do not retry at once: the setting will not appear by itself
                 return Task.CompletedTask;
             }
 

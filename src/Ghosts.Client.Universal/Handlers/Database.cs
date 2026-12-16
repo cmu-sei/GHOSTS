@@ -156,6 +156,7 @@ public class Database(Timeline entireTimeline, TimelineHandler timelineHandler, 
             if (_currentDbTargets == null)
             {
                 _log.Error("Database:: No credentials supplied, either CredentialsFile or Credentials must be supplied in handler args, exiting.");
+                if (Handler.Loop && Token.WaitHandle.WaitOne(FailureDelay)) Token.ThrowIfCancellationRequested(); // with Loop, do not retry at once: the setting will not appear by itself
                 return Task.CompletedTask;
             }
 
