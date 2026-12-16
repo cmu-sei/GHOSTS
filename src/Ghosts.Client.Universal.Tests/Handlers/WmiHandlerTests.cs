@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Ghosts.Client.Universal.Handlers;
@@ -94,6 +95,18 @@ public class WmiHandlerTests
         var wmiHandler = new Wmi(timeline, handler, cts.Token);
 
         wmiHandler.Run(); // Should complete without throwing
+    }
+
+    [Fact]
+    public void Wmi_Run_WaitsDelayAfterOncePerEvent()
+    {
+        var handler = CreateHandler();
+        handler.TimeLineEvents = new List<TimelineEvent> { new() { Command = "random", CommandArgs = new List<object> { "" }, DelayAfter = 2000, DelayBefore = 0 } };
+
+        var watch = Stopwatch.StartNew();
+        new Wmi(CreateTimeline(), handler, CancellationToken.None).Run();
+
+        Assert.InRange(watch.ElapsedMilliseconds, 2000, 3900); // waiting twice takes 4000
     }
 
     [Fact]

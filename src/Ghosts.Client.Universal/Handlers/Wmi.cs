@@ -138,9 +138,6 @@ public class Wmi(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
                     {
                         ExecuteWmi(timelineEvent, cmd.ToString());
                     }
-                    if (timelineEvent.DelayAfterActual > 0) {
-                        if (Token.WaitHandle.WaitOne(Jitter.JitterFactorDelay(timelineEvent.DelayAfterActual, _jitterFactor))) Token.ThrowIfCancellationRequested();
-                    }
                     break;
             }
 

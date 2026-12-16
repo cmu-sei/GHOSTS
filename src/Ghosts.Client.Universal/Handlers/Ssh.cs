@@ -157,7 +157,6 @@ namespace Ghosts.Client.Universal.Handlers;
                         {
                             ExecuteCommand(timelineEvent, cmd.ToString());
                         }
-                        if (Token.WaitHandle.WaitOne(Jitter.JitterFactorDelay(timelineEvent.DelayAfterActual,  _jitterFactor))) Token.ThrowIfCancellationRequested();
                         break;
                 }
 

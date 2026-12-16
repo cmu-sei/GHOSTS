@@ -56,16 +56,7 @@ namespace Ghosts.Client.Universal.Infrastructure
             try
             {
                 var remoteFiles = client.ListDirectory(".").OfType<SftpFile>().ToList();
-                List<SftpFile> normalFiles = new List<SftpFile>();
-                foreach (var f in remoteFiles)
-                {
-                    if (f.IsRegularFile || f.IsSymbolicLink) continue;
-                    if (f.IsDirectory) normalFiles.Add(f);
-                }
-                if (normalFiles.Count > 0)
-                {
-                    return normalFiles[_random.Next(0, remoteFiles.Count)];
-                }
+                return (SftpFile)PickRemoteDir(remoteFiles);
             }
             catch (Exception e)
             {
@@ -77,6 +68,21 @@ namespace Ghosts.Client.Universal.Infrastructure
             }
             return null;
 
+        }
+
+        internal static ISftpFile PickRemoteDir(IReadOnlyList<ISftpFile> remoteFiles)
+        {
+            List<ISftpFile> normalFiles = new List<ISftpFile>();
+            foreach (var f in remoteFiles)
+            {
+                if (f.IsRegularFile || f.IsSymbolicLink || f.Name == "." || f.Name == "..") continue;
+                if (f.IsDirectory) normalFiles.Add(f);
+            }
+            if (normalFiles.Count > 0)
+            {
+                return normalFiles[_random.Next(0, normalFiles.Count)];
+            }
+            return null;
         }
 
         public static SftpFile FindDir(SftpClient client, string targetdir)

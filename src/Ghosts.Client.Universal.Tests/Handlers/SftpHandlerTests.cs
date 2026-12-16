@@ -2,10 +2,15 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 using Ghosts.Client.Universal.Handlers;
+using Ghosts.Client.Universal.Infrastructure;
 using Ghosts.Domain;
+using Moq;
 using Newtonsoft.Json;
+using Renci.SshNet.Sftp;
 using Xunit;
 
 namespace Ghosts.Client.Universal.Tests.Handlers;
@@ -82,5 +87,47 @@ public class SftpHandlerTests
         var sftpHandler = new Sftp(timeline, handler, cts.Token);
 
         sftpHandler.Run();
+    }
+
+    [Fact]
+    public void Sftp_Run_WaitsDelayAfterOncePerEvent()
+    {
+        var handler = CreateHandler();
+        handler.TimeLineEvents = new List<TimelineEvent> { new() { Command = "random", CommandArgs = new List<object> { "" }, DelayAfter = 2000, DelayBefore = 0 } };
+
+        var watch = Stopwatch.StartNew();
+        new Sftp(CreateTimeline(), handler, CancellationToken.None).Run();
+
+        Assert.InRange(watch.ElapsedMilliseconds, 2000, 3900); // waiting twice takes 4000
+    }
+
+    [Fact]
+    public void Sftp_RemoteDir_PicksOneOfTheDirectories()
+    {
+        var files = Enumerable.Range(0, 5).Select(i => RemoteEntry($"file{i}", isDirectory: false)).ToList();
+        var dir = RemoteEntry("sub", isDirectory: true);
+        var listing = files.Append(dir).ToList();
+
+        for (var i = 0; i < 50; i++)
+        {
+            Assert.Same(dir, SftpSupport.PickRemoteDir(listing));
+        }
+    }
+
+    [Fact]
+    public void Sftp_RemoteDir_SkipsCurrentAndParentDirectory()
+    {
+        var listing = new List<ISftpFile> { RemoteEntry(".", isDirectory: true), RemoteEntry("..", isDirectory: true) };
+
+        Assert.Null(SftpSupport.PickRemoteDir(listing));
+    }
+
+    private static ISftpFile RemoteEntry(string name, bool isDirectory)
+    {
+        var entry = new Mock<ISftpFile>();
+        entry.Setup(f => f.Name).Returns(name);
+        entry.Setup(f => f.IsDirectory).Returns(isDirectory);
+        entry.Setup(f => f.IsRegularFile).Returns(!isDirectory);
+        return entry.Object;
     }
 }
