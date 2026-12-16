@@ -168,33 +168,18 @@ public class PidginHandlerTests
         Assert.Contains("user2@example.com", timelineEvent.CommandArgs[1].ToString());
     }
 
-    // A server that rejects STARTTLS or the login, or hangs up on the login, must not count as a sent message.
+    // A server that rejects, hangs up on or does not answer STARTTLS, the login or the resource bind must not count as a sent message.
     [Theory]
-    [InlineData("false", "<failure/>", "WrongPassword")]
-    [InlineData("true", "<failure/>", "ConnectionFailed")]
-    [InlineData("false", "", "ConnectionFailed")] // "" closes the connection instead of answering
-    public void Pidgin_Run_ReportsAnError_NotASentMessage_WhenTheServerRejects(string useTls, string rejection, string code)
+    [InlineData("false", "<auth", "<failure/>", "WrongPassword")]
+    [InlineData("true", "<starttls", "<failure/>", "ConnectionFailed")]
+    [InlineData("false", "<auth", "", "ConnectionFailed")]
+    [InlineData("false", "<iq", null, "ConnectionFailed")] // no answer: the read times out after 5 s
+    [InlineData("false", "<iq", "<iq type='error' id='bind1'/>", "ConnectionFailed")]
+    [InlineData("false", "<iq", "<iq type=\"error\" id=\"bind1\"/>", "ConnectionFailed")]
+    public void Pidgin_Run_ReportsAnError_NotASentMessage_WhenTheServerRejects(string useTls, string rejectOn, string rejection, string code)
     {
         var log = TimelineLog();
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        _ = Task.Run(() =>
-        {
-            using var client = listener.AcceptTcpClient();
-            var stream = client.GetStream();
-            var buffer = new byte[4096];
-            int read;
-            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
-            {
-                var request = Encoding.UTF8.GetString(buffer, 0, read);
-                var reply = request.Contains("<auth") || request.Contains("<starttls")
-                    ? rejection
-                    : "<stream:stream xmlns:stream='http://etherx.jabber.org/streams'>";
-                if (reply.Length == 0) break;
-                stream.Write(Encoding.UTF8.GetBytes(reply));
-            }
-        });
-
+        var listener = StartXmppServer(rejectOn, rejection);
         var jid = $"user-{Guid.NewGuid():N}@example.com";
         var handler = CreateLocalHandler(((IPEndPoint)listener.LocalEndpoint).Port, jid);
         handler.HandlerArgs["xmpp-use-tls"] = useTls;
@@ -205,6 +190,20 @@ public class PidginHandlerTests
         Assert.DoesNotContain(log.Logs, l => l.StartsWith("TIMELINE|") && l.Contains(jid));
         var line = Assert.Single(log.Logs, l => l.StartsWith("ERROR|") && l.Contains(jid));
         Assert.Contains($"\"Code\":\"{code}\"", line);
+    }
+
+    [Fact]
+    public void Pidgin_Run_ReportsASentMessage_WhenTheServerAcceptsIt()
+    {
+        var log = TimelineLog();
+        var listener = StartXmppServer("none", "");
+        var jid = $"user-{Guid.NewGuid():N}@example.com";
+
+        new Pidgin(CreateTimeline(), CreateLocalHandler(((IPEndPoint)listener.LocalEndpoint).Port, jid), CancellationToken.None).Run();
+        listener.Stop();
+
+        Assert.Single(log.Logs, l => l.StartsWith("TIMELINE|") && l.Contains(jid));
+        Assert.DoesNotContain(log.Logs, l => l.StartsWith("ERROR|") && l.Contains(jid));
     }
 
     [Fact]
@@ -245,6 +244,33 @@ public class PidginHandlerTests
         new Pidgin(timeline, handler, CancellationToken.None).Run();
 
         Assert.Contains(log.Logs, l => l.StartsWith("ERROR|") && l.Contains(timeline.Id.ToString()) && l.Contains("\"Code\":\"HandlerCrashed\""));
+    }
+
+    // A one-connection XMPP server: answers the request containing rejectOn with rejection ("" hangs up, null stays silent), a login with
+    // success, a bind with a bound JID, and anything else with a stream header.
+    private static TcpListener StartXmppServer(string rejectOn, string rejection)
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        _ = Task.Run(() =>
+        {
+            using var client = listener.AcceptTcpClient();
+            var stream = client.GetStream();
+            var buffer = new byte[4096];
+            int read;
+            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                var request = Encoding.UTF8.GetString(buffer, 0, read);
+                var reply = request.Contains(rejectOn) ? rejection
+                    : request.Contains("<auth") ? "<success xmlns='urn:ietf:params:xml:ns:xmpp-sasl'/>"
+                    : request.Contains("<iq") ? "<iq type='result' id='bind1'><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'><jid>testuser@example.com/r</jid></bind></iq>"
+                    : "<stream:stream xmlns:stream='http://etherx.jabber.org/streams'>";
+                if (reply == null) continue;
+                if (reply.Length == 0) break;
+                stream.Write(Encoding.UTF8.GetBytes(reply));
+            }
+        });
+        return listener;
     }
 
     private static TimelineHandler CreateLocalHandler(int port, string jid)

@@ -242,7 +242,13 @@ public class Pidgin(Timeline timeline, TimelineHandler handler, CancellationToke
         // Bind resource
         var bindStanza = "<iq type='set' id='bind1'><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'/></iq>";
         WriteToStream(stream, bindStanza);
-        ReadFromStream(stream);
+        var bindResponse = ReadFromStream(stream);
+
+        // Without a bound resource the server drops the message, so it must not be reported as sent
+        if (bindResponse.Length == 0 || bindResponse.Contains("type='error'") || bindResponse.Contains("type=\"error\""))
+        {
+            throw new IOException("Server closed the connection or rejected the resource bind");
+        }
 
         // Send message
         var escapedBody = System.Security.SecurityElement.Escape(body);
