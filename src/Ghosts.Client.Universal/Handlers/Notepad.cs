@@ -69,11 +69,7 @@ public class Notepad(Timeline entireTimeline, TimelineHandler timelineHandler, C
                     continue;
                 }
 
-                // Fall back to create if there are no files for the chosen action
-                if ((action == "modify" || action == "view") && GetRandomFile(_inputDirectory) == null)
-                    action = "create";
-                if (action == "delete" && GetRandomFile(_outputDirectory) == null)
-                    action = "create";
+                action = FallBackToCreate(action, _inputDirectory, _outputDirectory);
 
                 var started = DateTime.UtcNow;
                 String filepath;
@@ -226,6 +222,14 @@ public class Notepad(Timeline entireTimeline, TimelineHandler timelineHandler, C
     private static String GenerateRandomFileName()
     {
         return $"{RandomFilename.Generate()}.txt";
+    }
+
+    /// <summary>Create instead, when the folder the action works on has no file for it: view reads from the input folder,
+    /// modify and delete change files in the output folder.</summary>
+    internal static string FallBackToCreate(string action, string inputDirectory, string outputDirectory)
+    {
+        var directory = action == "view" ? inputDirectory : outputDirectory;
+        return action is "view" or "modify" or "delete" && GetRandomFile(directory) == null ? "create" : action;
     }
 
     private static string GetRandomFile(string directory)
