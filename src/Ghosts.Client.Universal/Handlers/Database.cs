@@ -20,9 +20,9 @@ public class Database(Timeline entireTimeline, TimelineHandler timelineHandler, 
 {
     private DatabaseTargets _currentDbTargets;
     private int _jitterFactor;
-    private int _insertProbability = 30;
-    private int _deleteProbability = 20;
-    private int _queryProbability = 50;
+    internal int _insertProbability = 30;
+    internal int _deleteProbability = 20;
+    internal int _queryProbability = 50;
 
     private int _queryLimit = 0;
 
@@ -112,7 +112,7 @@ public class Database(Timeline entireTimeline, TimelineHandler timelineHandler, 
                     try
                     {
                         _insertProbability = int.Parse(insertArg.ToString());
-                        if (! (_insertProbability >= 0 || _insertProbability <= 100)) _insertProbability = 30;
+                        if (_insertProbability < 0 || _insertProbability > 100) _insertProbability = 30;
                     }
                     catch (Exception e)
                     {
@@ -125,7 +125,7 @@ public class Database(Timeline entireTimeline, TimelineHandler timelineHandler, 
                     try
                     {
                         _deleteProbability = int.Parse(deleteArg.ToString());
-                        if (! (_deleteProbability >= 0 || _deleteProbability <= 100)) _deleteProbability = 20;
+                        if (_deleteProbability < 0 || _deleteProbability > 100) _deleteProbability = 20;
                     }
                     catch (Exception e)
                     {
@@ -137,8 +137,8 @@ public class Database(Timeline entireTimeline, TimelineHandler timelineHandler, 
                 {
                     try
                     {
-                        _queryProbability = int.Parse(deleteArg.ToString());
-                        if (! (_queryProbability >= 0 || _queryProbability <= 100)) _queryProbability = 20;
+                        _queryProbability = int.Parse(queryArg.ToString());
+                        if (_queryProbability < 0 || _queryProbability > 100) _queryProbability = 50;
                     }
                     catch (Exception e)
                     {
