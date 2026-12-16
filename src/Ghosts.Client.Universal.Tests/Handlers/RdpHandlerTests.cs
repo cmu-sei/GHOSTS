@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Ghosts.Client.Universal.Handlers;
@@ -36,6 +37,17 @@ public class RdpHandlerTests
                 new() { Command = "random", CommandArgs = new List<object> { "192.168.1.100|test" }, DelayAfter = 0, DelayBefore = 0 }
             }
         };
+    }
+
+    private static Rdp RdpWithArgs(string mouseSleepTime, string delayJitter)
+    {
+        var handler = CreateHandler();
+        handler.HandlerArgs["mouse-sleep-time"] = mouseSleepTime;
+        handler.HandlerArgs["delay-jitter"] = delayJitter;
+        handler.TimeLineEvents = new List<TimelineEvent>();
+        var rdp = new Rdp(CreateTimeline(), handler, CancellationToken.None);
+        rdp.Run(); // reads the handler args
+        return rdp;
     }
 
     [Fact]
@@ -146,6 +158,24 @@ public class RdpHandlerTests
         // With Loop=true and already-cancelled token, Run should exit without looping
         // BaseHandler.Run checks cancellation before calling RunOnce, so no exception thrown
         rdpHandler.Run();
+    }
+
+    [Fact]
+    public void Rdp_MouseSleepTime_IsVariedByDelayJitter()
+    {
+        var rdp = RdpWithArgs("10000", "50");
+
+        var sleeps = Enumerable.Range(0, 20).Select(_ => rdp.MouseSleepTime()).Distinct().ToList();
+
+        Assert.True(sleeps.Count > 1, $"mouse sleep time did not vary: {string.Join(",", sleeps)}");
+    }
+
+    [Fact]
+    public void Rdp_MouseSleepTime_Zero_StillAdvancesTheSession()
+    {
+        var rdp = RdpWithArgs("0", "0");
+
+        Assert.Equal(1000, rdp.MouseSleepTime());
     }
 
     [Fact]
