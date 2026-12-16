@@ -10,6 +10,7 @@ using Ghosts.Client.Infrastructure;
 using Ghosts.Client.Universal.Infrastructure;
 using Ghosts.Domain.Code;
 using Ghosts.Domain.Code.Helpers;
+using Ghosts.Domain.Messages.MesssagesForServer;
 using Newtonsoft.Json;
 
 namespace Ghosts.Client.Universal.Handlers;
@@ -269,6 +270,7 @@ public class Excel(Timeline entireTimeline, TimelineHandler timelineHandler, Can
                     }
                     _log.Error($"Excel handler exception: {e}");
                     failed = true;
+                    ReportError(handler.HandlerType.ToString(), ErrorClassifier.FromException(e, ErrorCode.HandlerCrashed), e.Message);
                 }
                 finally
                 {

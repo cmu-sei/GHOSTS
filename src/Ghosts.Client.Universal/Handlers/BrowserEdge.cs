@@ -9,6 +9,7 @@ using Ghosts.Client.Universal.TimelineManager;
 using Ghosts.Domain;
 using Ghosts.Domain.Code;
 using Ghosts.Domain.Code.Helpers;
+using Ghosts.Domain.Messages.MesssagesForServer;
 using Newtonsoft.Json.Linq;
 using OpenQA.Selenium;
 using OpenQA.Selenium.Edge;
@@ -25,10 +26,12 @@ namespace Ghosts.Client.Universal.Handlers;
             BrowserType = HandlerType.BrowserEdge;
             PrepareNewBrowser();
             var failed = false;
+            var started = false;
             try
             {
                 using (Driver = GetDriver(this.Handler, out var processId))
                 {
+                    started = true;
                     base.Driver = Driver;
                     ProcessId = processId;
 
@@ -77,6 +80,7 @@ namespace Ghosts.Client.Universal.Handlers;
             catch (Exception e)
             {
                 failed = true;
+                if (!started) ReportError(BrowserType.ToString(), ErrorClassifier.FromException(e, ErrorCode.HandlerCrashed), $"Edge could not start: {e.Message}");
                 _log.Error(e);
             }
             finally

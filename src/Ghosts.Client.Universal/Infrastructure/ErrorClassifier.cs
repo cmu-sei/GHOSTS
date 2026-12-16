@@ -23,6 +23,7 @@ public static class ErrorClassifier
         FileNotFoundException or DirectoryNotFoundException => ErrorCode.FileMissing,
         SocketException or SshConnectionException => ErrorCode.ConnectionFailed,
         Win32Exception { NativeErrorCode: 2 } => ErrorCode.DependencyMissing,
+        DllNotFoundException => ErrorCode.DependencyMissing,
         _ => fallback
     };
 

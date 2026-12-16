@@ -10,6 +10,7 @@ using Ghosts.Client.Universal.TimelineManager;
 using Ghosts.Domain;
 using Ghosts.Domain.Code;
 using Ghosts.Domain.Code.Helpers;
+using Ghosts.Domain.Messages.MesssagesForServer;
 using Newtonsoft.Json.Linq;
 using OpenQA.Selenium;
 using OpenQA.Selenium.Firefox;
@@ -109,9 +110,11 @@ public class BrowserFirefox(Timeline timeline, TimelineHandler handler, Cancella
         BrowserType = HandlerType.BrowserFirefox;
         PrepareNewBrowser();
         var failed = false;
+        var started = false;
         try
         {
             Driver = GetDriver(this.Handler, out var processId);
+            started = true;
             base.Driver = Driver;
             ProcessId = processId;
 
@@ -164,6 +167,7 @@ public class BrowserFirefox(Timeline timeline, TimelineHandler handler, Cancella
         catch (Exception e)
         {
             failed = true;
+            if (!started) ReportError(BrowserType.ToString(), ErrorClassifier.FromException(e, ErrorCode.HandlerCrashed), $"Firefox could not start: {e.Message}");
             _log.Debug(e);
         }
         finally

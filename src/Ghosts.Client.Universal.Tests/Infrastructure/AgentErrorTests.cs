@@ -12,6 +12,7 @@ using Ghosts.Client.Universal.Handlers;
 using Ghosts.Client.Universal.Health;
 using Ghosts.Client.Universal.Infrastructure;
 using Ghosts.Domain;
+using Ghosts.Domain.Code;
 using Ghosts.Domain.Messages.MesssagesForServer;
 using MailKit.Security;
 using Newtonsoft.Json;
@@ -57,6 +58,50 @@ public class AgentErrorTests
         Assert.Equal(ErrorCode.DependencyMissing, ErrorClassifier.FromException(new Win32Exception(2)));
         Assert.Equal(ErrorCode.WrongPassword, ErrorClassifier.FromException(new AuthenticationException()));
         Assert.Equal(ErrorCode.HandlerCrashed, ErrorClassifier.FromException(new InvalidOperationException(), ErrorCode.HandlerCrashed));
+    }
+
+    [Fact]
+    public void OfficeNotInstalled_IsDependencyMissing()
+    {
+        var e = Assert.Throws<DllNotFoundException>(() => OfficeHelpers.Start("Ghosts.NotInstalled.Application", "NONE", out _));
+        Assert.Equal(ErrorCode.DependencyMissing, ErrorClassifier.FromException(e, ErrorCode.HandlerCrashed));
+    }
+
+    // command-line-args must be a list: a plain string makes every browser's driver setup throw before anything is
+    // started, on any machine, so the failed start must reach the server, not only app.log.
+    [Theory]
+    [InlineData(HandlerType.BrowserChrome, "Chrome")]
+    [InlineData(HandlerType.BrowserEdge, "Edge")]
+    [InlineData(HandlerType.BrowserFirefox, "Firefox")]
+    public async Task Browser_ThatCannotStart_IsReportedToTheServer(HandlerType type, string name)
+    {
+        var target = ErrorLog($"browser-start-{name}");
+        Program.Configuration ??= new ClientConfiguration(); // Firefox reads its install location from it first
+        var handler = new TimelineHandler
+        {
+            HandlerType = type,
+            HandlerArgs = new Dictionary<string, object> { ["command-line-args"] = "not-a-list" },
+            TimeLineEvents = new List<TimelineEvent>()
+        };
+        var timeline = new Timeline { Id = Guid.NewGuid() };
+        using var cts = new CancellationTokenSource();
+        BaseHandler browser = type switch
+        {
+            HandlerType.BrowserChrome => new BrowserChrome(timeline, handler, cts.Token),
+            HandlerType.BrowserEdge => new BrowserEdge(timeline, handler, cts.Token),
+            _ => new BrowserFirefox(timeline, handler, cts.Token)
+        };
+
+        // after a failed start RunOnce waits FailureDelay; cancelling ends that wait
+        var run = Task.Run(browser.Run);
+        SpinWait.SpinUntil(() => SentErrors(target, timeline.Id.ToString()).Length > 0, TimeSpan.FromSeconds(60));
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(10)); // also fails the test if Run crashed or ignored the cancel
+
+        var error = Assert.Single(SentErrors(target, timeline.Id.ToString()));
+        Assert.Equal(type.ToString(), error.Handler);
+        Assert.StartsWith($"{name} could not start: ", error.Message);
+        Assert.Contains("JArray instance expected", error.Message); // failed on the bad setting, not on a missing browser
     }
 
     [Fact]

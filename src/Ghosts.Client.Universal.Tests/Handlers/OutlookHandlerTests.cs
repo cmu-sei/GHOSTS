@@ -147,6 +147,46 @@ public class OutlookHandlerTests
         Assert.Contains("\"Message\":\"send: ", line);
     }
 
+    [Fact]
+    public void Outlook_Run_ReportsAFailedDownloadToTheServer()
+    {
+        var target = new MemoryTarget("outlook-download-errors") { Layout = "${message}" };
+        var config = LogManager.Configuration ?? new LoggingConfiguration();
+        config.AddRuleForAllLevels(target, "TIMELINE");
+        LogManager.Configuration = config;
+        var smtpHost = $"mail-{Guid.NewGuid():N}.example";
+        var handler = CreateHandler(new Dictionary<string, object> { ["smtp-host"] = smtpHost });
+        handler.TimeLineEvents[0].Command = "download";
+        handler.TimeLineEvents[0].CommandArgs = new List<object> { "Invoice", "", "*", Path.GetTempPath() };
+
+        new Outlook(CreateTimeline(), handler, CancellationToken.None).Run();
+
+        var line = Assert.Single(target.Logs, l => l.StartsWith("ERROR|") && l.Contains(smtpHost));
+        Assert.Contains("\"Handler\":\"Outlook\"", line);
+        Assert.Contains("\"Code\":\"ConnectionFailed\"", line);
+        Assert.Contains("\"Message\":\"download: ", line);
+    }
+
+    [Fact]
+    public void Outlook_Run_ReportsAFailedTargetedReadToTheServer()
+    {
+        var target = new MemoryTarget("outlook-read-errors") { Layout = "${message}" };
+        var config = LogManager.Configuration ?? new LoggingConfiguration();
+        config.AddRuleForAllLevels(target, "TIMELINE");
+        LogManager.Configuration = config;
+        var smtpHost = $"mail-{Guid.NewGuid():N}.example";
+        var handler = CreateHandler(new Dictionary<string, object> { ["smtp-host"] = smtpHost });
+        handler.TimeLineEvents[0].Command = "read";
+        handler.TimeLineEvents[0].CommandArgs = new List<object> { "Invoice", "boss@" };
+
+        new Outlook(CreateTimeline(), handler, CancellationToken.None).Run();
+
+        var line = Assert.Single(target.Logs, l => l.StartsWith("ERROR|") && l.Contains(smtpHost));
+        Assert.Contains("\"Handler\":\"Outlook\"", line);
+        Assert.Contains("\"Code\":\"ConnectionFailed\"", line);
+        Assert.Contains("\"Message\":\"read: ", line);
+    }
+
     [Theory]
     [InlineData("alice@example.com", "alice@example.com")]
     [InlineData("CurrentUser", "alice")]
