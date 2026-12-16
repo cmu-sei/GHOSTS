@@ -110,7 +110,7 @@ namespace Ghosts.Domain.Code
 
         public static void SetLocalTimeline(Timeline timeline, string path)
         {
-            ConfigManager.SaveConfig(timeline, path);
+            ConfigManager.SaveConfig(timeline, path, Formatting.Indented);
         }
     }
 }
