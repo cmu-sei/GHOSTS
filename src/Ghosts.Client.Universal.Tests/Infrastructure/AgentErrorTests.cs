@@ -67,20 +67,20 @@ public class AgentErrorTests
         Assert.Equal(ErrorCode.DependencyMissing, ErrorClassifier.FromException(e, ErrorCode.HandlerCrashed));
     }
 
-    // No browser exists at these paths, so the driver fails to start; that reaches the server, not only app.log.
+    // command-line-args must be a list: a plain string makes every browser's driver setup throw before anything is
+    // started, on any machine, so the failed start must reach the server, not only app.log.
     [Theory]
     [InlineData(HandlerType.BrowserChrome, "Chrome")]
     [InlineData(HandlerType.BrowserEdge, "Edge")]
     [InlineData(HandlerType.BrowserFirefox, "Firefox")]
-    public void Browser_ThatCannotStart_IsReportedToTheServer(HandlerType type, string name)
+    public async Task Browser_ThatCannotStart_IsReportedToTheServer(HandlerType type, string name)
     {
         var target = ErrorLog($"browser-start-{name}");
-        Program.Configuration ??= new ClientConfiguration();
-        Program.Configuration.FirefoxInstallLocation = "/nonexistent/firefox";
+        Program.Configuration ??= new ClientConfiguration(); // Firefox reads its install location from it first
         var handler = new TimelineHandler
         {
             HandlerType = type,
-            HandlerArgs = new Dictionary<string, object> { ["executable-location"] = "/nonexistent/browser" },
+            HandlerArgs = new Dictionary<string, object> { ["command-line-args"] = "not-a-list" },
             TimeLineEvents = new List<TimelineEvent>()
         };
         var timeline = new Timeline { Id = Guid.NewGuid() };
@@ -96,11 +96,12 @@ public class AgentErrorTests
         var run = Task.Run(browser.Run);
         SpinWait.SpinUntil(() => SentErrors(target, timeline.Id.ToString()).Length > 0, TimeSpan.FromSeconds(60));
         cts.Cancel();
-        run.Wait(TimeSpan.FromSeconds(10));
+        await run.WaitAsync(TimeSpan.FromSeconds(10)); // also fails the test if Run crashed or ignored the cancel
 
         var error = Assert.Single(SentErrors(target, timeline.Id.ToString()));
         Assert.Equal(type.ToString(), error.Handler);
         Assert.StartsWith($"{name} could not start: ", error.Message);
+        Assert.Contains("JArray instance expected", error.Message); // failed on the bad setting, not on a missing browser
     }
 
     [Fact]
