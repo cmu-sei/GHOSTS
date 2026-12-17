@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Ghosts.Client.Universal.Handlers;
@@ -232,5 +233,22 @@ public class BrowserCrawlHandlerTests
         Assert.IsType<WebDriverException>(exception);
 
         driver.Verify(d => d.Quit(), Times.Once);
+    }
+
+    [Fact]
+    public void Crawl_QuitFailing_KillsTheBrowser()
+    {
+        var handler = CreateHandler(HandlerType.Command, new Dictionary<string, object>());
+        var driver = new Mock<IWebDriver> { DefaultValue = DefaultValue.Mock };
+        driver.Setup(d => d.Quit()).Throws(new WebDriverException("driver connection broken"));
+        // stands in for the browser the driver started
+        using var browser = Process.Start(OperatingSystem.IsWindows()
+            ? new ProcessStartInfo("cmd", "/c ping -n 60 127.0.0.1")
+            : new ProcessStartInfo("sleep", "60"));
+        var crawl = new BrowserCrawl(CreateTimeline(), handler, CancellationToken.None) { Driver = driver.Object, _processId = browser!.Id };
+
+        Record.Exception(() => { crawl.Crawl(handler, handler.TimeLineEvents[0], "http://example.com"); });
+
+        Assert.True(browser.WaitForExit(5000));
     }
 }

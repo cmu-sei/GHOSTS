@@ -22,7 +22,7 @@ public class BrowserCrawl(Timeline entireTimeline, TimelineHandler timelineHandl
     private string _proxyLocalUrl = string.Empty;
     private int _siteDepthMax = 1;
     private int _siteDepthCurrent;
-    private int? _processId;
+    internal int? _processId;
 
     protected override Task RunOnce()
     {
@@ -78,6 +78,7 @@ public class BrowserCrawl(Timeline entireTimeline, TimelineHandler timelineHandl
                 break;
         }
 
+        var browserStarted = BaseBrowserHandler.GetProcessStartTime(_processId);
         try
         {
             Console.WriteLine($"{Environment.CurrentManagedThreadId} handle: {Driver.CurrentWindowHandle}");
@@ -126,7 +127,14 @@ public class BrowserCrawl(Timeline entireTimeline, TimelineHandler timelineHandl
         }
         finally
         {
-            Driver?.Quit(); // also on an early return or an error, so no browser is left open
+            try
+            {
+                Driver?.Quit(); // also on an early return or an error, so no browser is left open
+            }
+            finally
+            {
+                BaseBrowserHandler.KillProcessTree(_processId, browserStarted); // Quit() leaves the browser running when the driver connection is broken
+            }
         }
 
         return Task.CompletedTask;
