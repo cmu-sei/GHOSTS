@@ -34,7 +34,7 @@
             "blockimages": "true",
             "blockstyles": "true",
             "blockflash": "true",
-            "blockscripts": "true",
+            "blockscripts": "false",
             "stickiness": 75,
             "stickiness-depth-min": 5,
             "stickiness-depth-max": 10000,
