@@ -72,7 +72,8 @@ public class ChronicleResults(DbContext context, ChronicleClient chronicle)
                     await context.SaveChangesAsync(ct);
                 }
             }
-            catch (ChronicleException ex)
+            // Whatever stops one record's personas must not hold up the others', or the results and activity after them.
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _log.Warn($"Publishing generated personas to Chronicle record '{group.Key}': {ex.Message}; trying again later");
             }

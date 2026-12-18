@@ -216,6 +216,60 @@ public class ChronicleLinkTests
     }
 
     [Fact]
+    public async Task Npcs_an_earlier_ghosts_made_are_taken_for_who_they_are_and_nobody_is_made_again()
+    {
+        await using var context = TestDb.New("chronicle");
+        var handler = Handler(context);
+        await handler.HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+        // As the version before this one left them: no word of which persona or pool each is.
+        foreach (var npc in context.Npcs)
+        {
+            npc.ChroniclePersonaId = npc.ChroniclePoolId = null;
+            npc.ChroniclePersonaPublishedAt = null;
+        }
+        await context.SaveChangesAsync();
+
+        await handler.HandleAsync(Record, Entry(9, "world", "persona"), null, default);
+
+        var npcs = context.Npcs.ToList();
+        Assert.Equal(3, npcs.Count);
+        Assert.All(npcs, n => Assert.Equal("pool-office", n.ChroniclePoolId));
+        var master = Assert.Single(npcs, n => n.ChroniclePersonaId == "p-harbor-master");
+        Assert.Equal("Harbor Master", master.NpcProfile.Name.ToString());
+        Assert.NotNull(master.ChroniclePersonaPublishedAt);
+        // The pool's other two are GHOSTS's own people, and are published as such.
+        Assert.All(npcs.Where(n => n != master), n => Assert.StartsWith("ghosts-pool-office-", n.ChroniclePersonaId));
+        Assert.Equal(2, await Results(context).PublishAsync(default));
+    }
+
+    [Fact]
+    public async Task A_personas_mailbox_is_its_mail_account_wherever_it_is_listed_and_an_item_ghosts_cannot_read_stops_nothing()
+    {
+        await using var context = TestDb.New("chronicle");
+        var world = _chronicle.Record["world"]!.AsArray();
+        world.Add(Item("""{"kind":"service","id":"svc-chat","name":"Port chat","serviceType":"Chat","address":"chat.other.example"}"""));
+        world.Add(Item("""{"kind":"service","id":"svc-odd","name":"Odd","address":{"host":"odd.example"}}"""));
+        world.Add(Item("""{"kind":"organization","id":"org-odd","name":["not","a","name"]}"""));
+        world.Remove(world.Single(i => (string)i!["id"]! == "p-harbor-master"));
+        world.Add(Item("""{"kind":"persona","id":"p-harbor-master","name":"Harbor Master","role":"Harbor master","poolId":"pool-office","organizationId":"org-port","accounts":[{"serviceId":"svc-chat","username":"harbor_chat"},"odd",{"serviceId":"svc-mail","username":"harbor.master"}]}"""));
+        var built = _chronicle.Record["asBuilt"]!.AsArray();
+        built.Add(Item("""{"kind":"realization","id":"rz-ws-1","of":"host-ws","identifiers":{"hostname":"x1-ws-01","roles":"ghosts-client","vlan":20,"tags":["a"]}}"""));
+        built.Add(Item("""{"kind":"realization","id":"rz-odd","of":"host-odd","identifiers":"none"}"""));
+
+        await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+
+        var npcs = context.Npcs.ToList();
+        Assert.Equal(3, npcs.Count);
+        var master = npcs.Single(n => n.ChroniclePersonaId == "p-harbor-master");
+        Assert.Equal("harbor.master@bayport.example", master.NpcProfile.Email);
+        Assert.Equal("x1-ws-01", master.HostName);
+        Assert.All(npcs, n => Assert.EndsWith("@bayport.example", n.NpcProfile.Email));
+        // Results are still published when the record of one execution's personas cannot be read.
+        _chronicle.Record["world"] = "not a list";
+        Assert.Equal(0, await Results(context).PublishAsync(default));
+    }
+
+    [Fact]
     public async Task Executions_of_the_same_scenario_share_its_thin_scenario_row()
     {
         await using var context = TestDb.New("chronicle");
@@ -842,6 +896,7 @@ public class ChronicleLinkTests
             ["asBuilt"] = new JsonArray(Assignment("pe-news", "ghosts", "confirmed", "ghosts-news-report")), ["asRun"] = new JsonArray(), ["history"] = new JsonArray()
         };
         _chronicle.AnyRecord = true;
+        _chronicle.OtherRecords = _chronicle.Record.DeepClone().AsObject();
         var second = new ChronicleSummary("harbor-ttx-x2", "Second run", "execution", ["harbor-ttx"]);
         _chronicle.Streams["/api/chronicles/stream"] = string.Concat(new[] { Scenario, Record, second }.Select(r => Sse("chronicle", JsonSerializer.Serialize(r, ChronicleWire.Options)))) + Sse("ready", "3");
         foreach (var id in new[] { ExecutionId, second.Id })
@@ -859,6 +914,13 @@ public class ChronicleLinkTests
                 var entry = EntryJson(9, "asBuilt", "assignment", "revise", Assignment("pe-post", "ghosts", "confirmed", "ghosts-social-post"));
                 entry["itemId"] = "as-ghosts-pe-post";
                 entry["author"] = new JsonObject { ["app"] = "mission-control", ["actor"] = "planner", ["via"] = "person" };
+                // The first execution's record has it so; the second's still has the proposal.
+                lock (_chronicle.Record)
+                {
+                    var built = _chronicle.Record["asBuilt"]!.AsArray();
+                    built[built.IndexOf(built.Single(a => (string)a!["id"]! == "as-ghosts-pe-post"))] = entry["item"]!.DeepClone();
+                    _chronicle.Record["history"]!.AsArray().Add(entry.DeepClone());
+                }
                 _chronicle.Streams[$"/api/chronicles/{ExecutionId}/entries/stream"] += Sse("entry", entry.ToJsonString());
             }
             bool carried;
@@ -1247,6 +1309,9 @@ public class ChronicleLinkTests
         /// <summary>While true, the record is given under whichever id is asked for, as several executions of one scenario.</summary>
         public bool AnyRecord { get; set; }
 
+        /// <summary>What is given under any other id when set, so the other executions' records can differ from <see cref="Record"/>.</summary>
+        public JsonObject? OtherRecords { get; set; }
+
         /// <summary>How long reading a record takes.</summary>
         public TimeSpan ReadDelay { get; set; }
 
@@ -1309,7 +1374,7 @@ public class ChronicleLinkTests
                     lock (Requests) _reads--;
                 }
                 JsonObject copy;
-                lock (Record) copy = Record.DeepClone().AsObject();
+                lock (Record) copy = (OtherRecords ?? Record).DeepClone().AsObject();
                 copy["id"] = path.Split('/').Last();
                 return Json(HttpStatusCode.OK, copy.ToJsonString());
             }

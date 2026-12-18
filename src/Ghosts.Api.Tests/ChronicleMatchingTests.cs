@@ -640,6 +640,83 @@ public class ChronicleMatchingTests
     }
 
     [Fact]
+    public async Task A_confirmation_no_longer_standing_is_not_spread_and_one_spread_is_kept_whatever_becomes_of_another_execution()
+    {
+        await using var context = TestDb.New("matching");
+        Event("""{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour online","offset":"00:10:00"}""");
+        _model.Replies.Enqueue("""{"npc": true, "ref": "ghosts-social-post"}""");
+        await Matching(context).MatchAsync(Record, default);
+        await BuildAsync(context, Record);
+        var same = ExecutionRecord("harbor-ttx-x2");
+        var unwell = ExecutionRecord("harbor-ttx-x3");
+        foreach (var record in new[] { same, unwell })
+        {
+            await Matching(context).MatchAsync(record, default);
+            await BuildAsync(context, record);
+        }
+        JsonNode Of(ChronicleSummary record) => _chronicle.Part(record.Id, "asBuilt").Single(a => (string)a!["of"]! == "pe-rumour")!;
+
+        // A person confirmed it in the first and then took that back; GHOSTS hears the old confirmation only now.
+        const string confirmed = """{"kind":"assignment","id":"as-ghosts-pe-rumour","of":"pe-rumour","by":"ghosts","how":"Chat it","reference":"ghosts-chat-message","state":"confirmed"}""";
+        _chronicle.Revise(RecordId, "asBuilt", confirmed);
+        _chronicle.Revise(RecordId, "asBuilt", confirmed.Replace("\"confirmed\"", "\"proposed\""));
+        _chronicle.Posted.Clear();
+        await Matching(context).SpreadConfirmationAsync(Record, Confirmation(RecordId, confirmed, "mission-control", "person"), default);
+        Assert.Empty(_chronicle.Posted);
+        Assert.Equal("proposed", (string)Of(same)["state"]!);
+
+        // They confirm it again. One other execution's record takes nothing just now: that stops neither this record nor the other.
+        _chronicle.Revise(RecordId, "asBuilt", confirmed);
+        _chronicle.TakesNoEntriesOf.Add(unwell.Id);
+        await Matching(context).SpreadConfirmationAsync(Record, Confirmation(RecordId, confirmed, "mission-control", "person"), default);
+        Assert.Equal("confirmed", (string)Of(same)["state"]!);
+        Assert.Equal("proposed", (string)Of(unwell)["state"]!);
+
+        // The confirmation is the other execution's decision now: when its event loses its time and has it back, it is confirmed as it was.
+        var asked = _model.Requests.Count;
+        _chronicle.Revise(same.Id, "intent", """{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour online"}""");
+        await Matching(context).MatchAsync(same, default);
+        Assert.Equal("needsApproval", (string)Of(same)["state"]!);
+        _chronicle.Revise(same.Id, "intent", """{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour online","offset":"00:10:00"}""");
+        await Matching(context).MatchAsync(same, default);
+        Assert.Equal(("confirmed", "ghosts-chat-message"), ((string?)Of(same)["state"], (string?)Of(same)["reference"]));
+        Assert.Equal(asked, _model.Requests.Count);
+    }
+
+    [Fact]
+    public async Task An_event_from_a_person_ghosts_made_up_for_a_pool_is_ghostss_to_carry_out()
+    {
+        await using var context = TestDb.New("matching");
+        // GHOSTS published the pool member into the As Built; an event added later names them.
+        _chronicle.Add(RecordId, "asBuilt", """{"kind":"persona","id":"ghosts-pool-office-1a2b3c4d","name":"Dana Reyes","origin":"generated","poolId":"pool-office"}""");
+        Event("""{"kind":"plannedEvent","id":"pe-mail","title":"A note to the SOC","offset":"00:10:00","inject":{"channel":"email","from":"ghosts-pool-office-1a2b3c4d","to":["soc"],"content":"Is the port open?"}}""");
+
+        await Matching(context).MatchAsync(Record, default);
+
+        Assert.Equal(("confirmed", "ghosts-send-email"), ((string?)Assignment("pe-mail")!["state"], (string?)Assignment("pe-mail")!["reference"]));
+    }
+
+    [Fact]
+    public async Task A_scenario_record_that_does_not_take_a_retraction_is_not_forgotten_and_is_cleared_the_next_time()
+    {
+        await using var context = TestDb.New("matching");
+        _chronicle.Add(ScenarioId, "asBuilt", """{"kind":"assignment","id":"as-ghosts-pe-phish","of":"pe-phish","by":"ghosts","how":"Send email workflow","reference":"ghosts-send-email","state":"confirmed"}""");
+        context.ChronicleMatches.Add(new ChronicleMatch { ChronicleId = ScenarioId, PlannedEventId = "pe-phish", Fingerprint = "f", MatchedAt = DateTime.UtcNow });
+        await context.SaveChangesAsync();
+
+        // Another writer changed the assignment after GHOSTS read it: Chronicle refuses the retraction as stale.
+        _chronicle.StaleFor.Add(ScenarioId);
+        await Assert.ThrowsAsync<ChronicleException>(() => Matching(context).ClearScenarioAsync(Scenario, default));
+        Assert.Single(context.ChronicleMatches);
+        Assert.Single(_chronicle.Part(ScenarioId, "asBuilt"));
+
+        _chronicle.StaleFor.Remove(ScenarioId);
+        Assert.True(await Matching(context).ClearScenarioAsync(Scenario, default));
+        Assert.Empty(context.ChronicleMatches);
+        Assert.Empty(_chronicle.Part(ScenarioId, "asBuilt"));
+    }
+
+    [Fact]
     public async Task What_ghosts_left_on_a_scenario_record_is_cleared_once_and_a_scenario_it_kept_nothing_for_is_not_read()
     {
         await using var context = TestDb.New("matching");
@@ -1711,6 +1788,9 @@ public class ChronicleMatchingTests
         /// <summary>The records whose every entry is refused.</summary>
         public HashSet<string> TakesNoEntriesOf { get; } = [];
 
+        /// <summary>The records whose every entry is refused as stale, as when another writer changed the item first.</summary>
+        public HashSet<string> StaleFor { get; } = [];
+
         public List<JsonNode> Posted { get; } = [];
         public List<string> Requests { get; } = [];
 
@@ -1801,7 +1881,7 @@ public class ChronicleMatchingTests
             {
                 if (TakesNoEntries || TakesNoEntriesOf.Contains(id)) return Json(HttpStatusCode.ServiceUnavailable, """{"status":503}""");
                 var entry = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!.AsObject();
-                var refused = Apply(id, entry);
+                var refused = StaleFor.Contains(id) ? "STALE" : Apply(id, entry);
                 if (refused != null) return Json(HttpStatusCode.Conflict, new JsonObject { ["status"] = 409, ["code"] = refused }.ToJsonString());
                 Posted.Add(entry);
                 return Json(HttpStatusCode.Created, entry.ToJsonString());

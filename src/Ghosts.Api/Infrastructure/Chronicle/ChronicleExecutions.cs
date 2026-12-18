@@ -396,7 +396,7 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
         string MailDomain(PersonaAccount account)
         {
             if (account?.Username?.Split('@') is { Length: 2 } address) return address[1];
-            var service = account?.ServiceId != null && services.TryGetValue(account.ServiceId, out var named) ? named
+            var service = account != null && IsMail(account.ServiceId) ? services[account.ServiceId]
                 : services.Values.FirstOrDefault(v => string.Equals(v.ServiceType, "Email", StringComparison.OrdinalIgnoreCase));
             var host = service?.Address?.Trim().TrimEnd('.');
             if (string.IsNullOrEmpty(host)) return null;
@@ -405,6 +405,11 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
             return labels.Length > 2 ? string.Join('.', labels[1..]) : host;
         }
         var siteDomain = MailDomain(null);
+        bool IsMail(string serviceId) => serviceId != null && services.TryGetValue(serviceId, out var service)
+            && string.Equals(service.ServiceType, "Email", StringComparison.OrdinalIgnoreCase);
+        // A persona's mailbox, whichever of its accounts is listed first: the one on a mail service, else one that is a whole address.
+        PersonaAccount Mailbox(PersonaItem persona) =>
+            persona.Accounts.FirstOrDefault(a => IsMail(a.ServiceId)) ?? persona.Accounts.FirstOrDefault(a => a.Username.Contains('@'));
 
         NpcRecord Generate(string team, string name, string role, string organizationId, PersonaAccount account, string personaId, string poolId)
         {
@@ -437,12 +442,28 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
             return npc;
         }
 
+        // The NPCs an earlier GHOSTS made say nothing of whose they are: each is the persona it was named for, or a
+        // member of the pool its Team names, so none of them is made a second time.
+        foreach (var npc in existing.Where(n => n.ChroniclePersonaId == null))
+        {
+            var words = new[] { npc.NpcProfile?.Name?.First, npc.NpcProfile?.Name?.Last }.Where(w => !string.IsNullOrEmpty(w));
+            var persona = view.Personas.FirstOrDefault(p => p.Id != null && existing.All(n => n.ChroniclePersonaId != p.Id)
+                && string.Equals(string.Join(' ', NameWords(p)), string.Join(' ', words), StringComparison.OrdinalIgnoreCase));
+            var pool = persona != null
+                ? persona.PoolId != null ? pools.GetValueOrDefault(persona.PoolId) : null
+                : pools.Values.FirstOrDefault(p => p.Name != null && p.Name == npc.Team);
+            if (persona == null && pool == null) continue;
+            npc.ChroniclePoolId = pool?.Id;
+            npc.ChroniclePersonaId = persona?.Id ?? $"ghosts-{pool.Id}-{npc.Id.ToString("N")[..8]}";
+            npc.ChroniclePersonaPublishedAt = persona != null ? DateTime.UtcNow : null;
+        }
+
         foreach (var persona in view.Personas.Where(p => p.Id != null))
         {
             if (existing.Any(n => n.ChroniclePersonaId == persona.Id)) continue;
             var pool = persona.PoolId != null ? pools.GetValueOrDefault(persona.PoolId) : null;
             Generate(pool?.Name ?? persona.Role, string.Join(' ', NameWords(persona)), persona.Role ?? pool?.Role,
-                persona.OrganizationId ?? pool?.OrganizationId, persona.Accounts?.FirstOrDefault(), persona.Id, pool?.Id);
+                persona.OrganizationId ?? pool?.OrganizationId, Mailbox(persona), persona.Id, pool?.Id);
         }
 
         foreach (var pool in pools.Values)
@@ -454,9 +475,21 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
 
         Seat(existing.Concat(created).ToList(), view);
         if (created.Count == 0) return;
-        // People know the people they work with: links are made within an employer, not across the whole cast.
-        foreach (var colleagues in created.GroupBy(n => n.NpcProfile.Employment?.EmploymentRecords?.FirstOrDefault()?.Company ?? string.Empty))
+        // People know the people they work with: links are made within an organization, else within a pool, and
+        // among those of neither. Someone added later is also linked to one who was there already.
+        var personas = view.Personas.Where(p => p.Id != null).GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
+        string Colleagues(NpcRecord n)
+        {
+            var pool = n.ChroniclePoolId != null ? pools.GetValueOrDefault(n.ChroniclePoolId) : null;
+            return personas.GetValueOrDefault(n.ChroniclePersonaId ?? string.Empty)?.OrganizationId ?? pool?.OrganizationId ?? pool?.Id ?? string.Empty;
+        }
+        foreach (var colleagues in created.GroupBy(Colleagues))
+        {
             NpcCohortLinker.Link(context, colleagues.ToList());
+            var earlier = existing.Where(n => Colleagues(n) == colleagues.Key).ToList();
+            for (var i = 0; earlier.Count > 0 && i < colleagues.Count(); i++)
+                NpcCohortLinker.Link(context, [colleagues.ElementAt(i), earlier[i % earlier.Count]]);
+        }
         execution.Events.Add(new ExecutionEvent
         {
             Timestamp = DateTime.UtcNow,
@@ -476,9 +509,8 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
     {
         var taken = npcs.Where(n => n.HostName != null).Select(n => n.HostName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var free = view.Realizations
-            .Where(r => r.Identifiers != null && r.Identifiers.TryGetValue("hostname", out var hostname) && !string.IsNullOrEmpty(hostname)
-                        && r.Identifiers.TryGetValue("roles", out var roles) && roles.Split(',').Any(x => x.Trim() == "ghosts-client"))
-            .Select(r => (Hostname: r.Identifiers["hostname"], Pool: r.Identifiers.GetValueOrDefault("pool")))
+            .Where(r => !string.IsNullOrEmpty(r.Identifier("hostname")) && r.Identifier("roles")?.Split(',').Any(x => x.Trim() == "ghosts-client") == true)
+            .Select(r => (Hostname: r.Identifier("hostname"), Pool: r.Identifier("pool")))
             .Where(h => !taken.Contains(h.Hostname))
             .GroupBy(h => h.Hostname, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
         var waiting = npcs.Where(n => n.HostName == null)
@@ -492,6 +524,9 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
                 npc.MachineId = null;
                 free.RemoveAt(at);
             }
+        // Nothing is said before the network is built: no host is known yet, and nobody could be seated.
+        if (view.Realizations.Count > 0 && waiting.Count(n => n.HostName == null) is > 0 and var unseated)
+            _log.Warn($"{unseated} NPC(s) of '{view.Id}' have no machine: the record names no free host built with a GHOSTS client for them");
     }
 
     /// <summary>

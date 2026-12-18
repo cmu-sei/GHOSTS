@@ -212,9 +212,11 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
     /// proposed: it is confirmed as the person confirmed it, with the how and reference they chose. Anything else
     /// there was decided otherwise and is left alone. An execution matched later takes
     /// the confirmation when it is decided (<see cref="DecidedEarlierAsync"/>). What GHOSTS itself publishes is no
-    /// person's confirmation, so what this publishes is not spread again. An execution record that is gone, or that
-    /// Chronicle refuses the entry for, is passed over; a Chronicle that does not answer throws, and the entry is
-    /// heard again.
+    /// person's confirmation, so what this publishes is not spread again. The entry may be an old one, heard when a
+    /// record is followed from its start: it is spread only while the assignment still stands in this record as the person
+    /// confirmed it, so one retracted or changed since is not. The confirmation is kept as the other execution's decision, so GHOSTS
+    /// does not later publish its own proposal over it. Another execution's record that is gone, refuses the entry or
+    /// cannot be read is passed over and logged: it must not hold up this record's entries.
     /// </summary>
     public async Task SpreadConfirmationAsync(ChronicleSummary record, ChronicleEntry entry, CancellationToken ct)
     {
@@ -232,7 +234,10 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
 
         var view = await chronicle.GetRecordAsync(record.Id, ct);
         if (view.PlannedEvents.FirstOrDefault(p => p.Id == confirmed.Of) is not { } e) return;
+        var now = view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == confirmed.Of);
+        if (now is not { State: Confirmed } || now.How != confirmed.How || now.Reference != confirmed.Reference || ByGhosts(view, now.Id)) return;
         var fingerprint = Fingerprint(view, e);
+        var decision = new Decision(Confirmed, confirmed.How, confirmed.Reference);
         foreach (var id in others)
         {
             try
@@ -241,10 +246,17 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                 if (other.PlannedEvents.FirstOrDefault(p => p.Id == confirmed.Of) is not { } same || Fingerprint(other, same) != fingerprint) continue;
                 var copy = other.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == confirmed.Of);
                 if (copy is not { State: Proposed }) continue;
-                await PublishAsync(chronicle, other, confirmed.Of, copy, new Decision(Confirmed, confirmed.How, confirmed.Reference), ct);
+                // Kept before it is published, as any decision is: a later match publishes this, not the proposal it replaced.
+                if (await context.Set<ChronicleMatch>().FindAsync([id, confirmed.Of], ct) is { } match)
+                {
+                    match.DecidedFingerprint = fingerprint;
+                    match.Decision = JsonSerializer.Serialize(decision);
+                    await context.SaveChangesAsync(ct);
+                }
+                await PublishAsync(chronicle, other, confirmed.Of, copy, decision, ct);
                 _log.Info($"'{confirmed.Of}' was confirmed by a person in '{record.Id}'; GHOSTS confirms it in '{id}' too");
             }
-            catch (ChronicleException ex) when (ex.Status is >= 400 and < 500)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _log.Warn($"The confirmation of '{confirmed.Of}' in '{record.Id}' was not carried to '{id}': {ex.Message}");
             }
@@ -257,8 +269,9 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
     /// for its events and still waiting are set aside (and their events decided afresh in the scenario's executions
     /// that are not over), and the decisions, the cursor and a scenario row with no execution and no members that
     /// GHOSTS kept for it are removed. A scenario record GHOSTS kept nothing for is not
-    /// read. Once cleared there is nothing kept, so this is done once; a Chronicle that does not answer throws, and
-    /// it is done when the record is next heard of. True when something was cleared.
+    /// read. Once cleared there is nothing kept, so this is done once; a Chronicle that does not answer, or does not
+    /// take a retraction (another writer changed the assignment meanwhile), throws with everything kept, and it is
+    /// done when the record is next heard of. True when something was cleared.
     /// </summary>
     public async Task<bool> ClearScenarioAsync(ChronicleSummary record, CancellationToken ct)
     {
@@ -270,6 +283,7 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
             && !context.Set<Execution>().Any(e => e.ScenarioId == x.Id) && !context.Set<ScenarioMembership>().Any(m => m.ScenarioId == x.Id), ct);
         if (matches.Count == 0 && cursor == null && waiting.Count == 0 && row == null) return false;
 
+        ChronicleException refused = null;
         try
         {
             var view = await chronicle.GetRecordAsync(record.Id, ct);
@@ -281,7 +295,8 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                 }
                 catch (ChronicleException ex) when (ex.Status is >= 400 and < 500 and not 404)
                 {
-                    _log.Warn($"GHOSTS's assignment of '{assignment.Of}' stays on scenario record '{record.Id}': {ex.Message}");
+                    _log.Warn($"GHOSTS's assignment of '{assignment.Of}' stays on scenario record '{record.Id}' for now: {ex.Message}");
+                    refused = ex;
                 }
             }
         }
@@ -289,6 +304,9 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
         {
             // the record is gone from Chronicle, and its assignments with it
         }
+        // An assignment left there would be copied into every execution made of the scenario: nothing is forgotten
+        // until it is gone, so the record is cleared again when it is next heard of.
+        if (refused != null) throw refused;
 
         foreach (var draft in waiting)
             draft.Status = WorkflowDraft.Superseded;
