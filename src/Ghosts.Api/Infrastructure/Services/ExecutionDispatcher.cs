@@ -209,7 +209,7 @@ public class ExecutionDispatcher(DbContext context, IClientHubService clientHub,
     }
 
     /// <summary>An NPC on a registered machine: its pool role, the host it sits at (as reported, and by the host's own name), that host's segment, and the NPC's name.</summary>
-    private record Seat(Guid MachineId, string Team, string HostName, string Segment, string Name = null, string Npc = null);
+    private record Seat(Guid MachineId, string Team, string HostName, string Segment, string Name = null, string Npc = null, string PersonaId = null);
 
     /// <summary>
     /// The NPCs this run can reach: its pool NPCs on a machine, by MachineId or by a host name that a registered
@@ -234,7 +234,7 @@ public class ExecutionDispatcher(DbContext context, IClientHubService clientHub,
             }
             var host = npc.HostName ?? await MachineNameAsync(npc.MachineId.Value, ct);
             var known = host != null && hosts.TryGetValue(host, out var h) ? h : default;
-            seats.Add(new Seat(npc.MachineId.Value, npc.Team, host, known.Segment, known.Name, npc.NpcProfile?.Name?.ToString()));
+            seats.Add(new Seat(npc.MachineId.Value, npc.Team, host, known.Segment, known.Name, npc.NpcProfile?.Name?.ToString(), npc.ChroniclePersonaId));
         }
 
         var compilationId = await context.Set<ScenarioCompilation>()
@@ -269,7 +269,7 @@ public class ExecutionDispatcher(DbContext context, IClientHubService clientHub,
         bool Named(List<string> names, string value) =>
             value != null && names is { Count: > 0 } && names.Any(n => Terrain.EnclaveSliceMapper.Name(n, 40) == value);
         return seats.Where(s => In(targets.Pools, s.Team) || In(targets.Segments, s.Segment) || In(targets.Hosts, s.HostName) || Named(targets.Hosts, s.Name)
-                                || In(targets.Npcs, s.Npc));
+                                || In(targets.Npcs, s.PersonaId) || In(targets.Npcs, s.Npc));
     }
 
     /// <summary>Each host by the name a client reports: its own name and its segment as the document names them.</summary>

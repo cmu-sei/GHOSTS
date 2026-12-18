@@ -101,7 +101,8 @@ export class NpcProfileEditor implements OnInit {
       }),
       unitCountry: [p.unit?.country ?? ''],
       rank: this.fb.group({
-        branch: [p.rank?.branch ?? ''],
+        // A civilian has no rank; the branch a rank defaults to isn't theirs.
+        branch: [p.rank?.name ? (p.rank.branch ?? '') : ''],
         classification: [p.rank?.classification ?? ''],
         name: [p.rank?.name ?? ''],
         abbr: [p.rank?.abbr ?? ''],

@@ -110,6 +110,9 @@ namespace Ghosts.Api.Infrastructure.Data
                     ALTER TABLE executions ADD COLUMN IF NOT EXISTS chronicleactivityid INTEGER NOT NULL DEFAULT 0;
                     ALTER TABLE execution_timeline_items ADD COLUMN IF NOT EXISTS chronicleplannedeventid TEXT;
                     ALTER TABLE execution_timeline_items ADD COLUMN IF NOT EXISTS chroniclepublishedat TIMESTAMP WITHOUT TIME ZONE;
+                    ALTER TABLE npcs ADD COLUMN IF NOT EXISTS chroniclepersonaid TEXT;
+                    ALTER TABLE npcs ADD COLUMN IF NOT EXISTS chroniclepoolid TEXT;
+                    ALTER TABLE npcs ADD COLUMN IF NOT EXISTS chroniclepersonapublishedat TIMESTAMP WITHOUT TIME ZONE;
                     CREATE TABLE IF NOT EXISTS chronicle_cursors (
                         chronicleid TEXT NOT NULL,
                         sequence    BIGINT NOT NULL,

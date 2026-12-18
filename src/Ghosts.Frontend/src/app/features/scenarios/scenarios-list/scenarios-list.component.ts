@@ -51,11 +51,6 @@ export class ScenariosListComponent implements OnInit {
     this.loadScenarios();
   }
 
-  /** Whether the caller has this right on the scenario (an older API sends no rights: show everything). */
-  protected has(scenario: Scenario, right: string): boolean {
-    return !scenario.rights || scenario.rights.includes(right);
-  }
-
   /** A scenario from Mission Control: its executions are created and controlled there. */
   protected fromMissionControl(scenario: Scenario): boolean {
     return !!scenario.chronicleId;
@@ -84,13 +79,6 @@ export class ScenariosListComponent implements OnInit {
 
   protected viewScenario(id: number): void {
     this.router.navigate(['/scenarios', id]);
-  }
-
-  protected executeScenario(scenario: Scenario, event: Event): void {
-    event.stopPropagation();
-    this.router.navigate(['/executions/new'], {
-      queryParams: { scenarioId: scenario.id }
-    });
   }
 
   protected formatDate(date: Date): string {

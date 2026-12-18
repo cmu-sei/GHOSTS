@@ -30,7 +30,35 @@ namespace Ghosts.Animator.Models
 
         public string Username { get; set; }
 
+        /// <summary>
+        /// Military (the default) gives the NPC a U.S. service branch, unit and rank. Civilian gives none of those:
+        /// the NPC is whoever <see cref="FullName"/>, <see cref="Employer"/> and <see cref="JobTitle"/> say.
+        /// </summary>
+        [JsonConverter(typeof(StringEnumConverter))]
+        public NpcBackground Background { get; set; } = NpcBackground.Military;
+
+        /// <summary>The NPC's name, such as "Dana Whitlock". Random when empty.</summary>
+        public string FullName { get; set; }
+
+        /// <summary>Civilian only: who the NPC works for now. A random company when empty.</summary>
+        public string Employer { get; set; }
+
+        /// <summary>Civilian only: the NPC's current job. Random when empty.</summary>
+        public string JobTitle { get; set; }
+
+        /// <summary>Civilian only: the mailbox name before the @, such as "dana.whitlock". Made from the name when empty.</summary>
+        public string MailUsername { get; set; }
+
+        /// <summary>Civilian only: the employer's mail and workstation domain, such as "kbwa.org". Made from the employer when empty.</summary>
+        public string Domain { get; set; }
+
         public IEnumerable<PreferenceOption> PreferenceSettings { get; set; }
+    }
+
+    public enum NpcBackground
+    {
+        Military = 0,
+        Civilian = 1
     }
 
     public class PreferenceOption

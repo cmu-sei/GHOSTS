@@ -101,17 +101,6 @@
         <i class="fas fa-eye"></i>
         View
       </button>
-      @if (has(scenario, 'run') && !fromMissionControl(scenario)) {
-      <button
-        mat-button
-        color="accent"
-        [disabled]="!scenario.publishedAt"
-        [title]="scenario.publishedAt ? '' : 'A draft cannot be executed'"
-        (click)="executeScenario(scenario, $event)">
-        <i class="fas fa-play"></i>
-        Execute
-      </button>
-      }
     </mat-card-actions>
   </mat-card>
   }

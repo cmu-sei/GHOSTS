@@ -30,10 +30,6 @@ export class ScenarioViewComponent implements OnInit {
   protected readonly error = signal<string | null>(null);
 
   protected readonly fromMissionControl = computed(() => !!this.scenario()?.chronicleId);
-  protected readonly canRun = computed(() => {
-    const s = this.scenario();
-    return !!s && !s.chronicleId && !!s.publishedAt && (!s.rights || s.rights.includes('run'));
-  });
   protected readonly canManage = computed(() => {
     const rights = this.scenario()?.rights;
     return !rights || rights.includes('manage');
@@ -56,9 +52,5 @@ export class ScenarioViewComponent implements OnInit {
 
   protected backToList(): void {
     this.router.navigate(['/scenarios']);
-  }
-
-  protected execute(): void {
-    this.router.navigate(['/executions/new'], { queryParams: { scenarioId: this.scenario()!.id } });
   }
 }

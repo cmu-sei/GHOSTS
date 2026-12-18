@@ -20,16 +20,18 @@ using NLog;
 namespace Ghosts.Api.Infrastructure.Chronicle;
 
 /// <summary>
-/// Decides how GHOSTS will carry out a record's planned events, and publishes each decision as an assignment by ghosts.
+/// Decides how GHOSTS will carry out an execution record's planned events, and publishes each decision as an
+/// assignment by ghosts. A scenario record is left alone: nothing is decided, asked or published for it.
 /// Only NPC activity is GHOSTS's: an event whose actor (inject.from, or an influence actor) is a persona or pool of the
 /// record. An event from anyone else is left alone. An NPC event's channel and action are matched against the workflow
 /// catalog, then against what NPCs do on their machines; a match is confirmed. An event that names no actor is prose,
 /// and a model (when one is configured) chooses from the catalog; its choice is proposed. When nothing fits an NPC event,
 /// a model drafts a workflow, and the assignment needs approval. An NPC event with no time GHOSTS can keep is not
 /// scheduled, and its assignment says so. Each event is decided again only when it changes, and an assignment a person
-/// confirmed is never overwritten while GHOSTS can carry the event out. A decision is stored before it is published and
-/// kept, so one Chronicle did not take, or one for an event that lost its time and has it back, is published again as
-/// it was, without asking a model again.
+/// confirmed is never overwritten while GHOSTS can carry the event out. An event that an earlier execution of the same
+/// scenario has as it is here is not decided again: GHOSTS's assignment of it there is published here. A decision is
+/// stored before it is published and kept, so one Chronicle did not take, or one for an event that lost its time and
+/// has it back, is published again as it was, without asking a model again.
 /// </summary>
 public class ChronicleMatching(DbContext context, ChronicleClient chronicle, WorkflowDrafts drafts,
     IAuthoringModel model, IOptions<ScenarioAuthoringOptions> modelOptions)
@@ -91,13 +93,16 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
 
     /// <summary>
     /// Decides every planned event of the record that is new or changed since it was last decided, publishes what
-    /// changed, and retracts GHOSTS's assignments of events that are gone. An execution record's events copied from its
-    /// scenario, and decided there, are not decided again when their assignments were copied with them. False when an
-    /// event was left undecided (a model call failed, or its draft was not kept), to be decided on the record's next change.
+    /// changed, and retracts GHOSTS's assignments of events that are gone. An event decided in an earlier execution of
+    /// the record's scenario, and unchanged since, takes that decision (<see cref="DecidedEarlierAsync"/>). Nothing is
+    /// done for a record that is not an execution's. False when an event was left undecided (a model call failed, or
+    /// its draft was not kept), to be decided on the record's next change.
     /// </summary>
     public async Task<bool> MatchAsync(ChronicleSummary record, CancellationToken ct)
     {
+        if (!record.IsExecution) return true;
         var all = true;
+        var earlier = new Dictionary<string, ChronicleRecordView>();
         var view = await chronicle.GetRecordAsync(record.Id, ct);
         var catalog = await drafts.CatalogAsync(ct);
         var matches = context.Set<ChronicleMatch>();
@@ -108,23 +113,11 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
             var fingerprint = Fingerprint(view, e);
             var mine = known.FirstOrDefault(m => m.PlannedEventId == e.Id);
             var current = view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == e.Id);
-            // Decided in the scenario and copied with its assignment. One decided there after the copy was made came
-            // with no assignment, so it is decided here.
-            var copied = mine?.Fingerprint == null && Copied(view, e, fingerprint);
-            if (mine?.Fingerprint == fingerprint || copied)
+            if (mine?.Fingerprint == fingerprint)
             {
-                // A copy is noted here as matched, so it stays so whatever is written to its assignment later.
-                if (copied)
-                {
-                    if (mine == null) matches.Add(mine = new ChronicleMatch { ChronicleId = record.Id, PlannedEventId = e.Id });
-                    mine.Fingerprint = fingerprint;
-                    mine.DecidedFingerprint = mine.Decision = null;
-                    mine.MatchedAt = DateTime.UtcNow;
-                    await context.SaveChangesAsync(ct);
-                }
-                // A copy made while its drafted workflow waited is decided where the draft is; the decision is brought here.
-                if (record.ScenarioId != null)
-                    await drafts.ResolveCopyAsync(view, current, ct);
+                // An assignment that waits for a drafted workflow is settled by what became of the draft, which may be
+                // another execution's.
+                await drafts.ResolveCopyAsync(view, current, ct);
                 continue;
             }
 
@@ -146,7 +139,7 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                 }
                 else if (mine != null && mine.DecidedFingerprint == fingerprint)
                 {
-                    (decided, decision) = await DecidedBeforeAsync(mine, catalog, ct);
+                    (decided, decision) = await DecidedBeforeAsync(record, e.Id, mine.Decision == null ? null : JsonSerializer.Deserialize<Decision>(mine.Decision), catalog, ct);
                 }
 
                 if (!decided)
@@ -158,7 +151,8 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                     }
                     else
                     {
-                        (decided, decision) = await DecideAsync(view, e, catalog, ct);
+                        (decided, decision) = await DecidedEarlierAsync(record, e, fingerprint, catalog, earlier, ct);
+                        if (!decided) (decided, decision) = await DecideAsync(view, e, catalog, ct);
                         if (!decided)
                         {
                             all = false;
@@ -207,21 +201,123 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
         if (cursor == null) context.Set<ChronicleCursor>().Add(cursor = new ChronicleCursor { ChronicleId = record.Id, UpdatedAt = DateTime.UtcNow });
         cursor.MatchedSequence = Math.Max(cursor.MatchedSequence, view.LastSequence);
         await context.SaveChangesAsync(ct);
-        await drafts.SettleCopiesAsync(record.Id, ct);
+        await drafts.SettleCopiesAsync(record.Id, record.ScenarioId, ct);
         return all;
     }
 
     /// <summary>
-    /// The decision last made in full for the event as it is now, which is made again with no model asked: Chronicle
-    /// did not take it, or the event lost its time for a while and has it back. A drafted workflow a person has
-    /// approved since carries the event out, and one they rejected leaves it to nobody, as when they decided. Decided
-    /// is false when the draft was set aside since, so the event is decided afresh.
+    /// A person confirmed GHOSTS's proposed assignment of an event in one execution: the same is confirmed in the
+    /// scenario's other executions that are not over, so executions made together are not each confirmed by hand.
+    /// Only where the event is as it is here (its fingerprint) and GHOSTS's assignment of it there is still only
+    /// proposed: it is confirmed as the person confirmed it, with the how and reference they chose. Anything else
+    /// there was decided otherwise and is left alone. An execution matched later takes
+    /// the confirmation when it is decided (<see cref="DecidedEarlierAsync"/>). What GHOSTS itself publishes is no
+    /// person's confirmation, so what this publishes is not spread again. An execution record that is gone, or that
+    /// Chronicle refuses the entry for, is passed over; a Chronicle that does not answer throws, and the entry is
+    /// heard again.
     /// </summary>
-    private async Task<(bool Decided, Decision Decision)> DecidedBeforeAsync(ChronicleMatch mine, IReadOnlyList<WorkflowCatalogEntry> catalog, CancellationToken ct)
+    public async Task SpreadConfirmationAsync(ChronicleSummary record, ChronicleEntry entry, CancellationToken ct)
     {
-        var decision = mine.Decision == null ? null : JsonSerializer.Deserialize<Decision>(mine.Decision);
+        if (!record.IsExecution || record.ScenarioId == null) return;
+        if (entry.Kind != "assignment" || entry.Op is not ("add" or "revise") || entry.Item is not { } json) return;
+        if (entry.Author is null or { App: ChronicleWire.App, Via: not "person" }) return;
+        var confirmed = json.Deserialize<AssignmentItem>(ChronicleWire.Options);
+        if (confirmed is not { By: ChronicleWire.App, State: Confirmed, Of: not null }) return;
+
+        var over = new[] { ExecutionStatus.Completed, ExecutionStatus.Failed, ExecutionStatus.Cancelled };
+        var others = await context.Set<Execution>()
+            .Where(x => x.ChronicleId != null && x.ChronicleId != record.Id && x.Scenario.ChronicleId == record.ScenarioId && !over.Contains(x.Status))
+            .Select(x => x.ChronicleId).ToListAsync(ct);
+        if (others.Count == 0) return;
+
+        var view = await chronicle.GetRecordAsync(record.Id, ct);
+        if (view.PlannedEvents.FirstOrDefault(p => p.Id == confirmed.Of) is not { } e) return;
+        var fingerprint = Fingerprint(view, e);
+        foreach (var id in others)
+        {
+            try
+            {
+                var other = await chronicle.GetRecordAsync(id, ct);
+                if (other.PlannedEvents.FirstOrDefault(p => p.Id == confirmed.Of) is not { } same || Fingerprint(other, same) != fingerprint) continue;
+                var copy = other.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == confirmed.Of);
+                if (copy is not { State: Proposed }) continue;
+                await PublishAsync(chronicle, other, confirmed.Of, copy, new Decision(Confirmed, confirmed.How, confirmed.Reference), ct);
+                _log.Info($"'{confirmed.Of}' was confirmed by a person in '{record.Id}'; GHOSTS confirms it in '{id}' too");
+            }
+            catch (ChronicleException ex) when (ex.Status is >= 400 and < 500)
+            {
+                _log.Warn($"The confirmation of '{confirmed.Of}' in '{record.Id}' was not carried to '{id}': {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Clears what GHOSTS left on a scenario record when it still acted on scenarios: its assignments there are
+    /// retracted (Chronicle copies a scenario's assignments into every execution made of it), the workflows drafted
+    /// for its events and still waiting are set aside (and their events decided afresh in the scenario's executions
+    /// that are not over), and the decisions, the cursor and a scenario row with no execution and no members that
+    /// GHOSTS kept for it are removed. A scenario record GHOSTS kept nothing for is not
+    /// read. Once cleared there is nothing kept, so this is done once; a Chronicle that does not answer throws, and
+    /// it is done when the record is next heard of. True when something was cleared.
+    /// </summary>
+    public async Task<bool> ClearScenarioAsync(ChronicleSummary record, CancellationToken ct)
+    {
+        if (record.IsExecution) return false;
+        var matches = await context.Set<ChronicleMatch>().Where(m => m.ChronicleId == record.Id).ToListAsync(ct);
+        var cursor = await context.Set<ChronicleCursor>().FindAsync([record.Id], ct);
+        var waiting = await context.Set<WorkflowDraft>().Where(d => d.ChronicleId == record.Id && d.Status == WorkflowDraft.Pending).ToListAsync(ct);
+        var row = await context.Set<Scenario>().FirstOrDefaultAsync(x => x.ChronicleId == record.Id && x.Author == "chronicle"
+            && !context.Set<Execution>().Any(e => e.ScenarioId == x.Id) && !context.Set<ScenarioMembership>().Any(m => m.ScenarioId == x.Id), ct);
+        if (matches.Count == 0 && cursor == null && waiting.Count == 0 && row == null) return false;
+
+        try
+        {
+            var view = await chronicle.GetRecordAsync(record.Id, ct);
+            foreach (var assignment in view.Assignments.Where(a => a.By == ChronicleWire.App && a.Of != null).ToList())
+            {
+                try
+                {
+                    await PublishAsync(chronicle, view, assignment.Of, assignment, null, ct);
+                }
+                catch (ChronicleException ex) when (ex.Status is >= 400 and < 500 and not 404)
+                {
+                    _log.Warn($"GHOSTS's assignment of '{assignment.Of}' stays on scenario record '{record.Id}': {ex.Message}");
+                }
+            }
+        }
+        catch (ChronicleException ex) when (ex.Status == 404)
+        {
+            // the record is gone from Chronicle, and its assignments with it
+        }
+
+        foreach (var draft in waiting)
+            draft.Status = WorkflowDraft.Superseded;
+        // An execution that is not over may hold a copy of an assignment that waited for one of those drafts, which
+        // nobody can approve now: its event is forgotten there, so the execution's next match decides it afresh.
+        var drafted = waiting.Select(d => d.PlannedEventId).Distinct().ToList();
+        var over = new[] { ExecutionStatus.Completed, ExecutionStatus.Failed, ExecutionStatus.Cancelled };
+        var running = context.Set<Execution>().Where(e => e.ChronicleId != null && e.Scenario.ChronicleId == record.Id && !over.Contains(e.Status)).Select(e => e.ChronicleId);
+        context.Set<ChronicleMatch>().RemoveRange(await context.Set<ChronicleMatch>()
+            .Where(m => drafted.Contains(m.PlannedEventId) && running.Contains(m.ChronicleId)).ToListAsync(ct));
+        context.Set<ChronicleMatch>().RemoveRange(matches);
+        if (cursor != null) context.Set<ChronicleCursor>().Remove(cursor);
+        if (row != null) context.Set<Scenario>().Remove(row);
+        await context.SaveChangesAsync(ct);
+        _log.Info($"Cleared what GHOSTS kept for scenario record '{record.Id}': GHOSTS acts on executions only");
+        return true;
+    }
+
+    /// <summary>
+    /// A decision made before for the event as it is now, which is made again with no model asked: Chronicle did not
+    /// take it, the event lost its time for a while and has it back, or it was made in an earlier execution of the
+    /// scenario. A drafted workflow a person has approved since carries the event out, and one they rejected leaves it
+    /// to nobody, as when they decided; one still waiting is waited for, whichever execution of the scenario it was
+    /// drafted in. Decided is false when the draft was set aside since, so the event is decided afresh.
+    /// </summary>
+    private async Task<(bool Decided, Decision Decision)> DecidedBeforeAsync(ChronicleSummary record, string plannedEventId, Decision decision, IReadOnlyList<WorkflowCatalogEntry> catalog, CancellationToken ct)
+    {
         if (decision is not { State: NeedsApproval, Reference: not null }) return (true, decision);
-        switch (await drafts.StatusAsync(mine.ChronicleId, mine.PlannedEventId, decision.Reference, ct))
+        switch (await drafts.StatusAsync(record.Id, record.ScenarioId, plannedEventId, decision.Reference, ct))
         {
             case WorkflowDraft.Pending: return (true, decision);
             case WorkflowDraft.Rejected: return (true, null);
@@ -229,6 +325,46 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                 return (true, new Decision(Confirmed, How(entry), entry.Ref));
             default: return (false, null);
         }
+    }
+
+    /// <summary>
+    /// What GHOSTS decided for the event in an earlier execution of the record's scenario, so that nobody is asked, and
+    /// no person has to confirm or approve, the same thing once per execution. It is taken from the execution last
+    /// matched that has the event, by its id, as it is here (its fingerprint): the decision is GHOSTS's assignment of
+    /// the event as that record has it now, with its state, how and reference, so one a person confirmed there is
+    /// confirmed here, and none there is none here. One that waits for a drafted workflow is settled as in
+    /// <see cref="DecidedBeforeAsync"/>, so the draft is approved once for every execution. Decided is false when there
+    /// is no such execution, or its record is gone or no longer has the event so, and the event is decided afresh.
+    /// <paramref name="earlier"/> keeps the records read during one match.
+    /// </summary>
+    private async Task<(bool Decided, Decision Decision)> DecidedEarlierAsync(ChronicleSummary record, PlannedEventItem e, string fingerprint,
+        IReadOnlyList<WorkflowCatalogEntry> catalog, Dictionary<string, ChronicleRecordView> earlier, CancellationToken ct)
+    {
+        if (record.ScenarioId == null) return (false, null);
+        var executions = drafts.RecordsOf(record.ScenarioId);
+        var match = await context.Set<ChronicleMatch>()
+            .Where(m => m.ChronicleId != record.Id && m.PlannedEventId == e.Id && m.Fingerprint == fingerprint && executions.Contains(m.ChronicleId))
+            .OrderByDescending(m => m.MatchedAt).FirstOrDefaultAsync(ct);
+        if (match == null) return (false, null);
+
+        if (!earlier.TryGetValue(match.ChronicleId, out var view))
+        {
+            try
+            {
+                view = await chronicle.GetRecordAsync(match.ChronicleId, ct);
+            }
+            catch (ChronicleException ex) when (ex.Status == 404)
+            {
+                // the record is gone from Chronicle, so nothing is known of its assignments
+            }
+            earlier[match.ChronicleId] = view;
+        }
+
+        if (view?.PlannedEvents.FirstOrDefault(p => p.Id == e.Id) is not { } same || Fingerprint(view, same) != fingerprint) return (false, null);
+        var assignment = view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == e.Id);
+        var decided = await DecidedBeforeAsync(record, e.Id, assignment == null ? null : new Decision(assignment.State, assignment.How, assignment.Reference), catalog, ct);
+        if (decided.Decided) _log.Info($"'{e.Id}' in '{record.Id}' was decided in '{match.ChronicleId}'; GHOSTS decides the same here");
+        return decided;
     }
 
     /// <summary>
@@ -320,26 +456,6 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
         var actorIsNotNpc = actor != null && !IsNpc(view, actor) ? true : (bool?)null;
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             JsonSerializer.Serialize(new { e.Title, e.Inject, e.Influence, e.Cyber, e.ExpectedResponse, actorIsNotNpc, unscheduled = e.Unscheduled }, ChronicleWire.Options))));
-    }
-
-    /// <summary>
-    /// Whether an execution record's event came from its scenario with GHOSTS's assignment of it, and is as it came.
-    /// Such an event was decided in the scenario and is not decided here, whatever has become of the scenario or of
-    /// the assignment since (one retracted here, as when its draft was rejected or set aside, stays retracted). The
-    /// record's own history says so: Chronicle copies the scenario's World, then its events, then its assignments,
-    /// each as an add. So the event's add is followed by an add of GHOSTS's assignment of it, and the event as added,
-    /// among the personas and pools added before it, has the fingerprint it has now. An assignment GHOSTS added here
-    /// itself has a match of its own, and is not asked about.
-    /// </summary>
-    private static bool Copied(ChronicleRecordView view, PlannedEventItem e, string fingerprint)
-    {
-        if (!view.IsExecution || view.History == null) return false;
-        var came = view.History.Where(h => h.ItemId == e.Id && h.Op == "add" && h.Item != null).OrderBy(h => h.Sequence).LastOrDefault();
-        if (came?.Item is not { } item) return false;
-        var assigned = view.History.Any(h => h.Sequence > came.Sequence && h.Kind == "assignment" && h.Op == "add"
-                                             && Text(h.Item, "of") == e.Id && Text(h.Item, "by") == ChronicleWire.App);
-        var world = view.History.Where(h => h.Sequence < came.Sequence && h.Part == "world" && h.Op == "add").Select(h => h.Item).OfType<JsonElement>().ToList();
-        return assigned && Fingerprint(view with { World = world }, item.Deserialize<PlannedEventItem>(ChronicleWire.Options)) == fingerprint;
     }
 
     /// <summary>Whether GHOSTS wrote the item last, so a change of mind may replace it.</summary>

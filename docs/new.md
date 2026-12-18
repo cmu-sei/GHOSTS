@@ -3,8 +3,11 @@
 ## Version 9.8
 
 - **Mission Control**: scenarios are now built in Mission Control, and GHOSTS' own scenario builder and its AI
-  authoring are removed. Scenarios already in GHOSTS stay listed, viewable and runnable, but can't be changed here.
-  GHOSTS follows Mission Control's executions through [Chronicle](core/api/chronicle.md), shows how each of their
+  authoring are removed. Scenarios already in GHOSTS stay listed and viewable, but can't be changed or executed here:
+  `POST /api/executions` and the Execute buttons are gone, and executions come only from Mission Control.
+  GHOSTS follows Mission Control's executions through [Chronicle](core/api/chronicle.md) and acts on execution records
+  only: it decides how to carry out an execution's events in the execution's record, and a later execution of the same
+  scenario takes what was decided for an earlier one. It shows how each of their
   events maps, and holds drafted workflows for approval on the Workflows page. The `ScenarioAuthoring` section now
   only names the model used to match events and draft workflows (`Region`, `Model`, `RequestTimeoutSeconds`).
 - **Platform**: the API, Pandora, and the Universal client target .NET 11; the frontend is on Angular 22.

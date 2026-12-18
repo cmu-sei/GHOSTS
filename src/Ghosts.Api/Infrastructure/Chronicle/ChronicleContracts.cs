@@ -97,6 +97,9 @@ public record ChronicleRecordView(
     public List<AssignmentItem> Assignments => Of<AssignmentItem>(AsBuilt, "assignment");
     public List<PersonaItem> Personas => Of<PersonaItem>(World, "persona");
     public List<PersonaPoolItem> PersonaPools => Of<PersonaPoolItem>(World, "personaPool");
+    public List<OrganizationItem> Organizations => Of<OrganizationItem>(World, "organization");
+    public List<ServiceItem> Services => Of<ServiceItem>(World, "service");
+    public List<RealizationItem> Realizations => Of<RealizationItem>(AsBuilt, "realization");
     public List<MilestoneItem> Milestones => Of<MilestoneItem>(AsRun, "milestone");
 
     /// <summary>The planned events GHOSTS carries out: those with a confirmed assignment by ghosts.</summary>
@@ -168,6 +171,19 @@ public record AssignmentItem(string Id, string Of, string By, string How = null,
 /// <summary>Start, pause, resume or end.</summary>
 public record MilestoneItem(string Id, string Type, DateTimeOffset At, string Note = null);
 
-public record PersonaItem(string Id, string Name, string Role = null, string PoolId = null);
+/// <summary>A person of the scenario: who they are, who they work for, and their account on each service.</summary>
+public record PersonaItem(string Id, string Name, string Role = null, string PoolId = null, string OrganizationId = null,
+    string Description = null, List<PersonaAccount> Accounts = null, string Origin = null);
 
-public record PersonaPoolItem(string Id, string Name, string Role = null, int Count = 0);
+/// <summary>A persona's account on one service; the username may be a whole address.</summary>
+public record PersonaAccount(string ServiceId, string Username);
+
+/// <summary>Many people described once. GHOSTS makes up the members its personas don't already fill.</summary>
+public record PersonaPoolItem(string Id, string Name, string Role = null, int Count = 0, string OrganizationId = null, string Description = null);
+
+public record OrganizationItem(string Id, string Name);
+
+/// <summary>What a World host became on the range: the builder's identifiers for it (hostname, roles, pool).</summary>
+public record RealizationItem(string Id, string Of = null, Dictionary<string, string> Identifiers = null);
+
+public record ServiceItem(string Id, string Name = null, string ServiceType = null, string Address = null);

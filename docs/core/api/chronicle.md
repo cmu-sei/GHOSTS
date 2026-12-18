@@ -4,6 +4,10 @@ Chronicle holds the record of a scenario and of each of its executions (spec 0.4
 plan there and controls each execution. GHOSTS follows Chronicle, carries out the events assigned to it, and publishes
 what happened. GHOSTS never calls Mission Control, and Mission Control never calls GHOSTS.
 
+GHOSTS acts on execution records only. It does nothing with a scenario record: it does not follow its entries, decide
+its events, ask a model about it, draft for it or publish into it, and it makes no scenario row for it. It only
+remembers the scenario's name, for the row its executions go under.
+
 GHOSTS has its own small client for Chronicle's HTTP API, in `src/Ghosts.Api/Infrastructure/Chronicle`. Its image build
 can't see the Ranger repo, so it doesn't use `Chronicle.Client`.
 
@@ -20,24 +24,36 @@ and `Chronicle__ApiKey`.
 
 ## What GHOSTS reads
 
-- **`GET /api/chronicles/stream`:** the stream of records. GHOSTS follows the entries of every record it hears of that
-  isn't archived.
-- **`GET /api/chronicles/{id}/entries/stream?audience=designer&after={n}`:** each record's entries. GHOSTS keeps the last
+- **`GET /api/chronicles/stream`:** the stream of records. GHOSTS follows the entries of every execution record
+  (`role: execution`) it hears of that isn't archived.
+- **`GET /api/chronicles/{id}/entries/stream?audience=designer&after={n}`:** each execution record's entries. GHOSTS keeps the last
   entry it handled in `chronicle_cursors`, so after a restart it carries on from there. An entry it hears twice changes
   nothing.
-- **`GET /api/chronicles/{id}?audience=designer`:** the whole record, when GHOSTS decides how to carry out its events,
-  builds an execution or brings its timeline up to date.
+- **`GET /api/chronicles/{id}?audience=designer`:** the whole execution record, when GHOSTS decides how to carry out
+  its events, builds an execution or brings its timeline up to date. It reads an earlier execution's record the same
+  way when a later one takes its decisions (below), and a scenario's record only for its name, when an execution is
+  heard of before its scenario.
+
+GHOSTS acts on execution records only. An earlier GHOSTS also decided the events of scenario records, and Chronicle
+copies a scenario's assignments into every execution made of it. So for a scenario record GHOSTS still keeps something
+for (a decision in `chronicle_matches`, a cursor, a workflow drafted for one of its events and still waiting, or a
+scenario row with no execution and no members), it reads the record once, retracts its own assignments there, sets
+those drafts aside, and removes what it kept. An event whose assignment waited for such a draft in an execution that
+is not over is decided afresh there. After that the scenario record is not read again, and a scenario record GHOSTS
+never acted on is not read at all.
 
 GHOSTS reads as `designer`, since Mission Control marks some scenario types' events designer-only and GHOSTS must see an
 event to carry it out. The Integration role gives its key that rung.
 
 ## Deciding how GHOSTS carries out events
 
-For each record's planned events, GHOSTS decides which are NPC activity and how it will carry each out. It publishes
-each decision into the same record as an As Built `assignment` with `by: ghosts` (id `as-ghosts-{plannedEventId}`).
-It does this when it first follows a record, and again whenever a planned event, a persona or a persona pool is added,
-changed or removed. Mission Control writes a scenario's record after every edit, so GHOSTS waits until a record's
-entries have been quiet for five seconds and then decides once, from the record as it stands.
+For each execution record's planned events, GHOSTS decides which are NPC activity and how it will carry each out. It
+publishes each decision into the same record as an As Built `assignment` with `by: ghosts` (id
+`as-ghosts-{plannedEventId}`). It does this when it first follows a record, and again whenever a planned event, a
+persona or a persona pool is added, changed or removed. A record may be written many times in a row, so GHOSTS waits
+until a record's entries have been quiet for five seconds and then decides once, from the record as it stands. Since
+the decisions are made after the execution record exists, an execution started at once has no items until they are
+made; an item whose time has passed by then is carried out as soon as it is made.
 
 - **Whose event it is.** An event whose actor (`inject.from`, or `influence.actorId`) is a persona or persona pool of the
   record, by id or name, is NPC activity. An event from anyone else is left alone: it gets no assignment from GHOSTS. A
@@ -74,10 +90,34 @@ that is removed has its assignment retracted, any draft waiting for it set aside
 event that is put back is decided again. An assignment of GHOSTS's that a person has confirmed is kept as the person
 left it.
 
-An execution record carries the assignments copied from its scenario, and its execution uses those: only
-`state: confirmed` ones become items. Events the scenario record already decided, and whose assignments were copied,
-are not decided again. An event decided in the scenario after the execution record was made has no copied assignment, so
-it is decided in the execution's record, as is an event added during the execution.
+An execution uses the assignments in its own record: only `state: confirmed` ones become items. Chronicle copies a
+scenario's As Built into each execution record, so an assignment by someone else (exercise control, say) arrives with
+the record; GHOSTS writes none to a scenario record, so its own are always made in the execution's.
+
+### One decision for every execution of a scenario
+
+A scenario is executed many times, and a person should not confirm or approve the same thing once for each. So before
+GHOSTS decides an event in full, it looks for an earlier execution of the same scenario (the same `seededFrom`) that
+GHOSTS has built and that has the event, by its id, with the same fingerprint. It takes the one matched last, reads that
+record, and publishes GHOSTS's assignment of the event there, as it is now, into the new record: the same `state`,
+`how` and `reference`. No model is asked and nothing is drafted.
+
+- A `confirmed` assignment is published as `confirmed`, whether GHOSTS or a person confirmed it there.
+- A `proposed` one is published as `proposed`. When a person confirms it in one execution, GHOSTS confirms it the same
+  way (their `how` and `reference`) in the scenario's other executions that are not over, where the event is as it
+  is there and GHOSTS's assignment is still only `proposed`; executions made after that take it when they are
+  decided. So executions made together are confirmed once. What GHOSTS publishes itself is no person's
+  confirmation and is not carried further.
+- One that waits for a drafted workflow (`needsApproval`) waits for the same draft here. There is still one draft, and
+  approving or rejecting it settles every execution that waits for it (below). If the draft was approved meanwhile the
+  assignment is published as `confirmed`; if it was rejected, nothing is published.
+- When the earlier execution has no assignment by GHOSTS for the event (GHOSTS left it alone, its draft was rejected,
+  or a person retracted it), none is published here.
+- When the event is not as any earlier execution has it, or the earlier record is gone from Chronicle or no longer has
+  the event so, it is decided afresh as above.
+
+Executions of one scenario are matched one at a time, so several made together still share one decision: the first is
+decided, and the rest take it.
 
 ### Drafts wait for a person
 
@@ -98,29 +138,29 @@ or has changed or gone since, is refused (409) until the event is that again. A 
 Approving the same draft again doesn't import it a second time. It publishes the assignment again, in case that
 failed the first time, and settles the copies again. A draft's `assignmentConfirmedAt` is empty until Chronicle has
 taken the confirmation in the draft's own record, and the frontend offers **Confirm assignment** for an approved draft
-until then. It says nothing of the copies in execution records, which are settled on their own (below). Approving
+until then. It says nothing of the copies in the scenario's other execution records, which are settled on their own
+(below). Approving
 again is not refused when the event has changed since: nothing is published for the changed event, which GHOSTS
 decides when it next matches the record, so `assignmentConfirmedAt` stays as it was, and a copy is confirmed only in
 an execution record whose event is still what the draft was made for.
 
-Chronicle copies a scenario's assignments into an execution record once, when the record is made. So approving or
-rejecting a draft also confirms or retracts the copies of its assignment that still need approval in the scenario's
-execution records that are not over, and an execution record GHOSTS first hears of later is brought up to date when
-its events are matched. A draft that is set aside, because its event was removed from the scenario or changed so that
-something else carries it out, can no longer be approved, so the copies of its assignment are retracted the same way.
-A copy that could not be reached then is tried again each time the scenario's record is matched, until every one is
-settled. A draft keeps waiting, with its copies, while its event only has no time; and when an event's time is cleared
-and set again with nothing else changed, GHOSTS makes the decision it made before, a person's approval or rejection
-of a draft included, without asking a model again.
-GHOSTS knows a copied event from the execution record's own history: the event was added, then GHOSTS's assignment
-of it, and the event is still as it was added. It doesn't decide such an event again.
+A draft is made in the record of the execution that first needed it, and the scenario's other executions that have
+the same event wait for the same draft: each has its own assignment naming it, a copy. So approving or rejecting a
+draft also confirms or retracts the copies that still need approval in the scenario's other execution records that
+are not over, and an execution record GHOSTS first matches later takes the decision as it then stands. A draft that
+is set aside, because its event was removed from the record it was made in or changed there so that something else
+carries it out, can no longer be approved, so the copies of its assignment are retracted the same way. A copy that
+could not be reached then is tried again each time the draft's record is matched, until every one is settled, and a
+copy is settled whenever its own record is matched. A draft keeps waiting, with its copies, while its event only has
+no time; and when an event's time is cleared and set again with nothing else changed, GHOSTS makes the decision it made
+before, a person's approval or rejection of a draft included, without asking a model again.
 
 ## An execution record
 
 The first entry GHOSTS hears of an execution record (`role: execution`) makes a GHOSTS execution from it:
 
 - **The scenario.** It goes under one thin scenario row for each Chronicle scenario (`scenarios.chronicleid`, the
-  record's `seededFrom`). Permissions, duration and NPC seating all hang off a scenario. The row has no timeline of its
+  record's `seededFrom`), made when the scenario's first execution is built. Permissions, duration and NPC seating all hang off a scenario. The row has no timeline of its
   own, and nobody is made its owner: an Administrator adds its members. The API refuses to delete it (409).
 - **The timeline.** GHOSTS adds an item for each planned event that has an `assignment` with `by: ghosts` and
   `state: confirmed`. Nothing else becomes an item: the other events are for someone else to carry out. The item's time
@@ -133,7 +173,22 @@ The first entry GHOSTS hears of an execution record (`role: execution`) makes a 
   the execution's NPCs: the one playing the persona the event is from, or the members of the pool it is from, and a
   browser opens the address the event names. `execution_timeline_items.chronicleplannedeventid` records which event each item came from.
 - **The NPCs.** GHOSTS creates one NPC for each persona in the World, named as the persona. Each persona pool also gets
-  enough NPCs to make up its count. Their team is the pool's name.
+  enough NPCs to make up its count. Their team is the pool's name (a persona in no pool has its role as its team).
+  Each NPC is who the record says: its employer is the persona's or pool's organization, its job is their role, and
+  its mail address and workstation username are the persona's account (a made-up member's come from its name and the
+  mail service's domain). None gets a military branch, unit or rank. `npcs.chroniclepersonaid` and
+  `npcs.chroniclepoolid` record which persona and pool each NPC came from, and an event from a persona goes to the
+  NPC with that persona id.
+- **Where each NPC sits.** When the record gains the hosts that were built (`realization` items in As Built), each
+  NPC without a machine is given one whose identifiers' `roles` name `ghosts-client`, by its `hostname`, which is the
+  name the client on it reports. One NPC per host: a host whose `pool` identifier is a pool's id goes to that pool's
+  members first, and the scenario's named people are seated before made-up ones. A seat once given is kept, and
+  NPCs beyond the hosts there are stay unseated.
+- **The people GHOSTS makes up.** Each pool member GHOSTS invents is published to the execution's As Built as a
+  `persona` with `origin: generated`, its `poolId`, and the pool's role and organization. They are new for every
+  execution.
+- **People added later.** A persona added, or a pool whose count grows, after the execution was built gets its NPCs
+  then. An NPC is never removed.
 
 If the record has already ended by the time GHOSTS hears of it, GHOSTS builds nothing.
 

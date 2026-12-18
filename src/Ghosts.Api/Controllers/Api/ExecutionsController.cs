@@ -139,30 +139,6 @@ public class ExecutionsController : ControllerBase
         }
     }
 
-    // POST: api/executions
-    [SignedIn]
-    [HttpPost]
-    public async Task<ActionResult<ExecutionDto>> CreateExecution(CreateExecutionDto dto, CancellationToken ct)
-    {
-        // Running a scenario needs Owner or Deployer on it, or Range Operator
-        if (ScenarioAccess.Refusal(await _access.CheckScenarioAsync(User, dto.ScenarioId, ScenarioRight.Run, ct)) is { } refused)
-            return (ActionResult)refused;
-        try
-        {
-            var execution = await _executionService.CreateAsync(dto, ct);
-            return CreatedAtAction(nameof(GetExecution), new { id = execution.Id }, await WithRights(MapToDto(execution)));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(new { error = ex.Message });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error creating execution");
-            return StatusCode(500, new { error = "Error creating execution" });
-        }
-    }
-
     // PUT: api/executions/5
     [ExecutionAccess(ScenarioRight.Run)]
     [HttpPut("{id}")]
