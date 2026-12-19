@@ -22,7 +22,7 @@ public class BrowserCrawl(Timeline entireTimeline, TimelineHandler timelineHandl
     private string _proxyLocalUrl = string.Empty;
     private int _siteDepthMax = 1;
     private int _siteDepthCurrent;
-    private int? _processId;
+    internal int? _processId;
 
     protected override Task RunOnce()
     {
@@ -73,53 +73,70 @@ public class BrowserCrawl(Timeline entireTimeline, TimelineHandler timelineHandl
             case HandlerType.BrowserFirefox:
                 Driver = BrowserFirefox.GetDriver(handler, out _processId);
                 break;
+            case HandlerType.BrowserEdge:
+                Driver = BrowserEdge.GetDriver(handler, out _processId);
+                break;
         }
 
-        Console.WriteLine($"{Environment.CurrentManagedThreadId} handle: {Driver.CurrentWindowHandle}");
-
-        if (handler.HandlerArgs.TryGetValue("stickiness", out var v1))
+        var browserStarted = BaseBrowserHandler.GetProcessStartTime(_processId);
+        try
         {
-            int.TryParse(v1.ToString(), out _stickiness);
-        }
+            Console.WriteLine($"{Environment.CurrentManagedThreadId} handle: {Driver.CurrentWindowHandle}");
 
-        if (handler.HandlerArgs.TryGetValue("crawl-site-depth", out var v2))
-        {
-            int.TryParse(v2.ToString(), out _siteDepthMax);
-        }
-
-        if (handler.HandlerArgs.TryGetValue("crawl-proxy-local-url", out var v3))
-        {
-            _proxyLocalUrl = v3.ToString();
-        }
-
-        _pageBrowseCount = 0;
-        var config = RequestConfiguration.Load(handler, site);
-        _linkManager = new LinkManager(0);
-        if (config.Uri.IsWellFormedOriginalString())
-        {
-            var started = DateTime.UtcNow;
-            MakeRequest(config);
-            Report(new ReportItem
+            if (handler.HandlerArgs.TryGetValue("stickiness", out var v1))
             {
-                Handler = handler.HandlerType.ToString(),
-                Command = timelineEvent.Command,
-                Arg = config.ToString(),
-                Trackable = timelineEvent.TrackableId,
-                StartedUtc = started,
-                ProcessId = _processId
-            });
-            _siteDepthCurrent += 1;
+                int.TryParse(v1.ToString(), out _stickiness);
+            }
 
-            if (_siteDepthCurrent >= _siteDepthMax)
-                return Task.CompletedTask;
+            if (handler.HandlerArgs.TryGetValue("crawl-site-depth", out var v2))
+            {
+                int.TryParse(v2.ToString(), out _siteDepthMax);
+            }
 
-            GetAllLinks(config, true);
-            CrawlAllLinks(config, handler, timelineEvent, true);
+            if (handler.HandlerArgs.TryGetValue("crawl-proxy-local-url", out var v3))
+            {
+                _proxyLocalUrl = v3.ToString();
+            }
+
+            _pageBrowseCount = 0;
+            var config = RequestConfiguration.Load(handler, site);
+            _linkManager = new LinkManager(0);
+            if (config.Uri.IsWellFormedOriginalString())
+            {
+                var started = DateTime.UtcNow;
+                MakeRequest(config);
+                Report(new ReportItem
+                {
+                    Handler = handler.HandlerType.ToString(),
+                    Command = timelineEvent.Command,
+                    Arg = config.ToString(),
+                    Trackable = timelineEvent.TrackableId,
+                    StartedUtc = started,
+                    ProcessId = _processId
+                });
+                _siteDepthCurrent += 1;
+
+                if (_siteDepthCurrent >= _siteDepthMax)
+                    return Task.CompletedTask;
+
+                GetAllLinks(config, true);
+                CrawlAllLinks(config, handler, timelineEvent, true);
+            }
+
+            _log.Trace($"Run complete for {site}");
+        }
+        finally
+        {
+            try
+            {
+                Driver?.Quit(); // also on an early return or an error, so no browser is left open
+            }
+            finally
+            {
+                BaseBrowserHandler.KillProcessTree(_processId, browserStarted); // Quit() leaves the browser running when the driver connection is broken
+            }
         }
 
-        Driver.Close();
-        Driver.Quit();
-        _log.Trace($"Run complete for {site}");
         return Task.CompletedTask;
     }
 

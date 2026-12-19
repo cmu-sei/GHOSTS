@@ -2,10 +2,14 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
+using System.Threading.Tasks;
 using Ghosts.Client.Universal.Handlers;
 using Ghosts.Client.Universal.TimelineManager;
 using Ghosts.Domain;
+using Moq;
+using OpenQA.Selenium;
 using Xunit;
 
 namespace Ghosts.Client.Universal.Tests.Handlers;
@@ -143,5 +147,108 @@ public class BrowserCrawlHandlerTests
 
         Assert.Null(crawlHandler.Driver);
         Assert.Null(crawlHandler.Js);
+    }
+
+    private sealed class CountingBrowser(Timeline timeline, TimelineHandler handler)
+        : BaseBrowserHandler(timeline, handler, CancellationToken.None)
+    {
+        private int _running;
+        public int MostAtOnce;
+        public int Finished;
+
+        protected override Task RunOnce() => Task.CompletedTask;
+
+        // a crawl that outlasts the 5-second gap between starting two sites
+        internal override void LaunchThread(TimelineHandler handler, TimelineEvent timelineEvent, string site)
+        {
+            var running = Interlocked.Increment(ref _running);
+            lock (this) MostAtOnce = Math.Max(MostAtOnce, running);
+            Thread.Sleep(TimeSpan.FromSeconds(6));
+            Interlocked.Decrement(ref _running);
+            Interlocked.Increment(ref Finished);
+        }
+    }
+
+    [Fact]
+    public void ExecuteEvents_Crawl_RunsAtMostCrawlTasksMaximumAtOnce()
+    {
+        var handler = CreateHandler(handlerArgs: new Dictionary<string, object> { ["crawl-tasks-maximum"] = "1" });
+        handler.TimeLineEvents[0].CommandArgs = new List<object> { "http://a.example", "http://b.example" };
+        var browser = new CountingBrowser(CreateTimeline(), handler);
+
+        browser.ExecuteEvents(handler);
+
+        Assert.Equal(1, browser.MostAtOnce);
+    }
+
+    [Fact]
+    public void ExecuteEvents_Crawl_WaitsForCrawlsLeftWhenTheSitesRunOut()
+    {
+        var handler = CreateHandler(handlerArgs: new Dictionary<string, object> { ["crawl-tasks-maximum"] = "2" });
+        var browser = new CountingBrowser(CreateTimeline(), handler);
+
+        browser.ExecuteEvents(handler);
+
+        Assert.Equal(1, browser.Finished);
+    }
+
+    // Edge had no case in Crawl, so its driver stayed null and the crawl died on a NullReferenceException.
+    // Here no Edge can start, so the crawl must fail starting it instead.
+    [Fact]
+    public void Crawl_OnEdge_StartsAnEdgeDriver()
+    {
+        var handler = CreateHandler(HandlerType.BrowserEdge, new Dictionary<string, object> { ["executable-location"] = "/nonexistent/msedge" });
+        var crawl = new BrowserCrawl(CreateTimeline(), handler, CancellationToken.None);
+
+        var exception = Record.Exception(() => { crawl.Crawl(handler, handler.TimeLineEvents[0], "http://example.com"); });
+
+        Assert.NotNull(exception);
+        Assert.IsNotType<NullReferenceException>(exception);
+    }
+
+    // crawl-site-depth defaults to 1, so this crawl ends on the early return after the first page.
+    // Command is not a browser type, so Crawl keeps the driver set here.
+    [Fact]
+    public void Crawl_ReturningEarly_QuitsTheDriver()
+    {
+        var handler = CreateHandler(HandlerType.Command, new Dictionary<string, object>());
+        var driver = new Mock<IWebDriver> { DefaultValue = DefaultValue.Mock };
+        var crawl = new BrowserCrawl(CreateTimeline(), handler, CancellationToken.None) { Driver = driver.Object };
+
+        crawl.Crawl(handler, handler.TimeLineEvents[0], "http://example.com");
+
+        driver.Verify(d => d.Quit(), Times.Once);
+    }
+
+    [Fact]
+    public void Crawl_Failing_QuitsTheDriver()
+    {
+        var handler = CreateHandler(HandlerType.Command, new Dictionary<string, object>());
+        var driver = new Mock<IWebDriver>();
+        driver.Setup(d => d.CurrentWindowHandle).Throws(new WebDriverException("browser gone"));
+        var crawl = new BrowserCrawl(CreateTimeline(), handler, CancellationToken.None) { Driver = driver.Object };
+
+        var exception = Record.Exception(() => { crawl.Crawl(handler, handler.TimeLineEvents[0], "http://example.com"); });
+
+        Assert.IsType<WebDriverException>(exception);
+
+        driver.Verify(d => d.Quit(), Times.Once);
+    }
+
+    [Fact]
+    public void Crawl_QuitFailing_KillsTheBrowser()
+    {
+        var handler = CreateHandler(HandlerType.Command, new Dictionary<string, object>());
+        var driver = new Mock<IWebDriver> { DefaultValue = DefaultValue.Mock };
+        driver.Setup(d => d.Quit()).Throws(new WebDriverException("driver connection broken"));
+        // stands in for the browser the driver started
+        using var browser = Process.Start(OperatingSystem.IsWindows()
+            ? new ProcessStartInfo("cmd", "/c ping -n 60 127.0.0.1")
+            : new ProcessStartInfo("sleep", "60"));
+        var crawl = new BrowserCrawl(CreateTimeline(), handler, CancellationToken.None) { Driver = driver.Object, _processId = browser!.Id };
+
+        Record.Exception(() => { crawl.Crawl(handler, handler.TimeLineEvents[0], "http://example.com"); });
+
+        Assert.True(browser.WaitForExit(5000));
     }
 }

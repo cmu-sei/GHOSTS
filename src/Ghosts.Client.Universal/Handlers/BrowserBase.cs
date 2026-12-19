@@ -85,10 +85,17 @@ public abstract class BaseBrowserHandler(Timeline timeline, TimelineHandler hand
         _blogHelper = null;
     }
 
-    private Task LaunchThread(TimelineHandler handler, TimelineEvent timelineEvent, string site)
+    // Runs one site's crawl in its own browser. Its errors are logged here: nothing else observes the crawl task.
+    internal virtual void LaunchThread(TimelineHandler handler, TimelineEvent timelineEvent, string site)
     {
-        var o = new BrowserCrawl(this.Timeline, handler, this.Token);
-        return o.Crawl(handler, timelineEvent, site);
+        try
+        {
+            new BrowserCrawl(this.Timeline, handler, this.Token).Crawl(handler, timelineEvent, site);
+        }
+        catch (Exception e)
+        {
+            _log.Error($"Crawl of {site} failed: {e}");
+        }
     }
 
     public void ExecuteEvents(TimelineHandler handler)
@@ -127,20 +134,20 @@ public abstract class BaseBrowserHandler(Timeline timeline, TimelineHandler hand
                             int.TryParse(v2.ToString(), out taskMax);
                         }
 
-                        var i = 0;
+                        var crawls = new List<Task>();
                         foreach (var site in timelineEvent.CommandArgs)
                         {
-                            Task.Factory.StartNew(() => LaunchThread(handler, timelineEvent, site.ToString()));
+                            crawls.Add(Task.Factory.StartNew(() => LaunchThread(handler, timelineEvent, site.ToString()), TaskCreationOptions.LongRunning));
                             if (Token.WaitHandle.WaitOne(5000)) Token.ThrowIfCancellationRequested();
-                            i++;
 
-                            if (i >= taskMax)
+                            if (crawls.Count >= taskMax)
                             {
-                                Task.WaitAll();
-                                i = 0;
+                                Task.WaitAll(crawls.ToArray(), Token); // at most crawl-tasks-maximum browsers at once
+                                crawls.Clear();
                             }
                         }
 
+                        Task.WaitAll(crawls.ToArray(), Token); // so the next event or loop starts with none running
                         break;
                     case "outlook":
                         if (!OutlookAbort)
