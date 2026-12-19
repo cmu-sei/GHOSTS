@@ -54,9 +54,8 @@ public class ChronicleResults(DbContext context, ChronicleClient chronicle)
                 var view = await chronicle.GetRecordAsync(group.Key, ct);
                 var pools = view.PersonaPools.Where(p => p.Id != null).GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
                 var mail = view.Services.FirstOrDefault(v => string.Equals(v.ServiceType, "Email", StringComparison.OrdinalIgnoreCase))?.Id;
-                foreach (var row in group)
+                foreach (var npc in group.Select(row => row.Npc))
                 {
-                    var npc = row.Npc;
                     var pool = npc.ChroniclePoolId != null ? pools.GetValueOrDefault(npc.ChroniclePoolId) : null;
                     var id = npc.ChroniclePersonaId;
                     var job = npc.NpcProfile?.Employment?.EmploymentRecords?.FirstOrDefault()?.JobTitle;

@@ -454,7 +454,7 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
                 : pools.Values.FirstOrDefault(p => p.Name != null && p.Name == npc.Team);
             if (persona == null && pool == null) continue;
             npc.ChroniclePoolId = pool?.Id;
-            npc.ChroniclePersonaId = persona?.Id ?? $"ghosts-{pool.Id}-{npc.Id.ToString("N")[..8]}";
+            npc.ChroniclePersonaId = persona?.Id ?? $"ghosts-{npc.ChroniclePoolId}-{npc.Id.ToString("N")[..8]}";
             npc.ChroniclePersonaPublishedAt = persona != null ? DateTime.UtcNow : null;
         }
 

@@ -182,10 +182,10 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
                     using var scope = scopes.CreateScope();
                     var handler = scope.ServiceProvider.GetRequiredService<ChronicleExecutions>();
                     var more = await handler.HandleAsync(record, entry, ScenarioName(record), ct);
-                    if (more && entry.Kind == "assignment")
-                        // A confirmation that did not reach every other execution is carried again later, as it stands then.
-                        if ((await scope.ServiceProvider.GetRequiredService<ChronicleMatching>().SpreadConfirmationAsync(record, entry, ct)).Count > 0)
-                            _unspread[$"{record.Id}/{sequence}"] = (record, entry, DateTime.UtcNow, SettleDelay);
+                    // A confirmation that did not reach every other execution is carried again later, as it stands then.
+                    if (more && entry.Kind == "assignment"
+                        && (await scope.ServiceProvider.GetRequiredService<ChronicleMatching>().SpreadConfirmationAsync(record, entry, ct)).Count > 0)
+                        _unspread[$"{record.Id}/{sequence}"] = (record, entry, DateTime.UtcNow, SettleDelay);
                     if (more && ChronicleMatching.Concerns(entry))
                         _unsettled.AddOrUpdate(record.Id, (record, entry, DateTime.UtcNow), (_, was) => (record, was.Entry == null ? null : entry, DateTime.UtcNow));
                     await handler.AdvanceAsync(record.Id, sequence, ct);
