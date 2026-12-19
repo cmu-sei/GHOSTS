@@ -107,7 +107,8 @@ record, and publishes GHOSTS's assignment of the event there, as it is now, into
   way (their `how` and `reference`) in the scenario's other executions that are not over, where the event is as it
   is there and GHOSTS's assignment is still only `proposed`; executions made after that take it when they are
   decided. So executions made together are confirmed once. What GHOSTS publishes itself is no person's
-  confirmation and is not carried further.
+  confirmation and is not carried further. A confirmation is carried only while it stands: one since taken back or
+  changed in its own record is not. An execution whose record did not take it is matched again, which publishes it.
 - One that waits for a drafted workflow (`needsApproval`) waits for the same draft here. There is still one draft, and
   approving or rejecting it settles every execution that waits for it (below). If the draft was approved meanwhile the
   assignment is published as `confirmed`; if it was rejected, nothing is published.
@@ -175,8 +176,9 @@ The first entry GHOSTS hears of an execution record (`role: execution`) makes a 
 - **The NPCs.** GHOSTS creates one NPC for each persona in the World, named as the persona. Each persona pool also gets
   enough NPCs to make up its count. Their team is the pool's name (a persona in no pool has its role as its team).
   Each NPC is who the record says: its employer is the persona's or pool's organization, its job is their role, and
-  its mail address and workstation username are the persona's account (a made-up member's come from its name and the
-  mail service's domain). None gets a military branch, unit or rank. `npcs.chroniclepersonaid` and
+  its mail address and workstation username are the persona's account on the mail service, whichever of its accounts
+  that is (a made-up member's, and those of a persona with no such account, come from the name and the mail
+  service's domain). None gets a military branch, unit or rank. `npcs.chroniclepersonaid` and
   `npcs.chroniclepoolid` record which persona and pool each NPC came from, and an event from a persona goes to the
   NPC with that persona id.
 - **Where each NPC sits.** When the record gains the hosts that were built (`realization` items in As Built), each
@@ -188,7 +190,8 @@ The first entry GHOSTS hears of an execution record (`role: execution`) makes a 
   `persona` with `origin: generated`, its `poolId`, and the pool's role and organization. They are new for every
   execution.
 - **People added later.** A persona added, or a pool whose count grows, after the execution was built gets its NPCs
-  then. An NPC is never removed.
+  then. An NPC is never removed. NPCs an earlier GHOSTS made for the execution, which don't say which persona or
+  pool they came from, are taken as that persona's (by name) or that pool's (by team) and not made again.
 
 If the record has already ended by the time GHOSTS hears of it, GHOSTS builds nothing.
 
