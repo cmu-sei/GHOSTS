@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/img/ghosts_new.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
   
@@ -64,7 +64,7 @@
   
   
 
-<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-QXR9QHNERH"),document.addEventListener("DOMContentLoaded",(function(){document.forms.search&&document.forms.search.query.addEventListener("blur",(function(){this.value&&e("event","search",{search_term:this.value})}));document$.subscribe((function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",(function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)})),t.hidden=!1})),location$.subscribe((function(t){e("config","G-QXR9QHNERH",{page_path:t.pathname})}))}));var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-QXR9QHNERH",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-QXR9QHNERH"),document.addEventListener("DOMContentLoaded",function(){document.forms.search&&document.forms.search.query.addEventListener("blur",function(){this.value&&e("event","search",{search_term:this.value})});document$.subscribe(function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)}),t.hidden=!1}),location$.subscribe(function(t){e("config","G-QXR9QHNERH",{page_path:t.pathname})})});var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-QXR9QHNERH",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
   
     <script>"undefined"!=typeof __md_analytics&&__md_analytics()</script>
   
@@ -2501,16 +2501,18 @@ npm<span class="w"> </span><span class="nb">test</span><span class="w">         
 <h3 id="scenarios">Scenarios<a class="headerlink" href="#scenarios" title="Permanent link">&para;</a></h3>
 <p>Scenarios are built in Mission Control, not here. The Scenarios page lists the scenarios GHOSTS holds, read-only:</p>
 <ul>
-<li>A scenario made in GHOSTS before can be viewed (its timeline, parameters and technical environment) and still executed.</li>
-<li>A scenario from Mission Control is the thin row GHOSTS keeps for its executions. It is marked <strong>Mission Control</strong>,
-  names its Chronicle record, and has no Execute button: its executions are created and controlled in Mission Control.</li>
+<li>A scenario made in GHOSTS before can be viewed (its timeline, parameters and technical environment). It can no
+  longer be executed: executions come only from Mission Control.</li>
+<li>A scenario from Mission Control is the thin row GHOSTS keeps for its executions, made when GHOSTS builds the first of
+  them: a scenario that has not been executed is not listed. It is marked <strong>Mission Control</strong> and names its Chronicle
+  record. Its executions are created and controlled in Mission Control.</li>
 <li>An Owner manages the scenario's members on its <strong>Members</strong> tab.</li>
 </ul>
 <h3 id="executions">Executions<a class="headerlink" href="#executions" title="Permanent link">&para;</a></h3>
-<p>Follow executions live. An execution is either made here from a scenario GHOSTS holds, or comes from Mission Control
-through Chronicle (see <a href="../api/chronicle/">Chronicle</a>).</p>
+<p>Follow executions live. An execution comes from Mission Control through Chronicle (see <a href="../api/chronicle/">Chronicle</a>);
+one made in GHOSTS before is still listed, but none can be made here.</p>
 <ul>
-<li>Create an execution from a scenario made in GHOSTS; start, pause, stop, cancel or delete it</li>
+<li>Start, pause, stop, cancel or delete an execution that was made in GHOSTS before</li>
 <li>Tabs for Timeline, Overview, Events, Metrics, NPCs, and Terrain</li>
 <li>Set and clear flags; mark manual timeline items complete</li>
 <li>Open the run on a full-screen map</li>
