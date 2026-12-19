@@ -672,12 +672,20 @@ public class ChronicleMatchingTests
         Assert.Equal("confirmed", (string)Of(same)["state"]!);
         Assert.Equal("proposed", (string)Of(unwell)["state"]!);
 
-        // The one it did not reach is named, to be matched again; taking entries again, that match confirms it there, with nobody asked.
+        // The one it did not reach is named, to be carried again. Before that happens a person there turns the proposal
+        // down: matching it again publishes nothing, and carrying the confirmation again leaves their decision alone.
         Assert.Equal([unwell.Id], unreached);
         _chronicle.TakesNoEntriesOf.Clear();
+        var declined = ExecutionRecord("harbor-ttx-x4");
+        await Matching(context).MatchAsync(declined, default);
+        await BuildAsync(context, declined);
+        _chronicle.Retract(declined.Id, "asBuilt", "as-ghosts-pe-rumour");
         var before = _model.Requests.Count;
         await Matching(context).MatchAsync(unwell, default);
+        Assert.Equal("proposed", (string)Of(unwell)["state"]!);
+        Assert.Empty(await Matching(context).SpreadConfirmationAsync(Record, Confirmation(RecordId, confirmed, "mission-control", "person"), default));
         Assert.Equal(("confirmed", "ghosts-chat-message"), ((string?)Of(unwell)["state"], (string?)Of(unwell)["reference"]));
+        Assert.DoesNotContain(_chronicle.Part(declined.Id, "asBuilt"), a => (string?)a!["of"] == "pe-rumour");
         Assert.Equal(before, _model.Requests.Count);
 
         // The confirmation is the other execution's decision now: when its event loses its time and has it back, it is confirmed as it was.

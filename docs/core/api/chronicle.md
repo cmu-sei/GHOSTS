@@ -108,7 +108,7 @@ record, and publishes GHOSTS's assignment of the event there, as it is now, into
   is there and GHOSTS's assignment is still only `proposed`; executions made after that take it when they are
   decided. So executions made together are confirmed once. What GHOSTS publishes itself is no person's
   confirmation and is not carried further. A confirmation is carried only while it stands: one since taken back or
-  changed in its own record is not. An execution whose record did not take it is matched again, which publishes it.
+  changed in its own record is not. An execution whose record did not take it is tried again later, as the records are then; that is not kept across a restart of GHOSTS, after which a person confirms it there.
 - One that waits for a drafted workflow (`needsApproval`) waits for the same draft here. There is still one draft, and
   approving or rejecting it settles every execution that waits for it (below). If the draft was approved meanwhile the
   assignment is published as `confirmed`; if it was rejected, nothing is published.

@@ -247,28 +247,22 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                 if (other.PlannedEvents.FirstOrDefault(p => p.Id == confirmed.Of) is not { } same || Fingerprint(other, same) != fingerprint) continue;
                 var copy = other.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == confirmed.Of);
                 if (copy is not { State: Proposed }) continue;
-                // Kept before it is published, as any decision is: a later match publishes this, not the proposal it
-                // replaced. And the event is not matched until Chronicle has it, so a publish that fails is made again
-                // when the record is next matched.
-                var match = await context.Set<ChronicleMatch>().FindAsync([id, confirmed.Of], ct);
-                if (match != null)
+                await PublishAsync(chronicle, other, confirmed.Of, copy, decision, ct);
+                // Kept once Chronicle has it: when the event loses its time and has it back, a later match publishes
+                // this, not the proposal it replaced. Not before, so that a confirmation Chronicle did not take is
+                // never published by a match after a person there has decided otherwise: the spread itself is made
+                // again, and looks at the record as it is then.
+                if (await context.Set<ChronicleMatch>().FindAsync([id, confirmed.Of], ct) is { } match)
                 {
-                    match.Fingerprint = null;
                     match.DecidedFingerprint = fingerprint;
                     match.Decision = JsonSerializer.Serialize(decision);
-                    await context.SaveChangesAsync(ct);
-                }
-                await PublishAsync(chronicle, other, confirmed.Of, copy, decision, ct);
-                if (match != null)
-                {
-                    match.Fingerprint = fingerprint;
                     await context.SaveChangesAsync(ct);
                 }
                 _log.Info($"'{confirmed.Of}' was confirmed by a person in '{record.Id}'; GHOSTS confirms it in '{id}' too");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _log.Warn($"The confirmation of '{confirmed.Of}' in '{record.Id}' was not carried to '{id}': {ex.Message}; trying again when '{id}' is next matched");
+                _log.Warn($"The confirmation of '{confirmed.Of}' in '{record.Id}' was not carried to '{id}': {ex.Message}; trying again later");
                 unpublished.Add(id);
             }
         }

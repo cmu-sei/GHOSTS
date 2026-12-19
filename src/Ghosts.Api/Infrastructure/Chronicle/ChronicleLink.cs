@@ -74,6 +74,9 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
     /// </summary>
     private readonly ConcurrentDictionary<string, (ChronicleSummary Record, ChronicleEntry Entry, DateTime At)> _unsettled = new();
 
+    /// <summary>The confirmations (a record's assignment entry) that did not reach every other execution of the scenario, when each was last tried and how long it waits.</summary>
+    private readonly ConcurrentDictionary<string, (ChronicleSummary Record, ChronicleEntry Entry, DateTime At, TimeSpan Delay)> _unspread = new();
+
     /// <summary>
     /// The records being matched now, each with its scenario's record (itself when it names none). A record is never
     /// matched twice at once, nor are two executions of one scenario.
@@ -180,10 +183,9 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
                     var handler = scope.ServiceProvider.GetRequiredService<ChronicleExecutions>();
                     var more = await handler.HandleAsync(record, entry, ScenarioName(record), ct);
                     if (more && entry.Kind == "assignment")
-                        // An execution the confirmation did not reach is matched again, which publishes it.
-                        foreach (var other in await scope.ServiceProvider.GetRequiredService<ChronicleMatching>().SpreadConfirmationAsync(record, entry, ct))
-                            if (_records.TryGetValue(other, out var unreached))
-                                _unsettled.TryAdd(other, (unreached, null, DateTime.UtcNow));
+                        // A confirmation that did not reach every other execution is carried again later, as it stands then.
+                        if ((await scope.ServiceProvider.GetRequiredService<ChronicleMatching>().SpreadConfirmationAsync(record, entry, ct)).Count > 0)
+                            _unspread[$"{record.Id}/{sequence}"] = (record, entry, DateTime.UtcNow, SettleDelay);
                     if (more && ChronicleMatching.Concerns(entry))
                         _unsettled.AddOrUpdate(record.Id, (record, entry, DateTime.UtcNow), (_, was) => (record, was.Entry == null ? null : entry, DateTime.UtcNow));
                     await handler.AdvanceAsync(record.Id, sequence, ct);
@@ -222,6 +224,9 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
         var tick = TimeSpan.FromTicks(Math.Max(1, Math.Min(SettleDelay.Ticks, TimeSpan.FromSeconds(1).Ticks)));
         while (await WaitAsync(tick, ct))
         {
+            foreach (var (key, spread) in _unspread)
+                if (DateTime.UtcNow - spread.At >= spread.Delay && _unspread.TryRemove(new KeyValuePair<string, (ChronicleSummary, ChronicleEntry, DateTime, TimeSpan)>(key, spread)))
+                    _ = Task.Run(() => SpreadAgainAsync(key, spread.Record, spread.Entry, spread.Delay, ct), ct);
             // The longest quiet first: with more records due than turns, none is passed over for good.
             foreach (var (id, waiting) in _unsettled.OrderBy(u => u.Value.At))
             {
@@ -245,6 +250,28 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Carries a person's confirmation again to the scenario's other executions it did not reach, as the records are
+    /// now: one taken back since, or an execution a person has decided otherwise in, is left alone. What still does
+    /// not take it is tried after twice the wait, up to MaxMatchDelay. It is kept in memory only: after a restart the
+    /// executions it did not reach keep their proposal, for a person to confirm there.
+    /// </summary>
+    private async Task SpreadAgainAsync(string key, ChronicleSummary record, ChronicleEntry entry, TimeSpan delay, CancellationToken ct)
+    {
+        var again = true;
+        try
+        {
+            using var scope = scopes.CreateScope();
+            again = (await scope.ServiceProvider.GetRequiredService<ChronicleMatching>().SpreadConfirmationAsync(record, entry, ct)).Count > 0;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.Warn($"Carrying a confirmation in '{record.Id}' to the scenario's other executions: {ex.Message}");
+        }
+        if (again)
+            _unspread[key] = (record, entry, DateTime.UtcNow, TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, MaxMatchDelay.Ticks)));
     }
 
     /// <summary>
