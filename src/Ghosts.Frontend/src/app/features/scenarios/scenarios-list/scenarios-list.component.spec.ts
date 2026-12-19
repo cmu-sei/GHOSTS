@@ -28,14 +28,14 @@ describe('ScenariosListComponent', () => {
     return Array.from(card.querySelectorAll('mat-card-actions button')).map(b => b.textContent!.trim());
   }
 
-  it('says scenarios are built in Mission Control and offers no way to create, edit or delete one', () => {
+  it('says scenarios are built in Mission Control and offers no way to create, edit, delete or execute one', () => {
     const el = render([scenario(1, {})]);
     expect(el.querySelector('.built-elsewhere')!.textContent).toContain('Mission Control');
     expect(el.textContent).not.toContain('New Scenario');
-    expect(labels(el.querySelector('mat-card')!)).toEqual(['View', 'Execute']);
+    expect(labels(el.querySelector('mat-card')!)).toEqual(['View']);
   });
 
-  it('marks a scenario from Mission Control and gives it no Execute button', () => {
+  it('marks a scenario from Mission Control', () => {
     const card = render([scenario(2, { chronicleId: 'harbor-ttx' })]).querySelector('mat-card')!;
     expect(card.querySelector('.source-badge')!.textContent).toContain('Mission Control');
     expect(labels(card)).toEqual(['View']);

@@ -51,6 +51,21 @@ public class NpcRecord
 
     public DateTime CreatedUtc { get; set; }
 
+    /// <summary>
+    /// The Chronicle persona this NPC plays, in its execution's record: the scenario's own for a named person, and
+    /// one GHOSTS made for a member of a pool. Null for an NPC that came from no record.
+    /// </summary>
+    public string ChroniclePersonaId { get; set; }
+
+    /// <summary>The Chronicle pool this NPC is a member of; null when it is in none.</summary>
+    public string ChroniclePoolId { get; set; }
+
+    /// <summary>
+    /// When the persona was in the record: at once for a named person, who came from it, and when GHOSTS published
+    /// it for a pool member it made up. Null while that is still to be published.
+    /// </summary>
+    public DateTime? ChroniclePersonaPublishedAt { get; set; }
+
     // this is also currently jsonb
     public NpcProfile NpcProfile { get; set; }
 

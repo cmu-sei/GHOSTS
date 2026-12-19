@@ -255,15 +255,14 @@ public class PermissionTests
     }
 
     [Theory]
-    [InlineData("deployer", false)]
-    [InlineData("ro", false)]
-    [InlineData("editor", true)]
-    [InlineData("outsider", true)]
-    public async Task Creating_an_execution_needs_the_run_right_on_its_scenario(string caller, bool refused)
+    [InlineData("deployer")]
+    [InlineData("ro")]
+    [InlineData("admin")]
+    public async Task Nobody_creates_an_execution_through_the_api_since_executions_come_from_mission_control(string caller)
     {
         using var api = await WithScenarios();
         var response = await As(api, caller).PostAsJsonAsync("/api/executions", new { scenarioId = 1, name = "Run 2" });
-        Assert.Equal(refused, response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
     }
 
     [Theory]

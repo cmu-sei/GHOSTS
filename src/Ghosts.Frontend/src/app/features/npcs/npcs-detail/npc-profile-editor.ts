@@ -101,7 +101,8 @@ export class NpcProfileEditor implements OnInit {
       }),
       unitCountry: [p.unit?.country ?? ''],
       rank: this.fb.group({
-        branch: [p.rank?.branch ?? ''],
+        // A civilian has no rank; the branch a rank defaults to isn't theirs.
+        branch: [p.rank?.name ? (p.rank.branch ?? '') : ''],
         classification: [p.rank?.classification ?? ''],
         name: [p.rank?.name ?? ''],
         abbr: [p.rank?.abbr ?? ''],
@@ -330,7 +331,8 @@ export class NpcProfileEditor implements OnInit {
       workstation: v.workstation,
       // only the country is editable here, the unit tree itself is generated
       unit: { ...this.profile.unit, country: v.unitCountry },
-      rank: { ...this.profile.rank, ...v.rank },
+      // A civilian has no rank, and the API takes no rank with an empty branch.
+      rank: v.rank.name || v.rank.branch ? { ...this.profile.rank, ...v.rank } : null,
       accounts: v.accounts,
       preferences: v.preferences.map((x: any, i: number) => ({ ...x, id: i })),
       education: { degrees: v.education.degrees },

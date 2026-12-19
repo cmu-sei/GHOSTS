@@ -332,6 +332,11 @@ namespace Ghosts.Api.Infrastructure.Data
                             RAISE NOTICE 'Added team column to npcs table';
                         END IF;
                     END $$;
+
+                    -- Which Chronicle persona and pool an NPC is. Added here, before anything below reads or writes npcs.
+                    ALTER TABLE npcs ADD COLUMN IF NOT EXISTS chroniclepersonaid TEXT;
+                    ALTER TABLE npcs ADD COLUMN IF NOT EXISTS chroniclepoolid TEXT;
+                    ALTER TABLE npcs ADD COLUMN IF NOT EXISTS chroniclepersonapublishedat TIMESTAMP WITHOUT TIME ZONE;
                 ";
 
                 await command.ExecuteNonQueryAsync();

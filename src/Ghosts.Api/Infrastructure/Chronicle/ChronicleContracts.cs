@@ -95,8 +95,18 @@ public record ChronicleRecordView(
 
     public List<PlannedEventItem> PlannedEvents => Of<PlannedEventItem>(Intent, "plannedEvent");
     public List<AssignmentItem> Assignments => Of<AssignmentItem>(AsBuilt, "assignment");
+    /// <summary>The scenario's people, the same in every execution of it.</summary>
     public List<PersonaItem> Personas => Of<PersonaItem>(World, "persona");
+
+    /// <summary>
+    /// The scenario's personas and the members GHOSTS made up for this execution's pools (As Built): everyone an event
+    /// of this record can be from or to. The model is told of <see cref="Personas"/> only, which every execution has.
+    /// </summary>
+    public List<PersonaItem> Cast => Personas.Concat(Of<PersonaItem>(AsBuilt, "persona")).ToList();
     public List<PersonaPoolItem> PersonaPools => Of<PersonaPoolItem>(World, "personaPool");
+    public List<OrganizationItem> Organizations => Readable<OrganizationItem>(World, "organization");
+    public List<ServiceItem> Services => Readable<ServiceItem>(World, "service");
+    public List<RealizationItem> Realizations => Readable<RealizationItem>(AsBuilt, "realization");
     public List<MilestoneItem> Milestones => Of<MilestoneItem>(AsRun, "milestone");
 
     /// <summary>The planned events GHOSTS carries out: those with a confirmed assignment by ghosts.</summary>
@@ -106,6 +116,23 @@ public record ChronicleRecordView(
 
     public static List<T> Of<T>(List<JsonElement> part, string kind) =>
         (part ?? []).Where(i => KindOf(i) == kind).Select(i => i.Deserialize<T>(ChronicleWire.Options)).ToList();
+
+    /// <summary>
+    /// The items of a kind GHOSTS reads only to fill in who an NPC is and where it sits. Other apps write them, so one
+    /// that is not in the shape GHOSTS expects is passed over, not allowed to make the whole record unreadable.
+    /// </summary>
+    private static List<T> Readable<T>(List<JsonElement> part, string kind) where T : class =>
+        (part ?? []).Where(i => KindOf(i) == kind).Select(i =>
+        {
+            try
+            {
+                return i.Deserialize<T>(ChronicleWire.Options);
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }).Where(i => i != null).ToList();
 
     public static string KindOf(JsonElement item) =>
         item.ValueKind == JsonValueKind.Object && item.TryGetProperty("kind", out var k) ? k.GetString() : null;
@@ -168,6 +195,33 @@ public record AssignmentItem(string Id, string Of, string By, string How = null,
 /// <summary>Start, pause, resume or end.</summary>
 public record MilestoneItem(string Id, string Type, DateTimeOffset At, string Note = null);
 
-public record PersonaItem(string Id, string Name, string Role = null, string PoolId = null);
+/// <summary>A person of the scenario: who they are, who they work for, and their account on each service.</summary>
+public record PersonaItem(string Id, string Name, string Role = null, string PoolId = null, string OrganizationId = null,
+    string Description = null, [property: JsonPropertyName("accounts")] JsonElement? AccountsJson = null, string Origin = null)
+{
+    /// <summary>The accounts that name a service and a username; anything else in the list is passed over, so it never stops the persona being read.</summary>
+    [JsonIgnore]
+    public List<PersonaAccount> Accounts => AccountsJson is { ValueKind: JsonValueKind.Array } list
+        ? list.EnumerateArray()
+            .Select(a => new PersonaAccount(ChronicleMatching.Text(a, "serviceId"), ChronicleMatching.Text(a, "username")))
+            .Where(a => a.Username != null).ToList()
+        : [];
+}
 
-public record PersonaPoolItem(string Id, string Name, string Role = null, int Count = 0);
+/// <summary>A persona's account on one service; the username may be a whole address.</summary>
+public record PersonaAccount(string ServiceId, string Username);
+
+/// <summary>Many people described once. GHOSTS makes up the members its personas don't already fill.</summary>
+public record PersonaPoolItem(string Id, string Name, string Role = null, int Count = 0, string OrganizationId = null, string Description = null);
+
+public record OrganizationItem(string Id, string Name);
+
+/// <summary>What a World host became on the range: the builder's identifiers for it (hostname, roles, pool).</summary>
+public record RealizationItem(string Id, string Of = null, Dictionary<string, JsonElement> Identifiers = null)
+{
+    /// <summary>An identifier that is text; null when the realization has none of that name, or it is something else.</summary>
+    public string Identifier(string name) =>
+        Identifiers != null && Identifiers.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+}
+
+public record ServiceItem(string Id, string Name = null, string ServiceType = null, string Address = null);

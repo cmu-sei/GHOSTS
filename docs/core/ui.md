@@ -101,17 +101,19 @@ Manage generated NPC personas:
 
 Scenarios are built in Mission Control, not here. The Scenarios page lists the scenarios GHOSTS holds, read-only:
 
-- A scenario made in GHOSTS before can be viewed (its timeline, parameters and technical environment) and still executed.
-- A scenario from Mission Control is the thin row GHOSTS keeps for its executions. It is marked **Mission Control**,
-  names its Chronicle record, and has no Execute button: its executions are created and controlled in Mission Control.
+- A scenario made in GHOSTS before can be viewed (its timeline, parameters and technical environment). It can no
+  longer be executed: executions come only from Mission Control.
+- A scenario from Mission Control is the thin row GHOSTS keeps for its executions, made when GHOSTS builds the first of
+  them: a scenario that has not been executed is not listed. It is marked **Mission Control** and names its Chronicle
+  record. Its executions are created and controlled in Mission Control.
 - An Owner manages the scenario's members on its **Members** tab.
 
 ### Executions
 
-Follow executions live. An execution is either made here from a scenario GHOSTS holds, or comes from Mission Control
-through Chronicle (see [Chronicle](api/chronicle.md)).
+Follow executions live. An execution comes from Mission Control through Chronicle (see [Chronicle](api/chronicle.md));
+one made in GHOSTS before is still listed, but none can be made here.
 
-- Create an execution from a scenario made in GHOSTS; start, pause, stop, cancel or delete it
+- Start, pause, stop, cancel or delete an execution that was made in GHOSTS before
 - Tabs for Timeline, Overview, Events, Metrics, NPCs, and Terrain
 - Set and clear flags; mark manual timeline items complete
 - Open the run on a full-screen map

@@ -70,11 +70,10 @@ export const PAGES: Record<PageId, PageHelp> = {
     lead: 'This page lists the scenarios in GHOSTS. They are read-only here, because you build scenarios in Mission Control.',
     steps: [
       'Use the search box to find a scenario by name or description.',
-      'Select a card, or View, to read the scenario.',
-      'For an older scenario that was made in GHOSTS, select Execute to create an execution. You cannot execute a draft.'
+      'Select a card, or View, to read the scenario.'
     ],
     notes: [
-      'A card with the mark Mission Control came from a Chronicle record. You create and control its executions in Mission Control.',
+      'You create and control executions in Mission Control. A card with the mark Mission Control is the scenario of executions made there.',
       'Only the members of a scenario can see a card with the mark Draft.',
       'To change a scenario, use Mission Control.'
     ]
@@ -86,11 +85,10 @@ export const PAGES: Record<PageId, PageHelp> = {
     steps: [
       'Read the facts under the name: author, last update, status, duration and number of events.',
       'Open Timeline to see the time and the assignee of each event. It also shows whether a workflow or a person carries out the event.',
-      'Open Parameters and Technical Environment to see the sides, threat actors, user pools, network, defenses and vulnerabilities.',
-      'If the page shows Execute, select it to create an execution.'
+      'Open Parameters and Technical Environment to see the sides, threat actors, user pools, network, defenses and vulnerabilities.'
     ],
     notes: [
-      'A scenario from Mission Control has no Execute button here. Each of its executions builds its own timeline from its Chronicle record.',
+      'You cannot execute a scenario here. Each execution made in Mission Control builds its own timeline from its Chronicle record.',
       'Only people who manage the scenario see the Members tab. Owners manage members. Deployers execute the scenario. Participants take part in it. Editors can see it.'
     ]
   },

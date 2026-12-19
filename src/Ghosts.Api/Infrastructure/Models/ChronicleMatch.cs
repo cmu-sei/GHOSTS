@@ -24,8 +24,8 @@ public class ChronicleMatch
     /// The <see cref="Fingerprint"/> of the content GHOSTS last decided in full, and the decision (JSON; null when
     /// GHOSTS does not carry the event out). They are stored before the decision is published and kept after, so that
     /// publishing it again, when Chronicle did not take it or the event lost its time for a while and has it back, asks
-    /// no model again. Both are null before the first such decision, on an execution record's copied event, and once a
-    /// person's confirmed assignment is kept in its place.
+    /// no model again. A decision taken from an earlier execution of the scenario is kept the same way. Both are null
+    /// before the first such decision, and once a person's confirmed assignment is kept in its place.
     /// </summary>
     public string DecidedFingerprint { get; set; }
 

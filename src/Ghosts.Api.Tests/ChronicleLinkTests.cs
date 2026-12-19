@@ -44,8 +44,10 @@ public class ChronicleLinkTests
             ["id"] = ExecutionId, ["name"] = "First run", ["kind"] = "exercise", ["role"] = "execution",
             ["seededFrom"] = new JsonArray("harbor-ttx"),
             ["world"] = new JsonArray(
-                Item("""{"kind":"personaPool","id":"pool-office","name":"Office staff","count":3}"""),
-                Item("""{"kind":"persona","id":"p-harbor-master","name":"Harbor Master","poolId":"pool-office","origin":"stated"}""")),
+                Item("""{"kind":"organization","id":"org-port","name":"Bayport Port Authority"}"""),
+                Item("""{"kind":"service","id":"svc-mail","name":"Port mail","serviceType":"Email","address":"mail.bayport.example"}"""),
+                Item("""{"kind":"personaPool","id":"pool-office","name":"Office staff","role":"Office worker","count":3,"organizationId":"org-port"}"""),
+                Item("""{"kind":"persona","id":"p-harbor-master","name":"Harbor Master","role":"Harbor master","poolId":"pool-office","organizationId":"org-port","origin":"authored","accounts":[{"serviceId":"svc-mail","username":"harbor.master"}]}""")),
             ["intent"] = new JsonArray(
                 Item("""{"kind":"plannedEvent","id":"pe-phish","title":"Phishing email","phase":"Initial access","offset":"00:10:00","inject":{"channel":"email","from":"p-harbor-master","to":["office-staff"],"content":"Open the attached schedule."},"expectedResponse":"Staff report it"}"""),
                 Item("""{"kind":"plannedEvent","id":"pe-news","title":"Local news report","offset":"00:20:00"}"""),
@@ -106,7 +108,165 @@ public class ChronicleLinkTests
         Assert.Equal(3, npcs.Count);
         Assert.All(npcs, n => Assert.Equal(execution.Id, n.ExecutionId));
         Assert.All(npcs, n => Assert.Equal("Office staff", n.Team));
-        Assert.Single(npcs, n => n.NpcProfile.Name.ToString() == "Harbor Master");
+        var master = Assert.Single(npcs, n => n.NpcProfile.Name.ToString() == "Harbor Master");
+
+        // Each is who the scenario says: no service branch, unit or rank, and the scenario's employer, job and mail.
+        Assert.All(npcs, n =>
+        {
+            Assert.Null(n.NpcProfile.Rank?.Name);
+            Assert.Null(n.NpcProfile.Rank?.Pay);
+            Assert.Null(n.NpcProfile.Unit?.Sub);
+            Assert.Null(n.NpcProfile.CAC);
+            Assert.DoesNotContain(".mil", n.NpcProfile.Email);
+            Assert.Equal("Bayport Port Authority", n.NpcProfile.Employment.EmploymentRecords[0].Company);
+            Assert.EndsWith("@bayport.example", n.NpcProfile.Email);
+            Assert.Equal("bayport.example", n.NpcProfile.Workstation.Domain);
+            Assert.Equal("pool-office", n.ChroniclePoolId);
+        });
+        Assert.Equal("Harbor master", master.NpcProfile.Employment.EmploymentRecords[0].JobTitle);
+        Assert.Equal("harbor.master@bayport.example", master.NpcProfile.Email);
+        Assert.Equal("harbor.master", master.NpcProfile.Workstation.Username);
+        Assert.Equal("p-harbor-master", master.ChroniclePersonaId);
+        Assert.NotNull(master.ChroniclePersonaPublishedAt);
+        Assert.All(npcs.Where(n => n != master), n =>
+        {
+            Assert.Equal("Office worker", n.NpcProfile.Employment.EmploymentRecords[0].JobTitle);
+            Assert.Equal(n.NpcProfile.Email.Split('@')[0], n.NpcProfile.Workstation.Username);
+            Assert.Null(n.ChroniclePersonaPublishedAt);
+        });
+    }
+
+    [Fact]
+    public async Task The_people_ghosts_made_up_for_a_pool_are_published_once_as_generated_personas_that_name_it()
+    {
+        await using var context = TestDb.New("chronicle");
+        await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+
+        Assert.Equal(2, await Results(context).PublishAsync(default));
+        Assert.Equal(0, await Results(context).PublishAsync(default));
+
+        Assert.Equal(2, _chronicle.Posted.Count);
+        var made = context.Npcs.AsEnumerable().Where(n => n.ChroniclePersonaId != "p-harbor-master").ToList();
+        Assert.All(_chronicle.Posted, posted =>
+        {
+            Assert.Equal("asBuilt", (string)posted["part"]!);
+            Assert.Equal("persona", (string)posted["kind"]!);
+            var persona = posted["item"]!;
+            var npc = Assert.Single(made, n => n.ChroniclePersonaId == (string)persona["id"]!);
+            Assert.Equal(npc.NpcProfile.Name.ToString(), (string)persona["name"]!);
+            Assert.Equal("generated", (string)persona["origin"]!);
+            Assert.Equal("pool-office", (string)persona["poolId"]!);
+            Assert.Equal("Office worker", (string)persona["role"]!);
+            Assert.Equal("org-port", (string)persona["organizationId"]!);
+            Assert.Equal("svc-mail", (string)persona["accounts"]![0]!["serviceId"]!);
+            Assert.Equal(npc.NpcProfile.Email, (string)persona["accounts"]![0]!["username"]!);
+        });
+    }
+
+    [Fact]
+    public async Task A_person_added_and_a_pool_grown_after_the_execution_was_built_get_npcs_and_nobody_is_made_twice()
+    {
+        await using var context = TestDb.New("chronicle");
+        var handler = Handler(context);
+        await handler.HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+
+        var world = _chronicle.Record["world"]!.AsArray();
+        world.Add(Item("""{"kind":"persona","id":"p-clerk","name":"Billing Clerk","role":"Billing clerk","organizationId":"org-port","origin":"authored"}"""));
+        world.Remove(world.Single(i => (string)i!["id"]! == "pool-office"));
+        world.Add(Item("""{"kind":"personaPool","id":"pool-office","name":"Office staff","role":"Office worker","count":4,"organizationId":"org-port"}"""));
+        await handler.HandleAsync(Record, Entry(9, "world", "persona"), null, default);
+        await handler.HandleAsync(Record, Entry(10, "world", "personaPool"), null, default);
+
+        var npcs = context.Npcs.ToList();
+        Assert.Equal(5, npcs.Count);
+        Assert.Equal(4, npcs.Count(n => n.ChroniclePoolId == "pool-office"));
+        var clerk = Assert.Single(npcs, n => n.ChroniclePersonaId == "p-clerk");
+        Assert.Equal("Billing Clerk", clerk.NpcProfile.Name.ToString());
+        Assert.Equal("Billing clerk", clerk.Team);
+        Assert.Null(clerk.ChroniclePoolId);
+    }
+
+    [Fact]
+    public async Task Npcs_sit_at_the_hosts_built_with_a_ghosts_client_their_pools_first_and_keep_their_seats()
+    {
+        await using var context = TestDb.New("chronicle");
+        var handler = Handler(context);
+        await handler.HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+        Assert.All(context.Npcs.ToList(), n => Assert.Null(n.HostName));   // nothing is built yet
+
+        var built = _chronicle.Record["asBuilt"]!.AsArray();
+        built.Add(Item("""{"kind":"realization","id":"rz-dc01","of":"host-dc01","deploymentId":"dep-1","identifiers":{"hostname":"x1-dc01","roles":"domain-controller"}}"""));
+        built.Add(Item("""{"kind":"realization","id":"rz-ws-1","of":"host-ws","deploymentId":"dep-1","identifiers":{"hostname":"x1-ws-01","roles":"desktop, ghosts-client","pool":"pool-office"}}"""));
+        built.Add(Item("""{"kind":"realization","id":"rz-ws-2","of":"host-ws","deploymentId":"dep-1","identifiers":{"hostname":"x1-ws-02","roles":"desktop, ghosts-client","pool":"pool-office"}}"""));
+        await handler.HandleAsync(Record, Entry(9, "asBuilt", "realization"), null, default);
+
+        var npcs = context.Npcs.ToList();
+        // Two client hosts for three people: the named one is seated first, and nobody sits at the domain controller.
+        Assert.Equal(["x1-ws-01", "x1-ws-02"], npcs.Where(n => n.HostName != null).Select(n => n.HostName).Order());
+        var master = npcs.Single(n => n.ChroniclePersonaId == "p-harbor-master");
+        Assert.Equal("x1-ws-01", master.HostName);
+
+        // A third host built later goes to whoever still waits; the others stay where they are.
+        built.Add(Item("""{"kind":"realization","id":"rz-kiosk","of":"host-kiosk","deploymentId":"dep-1","identifiers":{"hostname":"x1-kiosk","roles":"ghosts-client"}}"""));
+        await handler.HandleAsync(Record, Entry(10, "asBuilt", "realization"), null, default);
+
+        npcs = context.Npcs.ToList();
+        Assert.Equal(["x1-kiosk", "x1-ws-01", "x1-ws-02"], npcs.Select(n => n.HostName).Order());
+        Assert.Equal("x1-ws-01", npcs.Single(n => n.ChroniclePersonaId == "p-harbor-master").HostName);
+    }
+
+    [Fact]
+    public async Task Npcs_an_earlier_ghosts_made_are_taken_for_who_they_are_and_nobody_is_made_again()
+    {
+        await using var context = TestDb.New("chronicle");
+        var handler = Handler(context);
+        await handler.HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+        // As the version before this one left them: no word of which persona or pool each is.
+        foreach (var npc in context.Npcs)
+        {
+            npc.ChroniclePersonaId = npc.ChroniclePoolId = null;
+            npc.ChroniclePersonaPublishedAt = null;
+        }
+        await context.SaveChangesAsync();
+
+        await handler.HandleAsync(Record, Entry(9, "world", "persona"), null, default);
+
+        var npcs = context.Npcs.ToList();
+        Assert.Equal(3, npcs.Count);
+        Assert.All(npcs, n => Assert.Equal("pool-office", n.ChroniclePoolId));
+        var master = Assert.Single(npcs, n => n.ChroniclePersonaId == "p-harbor-master");
+        Assert.Equal("Harbor Master", master.NpcProfile.Name.ToString());
+        Assert.NotNull(master.ChroniclePersonaPublishedAt);
+        // The pool's other two are GHOSTS's own people, and are published as such.
+        Assert.All(npcs.Where(n => n != master), n => Assert.StartsWith("ghosts-pool-office-", n.ChroniclePersonaId));
+        Assert.Equal(2, await Results(context).PublishAsync(default));
+    }
+
+    [Fact]
+    public async Task A_personas_mailbox_is_its_mail_account_wherever_it_is_listed_and_an_item_ghosts_cannot_read_stops_nothing()
+    {
+        await using var context = TestDb.New("chronicle");
+        var world = _chronicle.Record["world"]!.AsArray();
+        world.Add(Item("""{"kind":"service","id":"svc-chat","name":"Port chat","serviceType":"Chat","address":"chat.other.example"}"""));
+        world.Add(Item("""{"kind":"service","id":"svc-odd","name":"Odd","address":{"host":"odd.example"}}"""));
+        world.Add(Item("""{"kind":"organization","id":"org-odd","name":["not","a","name"]}"""));
+        world.Remove(world.Single(i => (string)i!["id"]! == "p-harbor-master"));
+        world.Add(Item("""{"kind":"persona","id":"p-harbor-master","name":"Harbor Master","role":"Harbor master","poolId":"pool-office","organizationId":"org-port","accounts":[{"serviceId":"svc-chat","username":"harbor_chat"},"odd",{"serviceId":"svc-mail","username":"harbor.master"}]}"""));
+        var built = _chronicle.Record["asBuilt"]!.AsArray();
+        built.Add(Item("""{"kind":"realization","id":"rz-ws-1","of":"host-ws","identifiers":{"hostname":"x1-ws-01","roles":"ghosts-client","vlan":20,"tags":["a"]}}"""));
+        built.Add(Item("""{"kind":"realization","id":"rz-odd","of":"host-odd","identifiers":"none"}"""));
+
+        await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+
+        var npcs = context.Npcs.ToList();
+        Assert.Equal(3, npcs.Count);
+        var master = npcs.Single(n => n.ChroniclePersonaId == "p-harbor-master");
+        Assert.Equal("harbor.master@bayport.example", master.NpcProfile.Email);
+        Assert.Equal("x1-ws-01", master.HostName);
+        Assert.All(npcs, n => Assert.EndsWith("@bayport.example", n.NpcProfile.Email));
+        // Results are still published when the record of one execution's personas cannot be read.
+        _chronicle.Record["world"] = "not a list";
+        Assert.Equal(0, await Results(context).PublishAsync(default));
     }
 
     [Fact]
@@ -290,21 +450,17 @@ public class ChronicleLinkTests
     }
 
     [Fact]
-    public async Task A_scenario_record_is_listed_before_it_has_an_execution_and_its_executions_share_the_row()
+    public async Task A_scenario_record_gets_no_scenario_row_until_its_first_execution_is_built()
     {
         await using var context = TestDb.New("chronicle");
 
-        await Handler(context).ListAsync(Scenario, default);
-        await Handler(context).ListAsync(Scenario, default);
-        await Handler(context).ListAsync(Record, default);
-
-        var scenario = Assert.Single(context.Scenarios);
-        Assert.Equal(("harbor-ttx", "Harbor TTX"), (scenario.ChronicleId, scenario.Name));
-        Assert.Empty(context.Executions);
+        await Handler(context).HandleAsync(Scenario, Entry(1, "intent", "plannedEvent", chronicleId: Scenario.Id), null, default);
+        Assert.Empty(context.Scenarios);
 
         await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), Scenario.Name, default);
+        var scenario = Assert.Single(context.Scenarios);
+        Assert.Equal(("harbor-ttx", "Harbor TTX"), (scenario.ChronicleId, scenario.Name));
         Assert.Equal(scenario.Id, Assert.Single(context.Executions).ScenarioId);
-        Assert.Single(context.Scenarios);
     }
 
     [Fact]
@@ -417,6 +573,7 @@ public class ChronicleLinkTests
     {
         await using var context = TestDb.New("chronicle");
         await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+        await PersonasPublished(context);
         var item = context.ExecutionTimelineItems.Single();
         item.Status = "Completed";
         item.CompletedAt = T0.AddMinutes(10).UtcDateTime;
@@ -493,6 +650,7 @@ public class ChronicleLinkTests
         await using var context = TestDb.New("chronicle");
         _chronicle.Record["asBuilt"]!.AsArray().Add(Assignment("pe-news", "ghosts", "confirmed"));
         await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+        await PersonasPublished(context);
         foreach (var item in context.ExecutionTimelineItems)
             item.Status = "Completed";
         await context.SaveChangesAsync();
@@ -509,6 +667,7 @@ public class ChronicleLinkTests
     {
         await using var context = TestDb.New("chronicle");
         await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
+        await PersonasPublished(context);
         var item = context.ExecutionTimelineItems.Single();
         item.Status = "Completed";
         await context.SaveChangesAsync();
@@ -528,6 +687,7 @@ public class ChronicleLinkTests
         await using var context = TestDb.New("chronicle");
         await Handler(context).HandleAsync(Record, Entry(1, "world", "personaPool"), null, default);
         await Handler(context).HandleAsync(Record, Milestone(9, "start", T0), null, default);
+        await PersonasPublished(context);
         var npc = context.Npcs.AsEnumerable().Single(n => n.NpcProfile.Name.ToString() == "Harbor Master");
         context.NpcActivities.Add(new NpcActivity { NpcId = npc.Id, ActivityType = NpcActivity.ActivityTypes.EmailSent, Detail = "Email to office-staff: Phishing email", CreatedUtc = T0.AddMinutes(10).UtcDateTime });
         context.NpcActivities.Add(new NpcActivity { NpcId = Guid.NewGuid(), ActivityType = NpcActivity.ActivityTypes.SocialMediaPost, Detail = "Someone else's", CreatedUtc = T0.UtcDateTime });
@@ -682,13 +842,13 @@ public class ChronicleLinkTests
     }
 
     [Fact]
-    public async Task The_link_follows_each_records_entries_and_resumes_after_the_last_one_it_handled()
+    public async Task The_link_follows_each_execution_records_entries_and_resumes_after_the_last_one_it_handled()
     {
         var database = $"chronicle-link-{Guid.NewGuid()}";
         var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
         _chronicle.Streams["/api/chronicles/stream"] =
             Sse("chronicle", JsonSerializer.Serialize(Scenario, ChronicleWire.Options)) + Sse("chronicle", JsonSerializer.Serialize(Record, ChronicleWire.Options)) + Sse("ready", "2");
-        _chronicle.Streams[$"/api/chronicles/{Scenario.Id}/entries/stream"] = Sse("ready", "0");
+        _chronicle.Streams[$"/api/chronicles/{Scenario.Id}/entries/stream"] = Sse("entry", EntryJson(1, "intent", "plannedEvent", chronicleId: Scenario.Id).ToJsonString()) + Sse("ready", "1");
         _chronicle.Streams[$"/api/chronicles/{ExecutionId}/entries/stream"] =
             Sse("entry", EntryJson(1, "world", "personaPool").ToJsonString()) + Sse("entry", MilestoneJson(9, "start", T0).ToJsonString()) + Sse("ready", "9");
 
@@ -698,7 +858,12 @@ public class ChronicleLinkTests
         {
             var execution = Assert.Single(context.Executions);
             Assert.Equal(ExecutionStatus.Running, execution.Status);
+            // The scenario record is not followed, read or given a cursor; it only names the execution's scenario row.
+            Assert.Equal("Harbor TTX", Assert.Single(context.Scenarios).Name);
+            Assert.Equal(ExecutionId, Assert.Single(context.ChronicleCursors).ChronicleId);
         }
+        lock (_chronicle.Requests)
+            Assert.DoesNotContain(_chronicle.Requests, r => r.Path.StartsWith($"/api/chronicles/{Scenario.Id}/") || r.Path == $"/api/chronicles/{Scenario.Id}");
         var first = _chronicle.Requests.Single(r => r.Path == $"/api/chronicles/{ExecutionId}/entries/stream");
         Assert.Contains("after=0", first.Query);
         Assert.Contains("audience=designer", first.Query);
@@ -714,24 +879,81 @@ public class ChronicleLinkTests
     }
 
     [Fact]
+    public async Task The_link_clears_a_scenario_record_ghosts_once_acted_on_and_carries_a_persons_confirmation_to_the_scenarios_other_execution()
+    {
+        var database = $"chronicle-link-{Guid.NewGuid()}";
+        var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
+        // As an earlier GHOSTS left the scenario: a decision kept for its record, and its assignment on it.
+        await using (var seed = TestDb.Named(database))
+        {
+            seed.ChronicleMatches.Add(new ChronicleMatch { ChronicleId = Scenario.Id, PlannedEventId = "pe-news", Fingerprint = "f", MatchedAt = DateTime.UtcNow });
+            await seed.SaveChangesAsync();
+        }
+        _chronicle.ScenarioRecord = new JsonObject
+        {
+            ["id"] = Scenario.Id, ["name"] = Scenario.Name, ["role"] = "scenario", ["world"] = new JsonArray(),
+            ["intent"] = new JsonArray(Item("""{"kind":"plannedEvent","id":"pe-news","title":"Local news report","offset":"00:20:00"}""")),
+            ["asBuilt"] = new JsonArray(Assignment("pe-news", "ghosts", "confirmed", "ghosts-news-report")), ["asRun"] = new JsonArray(), ["history"] = new JsonArray()
+        };
+        _chronicle.AnyRecord = true;
+        _chronicle.OtherRecords = _chronicle.Record.DeepClone().AsObject();
+        var second = new ChronicleSummary("harbor-ttx-x2", "Second run", "execution", ["harbor-ttx"]);
+        _chronicle.Streams["/api/chronicles/stream"] = string.Concat(new[] { Scenario, Record, second }.Select(r => Sse("chronicle", JsonSerializer.Serialize(r, ChronicleWire.Options)))) + Sse("ready", "3");
+        foreach (var id in new[] { ExecutionId, second.Id })
+            _chronicle.Streams[$"/api/chronicles/{id}/entries/stream"] = Sse("entry", EntryJson(1, "world", "personaPool", chronicleId: id).ToJsonString()) + Sse("ready", "1");
+
+        var confirmed = false;
+        // Matching waits a minute, so what is published is the link's own doing, not a match's.
+        await RunLinkUntil(options, database, async () =>
+        {
+            await using var context = TestDb.Named(database);
+            // Both executions are built; then a person confirms, in the first, what GHOSTS proposed for the social post.
+            if (!confirmed && await context.Executions.CountAsync() == 2)
+            {
+                confirmed = true;
+                var entry = EntryJson(9, "asBuilt", "assignment", "revise", Assignment("pe-post", "ghosts", "confirmed", "ghosts-social-post"));
+                entry["itemId"] = "as-ghosts-pe-post";
+                entry["author"] = new JsonObject { ["app"] = "mission-control", ["actor"] = "planner", ["via"] = "person" };
+                // The first execution's record has it so; the second's still has the proposal.
+                lock (_chronicle.Record)
+                {
+                    var built = _chronicle.Record["asBuilt"]!.AsArray();
+                    built[built.IndexOf(built.Single(a => (string)a!["id"]! == "as-ghosts-pe-post"))] = entry["item"]!.DeepClone();
+                    _chronicle.Record["history"]!.AsArray().Add(entry.DeepClone());
+                }
+                _chronicle.Streams[$"/api/chronicles/{ExecutionId}/entries/stream"] += Sse("entry", entry.ToJsonString());
+            }
+            bool carried;
+            lock (_chronicle.Posted) carried = _chronicle.Posted.ToList().Any(p => (string?)p["chronicleId"] == second.Id && (string?)p["itemId"] == "as-ghosts-pe-post");
+            return carried && !await context.ChronicleMatches.AnyAsync(m => m.ChronicleId == Scenario.Id);
+        }, TimeSpan.FromMinutes(1));
+
+        var posted = _chronicle.Posted.ToList();
+        var carriedTo = posted.Single(p => (string?)p["itemId"] == "as-ghosts-pe-post");
+        Assert.Equal((second.Id, "revise", "confirmed", "ghosts-social-post"),
+            ((string?)carriedTo["chronicleId"], (string?)carriedTo["op"], (string?)carriedTo["item"]!["state"], (string?)carriedTo["item"]!["reference"]));
+        var cleared = posted.Single(p => (string?)p["chronicleId"] == Scenario.Id);
+        Assert.Equal(("as-ghosts-pe-news", "retract"), ((string?)cleared["itemId"], (string?)cleared["op"]));
+    }
+
+    [Fact]
     public async Task A_record_is_matched_once_its_entries_have_been_quiet_not_at_each_entry()
     {
         var database = $"chronicle-link-{Guid.NewGuid()}";
         var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
-        _chronicle.Record["id"] = Scenario.Id;
-        _chronicle.Record["role"] = "scenario";
-        _chronicle.Record.Remove("seededFrom");
         _chronicle.Record["asBuilt"] = new JsonArray();
-        _chronicle.Streams["/api/chronicles/stream"] = Sse("chronicle", JsonSerializer.Serialize(Scenario, ChronicleWire.Options)) + Sse("ready", "1");
-        // The same event written three times over, as Mission Control writes a scenario after every edit.
-        _chronicle.Streams[$"/api/chronicles/{Scenario.Id}/entries/stream"] =
-            string.Concat(new[] { 6, 7, 8 }.Select(n => Sse("entry", EntryJson(n, "intent", "plannedEvent", n == 6 ? "add" : "revise", chronicleId: Scenario.Id).ToJsonString()))) + Sse("ready", "8");
+        await Built(database, Record);
+        _chronicle.Streams["/api/chronicles/stream"] =
+            Sse("chronicle", JsonSerializer.Serialize(Scenario, ChronicleWire.Options)) + Sse("chronicle", JsonSerializer.Serialize(Record, ChronicleWire.Options)) + Sse("ready", "2");
+        // The same event written three times over, as a record is written after every edit.
+        _chronicle.Streams[$"/api/chronicles/{ExecutionId}/entries/stream"] =
+            string.Concat(new[] { 6, 7, 8 }.Select(n => Sse("entry", EntryJson(n, "intent", "plannedEvent", n == 6 ? "add" : "revise").ToJsonString()))) + Sse("ready", "8");
         var settle = TimeSpan.FromMilliseconds(500);
         DateTime? advanced = null;
 
         await RunLinkUntil(options, database, async () =>
         {
-            if (advanced == null && await TestDb.Named(database).ChronicleCursors.AnyAsync(c => c.ChronicleId == Scenario.Id && c.Sequence == 8))
+            if (advanced == null && await TestDb.Named(database).ChronicleCursors.AnyAsync(c => c.ChronicleId == ExecutionId && c.Sequence == 8))
             {
                 // Every entry is passed, and the record has not been read: matching waits for quiet.
                 advanced = DateTime.UtcNow;
@@ -743,7 +965,7 @@ public class ChronicleLinkTests
         var posted = Assert.Single(_chronicle.Posted);
         Assert.Equal("as-ghosts-pe-phish", (string)posted["itemId"]!);
         lock (_chronicle.Requests)
-            Assert.Single(_chronicle.Requests, r => r.Method == "GET" && r.Path == $"/api/chronicles/{Scenario.Id}");
+            Assert.Single(_chronicle.Requests, r => r.Method == "GET" && r.Path == $"/api/chronicles/{ExecutionId}");
         await using var context = TestDb.Named(database);
         Assert.Equal(8, context.ChronicleCursors.Single().MatchedSequence);
     }
@@ -753,7 +975,7 @@ public class ChronicleLinkTests
     {
         var database = $"chronicle-link-{Guid.NewGuid()}";
         var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
-        FollowScenario();
+        await FollowExecution(database);
         _chronicle.Refused.Add("as-ghosts-pe-phish");
         var settle = TimeSpan.FromMilliseconds(200);
         var cap = TimeSpan.FromMilliseconds(800);
@@ -774,7 +996,7 @@ public class ChronicleLinkTests
     {
         var database = $"chronicle-link-{Guid.NewGuid()}";
         var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
-        var stream = FollowScenario();
+        var stream = await FollowExecution(database);
         _chronicle.Refused.Add("as-ghosts-pe-phish");
         _chronicle.Refused.Add("as-ghosts-pe-late");
         var settle = TimeSpan.FromMilliseconds(200);
@@ -790,7 +1012,7 @@ public class ChronicleLinkTests
                 added = true;
                 lock (_chronicle.Record)
                     _chronicle.Record["intent"]!.AsArray().Add(Item("""{"kind":"plannedEvent","id":"pe-late","title":"Late email","offset":"00:50:00","inject":{"channel":"email","from":"p-harbor-master","to":["office-staff"],"content":"One more."}}"""));
-                _chronicle.Streams[stream] += Sse("entry", EntryJson(9, "intent", "plannedEvent", chronicleId: Scenario.Id).ToJsonString());
+                _chronicle.Streams[stream] += Sse("entry", EntryJson(9, "intent", "plannedEvent").ToJsonString());
             }
             return Task.FromResult(RefusedAt("as-ghosts-pe-late").Count >= 2);
         }, settle, TimeSpan.FromMinutes(1));
@@ -804,7 +1026,7 @@ public class ChronicleLinkTests
     {
         var database = $"chronicle-link-{Guid.NewGuid()}";
         var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
-        var stream = FollowScenario();
+        var stream = await FollowExecution(database);
         // Prose: an event that names no actor, which a model is asked about.
         _chronicle.Record["intent"] = new JsonArray(Item("""{"kind":"plannedEvent","id":"pe-news","title":"Local news report","offset":"00:20:00"}"""));
         var asked = new List<DateTime>();
@@ -823,7 +1045,7 @@ public class ChronicleLinkTests
             if (DateTime.UtcNow - written >= settle * 3)
             {
                 written = DateTime.UtcNow;
-                _chronicle.Streams[stream] += Sse("entry", EntryJson(++sequence, "world", "persona", "revise", chronicleId: Scenario.Id).ToJsonString());
+                _chronicle.Streams[stream] += Sse("entry", EntryJson(++sequence, "world", "persona", "revise").ToJsonString());
             }
             lock (asked) return Task.FromResult(asked.Count >= 7);
         }, settle, cap, model.Object);
@@ -843,9 +1065,8 @@ public class ChronicleLinkTests
     {
         var database = $"chronicle-link-{Guid.NewGuid()}";
         var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
-        var scenarios = Enumerable.Range(1, 12).Select(n => new ChronicleSummary($"scenario-{n}", $"Scenario {n}")).ToList();
-        _chronicle.Record["role"] = "scenario";
-        _chronicle.Record.Remove("seededFrom");
+        // Each is an execution of a scenario of its own, so they may be matched side by side.
+        var scenarios = Enumerable.Range(1, 12).Select(n => new ChronicleSummary($"execution-{n}", $"Execution {n}", "execution", [$"scenario-{n}"])).ToList();
         _chronicle.Record["intent"] = new JsonArray();
         _chronicle.Record["asBuilt"] = new JsonArray();
         _chronicle.AnyRecord = true;
@@ -862,16 +1083,36 @@ public class ChronicleLinkTests
     }
 
     [Fact]
+    public async Task Executions_of_one_scenario_are_matched_one_at_a_time_so_each_finds_what_was_decided_for_the_last()
+    {
+        var database = $"chronicle-link-{Guid.NewGuid()}";
+        var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
+        var executions = Enumerable.Range(1, 4).Select(n => Record with { Id = $"harbor-ttx-x{n + 1}", Name = $"Run {n + 1}" }).ToList();
+        _chronicle.Record["intent"] = new JsonArray();
+        _chronicle.Record["asBuilt"] = new JsonArray();
+        _chronicle.AnyRecord = true;
+        _chronicle.ReadDelay = TimeSpan.FromMilliseconds(150);
+        _chronicle.Streams["/api/chronicles/stream"] = string.Concat(executions.Select(e => Sse("chronicle", JsonSerializer.Serialize(e, ChronicleWire.Options)))) + Sse("ready", "4");
+        foreach (var e in executions)
+            _chronicle.Streams[$"/api/chronicles/{e.Id}/entries/stream"] = Sse("ready", "0");
+
+        await RunLinkUntil(options, database, async () => await TestDb.Named(database).ChronicleCursors.CountAsync(c => c.MatchedSequence == 8) == executions.Count,
+            TimeSpan.FromMilliseconds(300));
+
+        Assert.Equal(1, _chronicle.MostReadsAtOnce);
+    }
+
+    [Fact]
     public async Task A_record_waiting_for_its_turn_to_be_matched_still_waits_for_quiet_after_an_entry_heard_meanwhile()
     {
         var database = $"chronicle-link-{Guid.NewGuid()}";
         var options = new ChronicleOptions { Url = "http://chronicle", ApiKey = "key-ghosts" };
-        var scenarios = Enumerable.Range(1, 5).Select(n => new ChronicleSummary($"scenario-{n}", $"Scenario {n}")).ToList();
-        _chronicle.Record["role"] = "scenario";
-        _chronicle.Record.Remove("seededFrom");
+        // Each is an execution of a scenario of its own, so they may be matched side by side.
+        var scenarios = Enumerable.Range(1, 5).Select(n => new ChronicleSummary($"execution-{n}", $"Execution {n}", "execution", [$"scenario-{n}"])).ToList();
         _chronicle.Record["intent"] = new JsonArray();
         _chronicle.Record["asBuilt"] = new JsonArray();
         _chronicle.AnyRecord = true;
+        await Built(database, scenarios.ToArray());
         _chronicle.ReadDelay = TimeSpan.FromMilliseconds(1200);
         _chronicle.Streams["/api/chronicles/stream"] = string.Concat(scenarios.Select(s => Sse("chronicle", JsonSerializer.Serialize(s, ChronicleWire.Options)))) + Sse("ready", "5");
         foreach (var s in scenarios)
@@ -893,7 +1134,7 @@ public class ChronicleLinkTests
             {
                 last = scenarios.Select(s => s.Id).Single(id => reads.All(r => r.Id != id));
                 written = DateTime.UtcNow;
-                _chronicle.Streams[$"/api/chronicles/{last}/entries/stream"] += Sse("entry", EntryJson(9, "intent", "plannedEvent", chronicleId: last).ToJsonString());
+                _chronicle.Streams[$"/api/chronicles/{last}/entries/stream"] += Sse("entry", EntryJson(8, "intent", "plannedEvent", chronicleId: last).ToJsonString());
             }
             return Task.FromResult(reads.Count == 5);
         }, settle);
@@ -907,25 +1148,40 @@ public class ChronicleLinkTests
     {
         var database = $"chronicle-link-{Guid.NewGuid()}";
         await using (var context = TestDb.Named(database))
-            Assert.Equal(0, await Handler(context).CursorAsync(Scenario.Id, default));
+            Assert.Equal(0, await Handler(context).CursorAsync(ExecutionId, default));
 
         // So neither matching nor handling an entry makes it, and the two, side by side, cannot both make it.
         await using var other = TestDb.Named(database);
         var cursor = Assert.Single(other.ChronicleCursors);
-        Assert.Equal((Scenario.Id, 0, 0), (cursor.ChronicleId, cursor.Sequence, cursor.MatchedSequence));
+        Assert.Equal((ExecutionId, 0, 0), (cursor.ChronicleId, cursor.Sequence, cursor.MatchedSequence));
     }
 
-    /// <summary>Has the link follow the scenario record, with one entry heard; gives the path of its entries' stream.</summary>
-    private string FollowScenario()
+    /// <summary>
+    /// Has the link follow the execution record, which GHOSTS has built already and has no assignment in yet, with one
+    /// entry heard; gives the path of its entries' stream.
+    /// </summary>
+    private async Task<string> FollowExecution(string database)
     {
-        _chronicle.Record["id"] = Scenario.Id;
-        _chronicle.Record["role"] = "scenario";
-        _chronicle.Record.Remove("seededFrom");
         _chronicle.Record["asBuilt"] = new JsonArray();
-        _chronicle.Streams["/api/chronicles/stream"] = Sse("chronicle", JsonSerializer.Serialize(Scenario, ChronicleWire.Options)) + Sse("ready", "1");
-        var stream = $"/api/chronicles/{Scenario.Id}/entries/stream";
-        _chronicle.Streams[stream] = Sse("entry", EntryJson(8, "intent", "plannedEvent", chronicleId: Scenario.Id).ToJsonString()) + Sse("ready", "8");
+        await Built(database, Record);
+        _chronicle.Streams["/api/chronicles/stream"] =
+            Sse("chronicle", JsonSerializer.Serialize(Scenario, ChronicleWire.Options)) + Sse("chronicle", JsonSerializer.Serialize(Record, ChronicleWire.Options)) + Sse("ready", "2");
+        var stream = $"/api/chronicles/{ExecutionId}/entries/stream";
+        _chronicle.Streams[stream] = Sse("entry", EntryJson(8, "intent", "plannedEvent").ToJsonString()) + Sse("ready", "8");
         return stream;
+    }
+
+    /// <summary>
+    /// Has GHOSTS build its executions of the records before the link runs, as it had before a restart, so that the
+    /// link's handling of their entries reads no record and takes no time; forgets the requests that took.
+    /// </summary>
+    private async Task Built(string database, params ChronicleSummary[] records)
+    {
+        await using (var context = TestDb.Named(database))
+            foreach (var record in records)
+                await Handler(context).HandleAsync(record, Entry(1, "world", "personaPool", chronicleId: record.Id), Scenario.Name, default);
+        lock (_chronicle.Requests) _chronicle.Requests.Clear();
+        lock (_chronicle.Reads) _chronicle.Reads.Clear();
     }
 
     /// <summary>When Chronicle refused an entry for the item, in order.</summary>
@@ -967,6 +1223,13 @@ public class ChronicleLinkTests
     private ChronicleExecutions Handler(DbContext context) => new(context, Executions(context), Client());
 
     private ChronicleResults Results(DbContext context) => new(context, Client());
+
+    /// <summary>Publishes the pool members GHOSTS made up, and forgets the posts, for a test that is about what follows.</summary>
+    private async Task PersonasPublished(DbContext context)
+    {
+        await Results(context).PublishAsync(default);
+        _chronicle.Posted.Clear();
+    }
 
     private ServiceProvider Services(ChronicleOptions options, string? database = null, IAuthoringModel? model = null)
     {
@@ -1046,6 +1309,9 @@ public class ChronicleLinkTests
         /// <summary>While true, the record is given under whichever id is asked for, as several executions of one scenario.</summary>
         public bool AnyRecord { get; set; }
 
+        /// <summary>What is given under any other id when set, so the other executions' records can differ from <see cref="Record"/>.</summary>
+        public JsonObject? OtherRecords { get; set; }
+
         /// <summary>How long reading a record takes.</summary>
         public TimeSpan ReadDelay { get; set; }
 
@@ -1108,7 +1374,7 @@ public class ChronicleLinkTests
                     lock (Requests) _reads--;
                 }
                 JsonObject copy;
-                lock (Record) copy = Record.DeepClone().AsObject();
+                lock (Record) copy = (OtherRecords ?? Record).DeepClone().AsObject();
                 copy["id"] = path.Split('/').Last();
                 return Json(HttpStatusCode.OK, copy.ToJsonString());
             }

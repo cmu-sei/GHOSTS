@@ -129,6 +129,20 @@ namespace Ghosts.Animator
             }
         }
 
+        /// <summary>A work mailbox name from a person's name: "Dana Whitlock" is dana.whitlock.</summary>
+        public static string GetWorkUserName(string name)
+        {
+            var words = Regex.Replace((name ?? string.Empty).ToLowerInvariant(), @"[^a-z0-9]+", " ").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            return words.Length == 0 ? GetMilUserName() : string.Join(".", words);
+        }
+
+        /// <summary>A domain an employer would have: "Kessick Bay Water Authority" is kessickbaywaterauthority.org.</summary>
+        public static string GetDomainFor(string employer)
+        {
+            var word = Regex.Replace((employer ?? string.Empty).ToLowerInvariant(), @"[^a-z0-9]+", "");
+            return word.Length == 0 ? GetDomainName() : word + ".org";
+        }
+
         public static string GetDomainName()
         {
             return GetDomainWord() + "." + GetDomainSuffix();

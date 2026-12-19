@@ -29,44 +29,83 @@ namespace Ghosts.Animator
 
         public static NpcProfile Generate(NpcGenerationConfiguration config)
         {
-            if (!config.Branch.HasValue)
+            var civilian = config.Background == NpcBackground.Civilian;
+            if (!civilian && !config.Branch.HasValue)
                 config.Branch = MilitaryUnits.GetServiceBranch();
 
             NpcProfile = new NpcProfile
             {
                 Id = Guid.NewGuid(),
-                Unit = MilitaryUnits.GetOneByServiceBranch(config.Branch.Value),
-                Rank = MilitaryRanks.GetRankByBranch(config.Branch.Value),
+                Unit = civilian ? null : MilitaryUnits.GetOneByServiceBranch(config.Branch.Value),
+                Rank = civilian ? null : MilitaryRanks.GetRankByBranch(config.Branch.Value),
                 BiologicalSex = PhysicalCharacteristics.GetBiologicalSex()
             };
 
-            if (NpcProfile.Rank?.Pay != null)
+            if (civilian)
+                NpcProfile.Birthdate = DateTime.Now.AddDays(-AnimatorRandom.Rand.Next(22 * 365, 64 * 365));
+            else if (NpcProfile.Rank?.Pay != null)
                 NpcProfile.Birthdate = PhysicalCharacteristics.GetBirthdate(NpcProfile.Rank.Pay);
             NpcProfile.Health = HealthService.GetHealthProfile();
+            // The health profile works from a rank and gives one to whoever has none: a civilian keeps none.
+            if (civilian)
+                NpcProfile.Rank = null;
 
             NpcProfile.Address.Add(Address.GetHomeAddress());
 
-            if (string.IsNullOrEmpty(config.Username))
+            if (!string.IsNullOrWhiteSpace(config.FullName))
+            {
+                // First word, and the rest as the last name: a target that names the NPC finds "First Last".
+                var words = config.FullName.Trim().Split(new[] { ' ' }, 2, StringSplitOptions.RemoveEmptyEntries);
+                NpcProfile.Name = new NameProfile { First = words.Length > 0 ? words[0] : null, Last = words.Length > 1 ? words[1] : null };
+            }
+            else if (string.IsNullOrEmpty(config.Username))
                 NpcProfile.Name = Name.GetName(NpcProfile.BiologicalSex);
             else
                 NpcProfile.SetName(config.Username);
 
-            NpcProfile.Email = Internet.GetMilEmail(NpcProfile.Name.ToString());
             NpcProfile.Password = Internet.GetPassword();
             NpcProfile.CellPhone = PhoneNumber.GetPhoneNumber();
             NpcProfile.HomePhone = PhoneNumber.GetPhoneNumber();
 
-            NpcProfile.Workstation.Domain = Internet.GetMilDomainName();
             NpcProfile.Workstation.Name = Internet.GetComputerName();
             NpcProfile.Workstation.Password = Internet.GetPassword();
-            NpcProfile.Workstation.Username = Internet.GetMilUserName(NpcProfile.Name.ToString());
             NpcProfile.Workstation.IPAddress = $"192.168.{AnimatorRandom.Rand.Next(2, 254)}.{AnimatorRandom.Rand.Next(2, 254)}";
+            if (civilian)
+            {
+                var mailbox = string.IsNullOrWhiteSpace(config.MailUsername) ? Internet.GetWorkUserName(NpcProfile.Name.ToString()) : config.MailUsername.Trim();
+                var domain = !string.IsNullOrWhiteSpace(config.Domain) ? config.Domain.Trim().ToLowerInvariant()
+                    : !string.IsNullOrWhiteSpace(config.Employer) ? Internet.GetDomainFor(config.Employer)
+                    : Internet.GetDomainName();
+                NpcProfile.Email = $"{mailbox}@{domain}";
+                NpcProfile.Workstation.Domain = domain;
+                NpcProfile.Workstation.Username = mailbox;
+            }
+            else
+            {
+                NpcProfile.Email = Internet.GetMilEmail(NpcProfile.Name.ToString());
+                NpcProfile.Workstation.Domain = Internet.GetMilDomainName();
+                NpcProfile.Workstation.Username = Internet.GetMilUserName(NpcProfile.Name.ToString());
+            }
 
             NpcProfile.Career.Strengths = Career.GetStrengths();
             NpcProfile.Career.Weaknesses = Career.GetWeaknesses();
             NpcProfile.Career.WorkEthic = Career.GetWorkEthic();
             NpcProfile.Career.TeamValue = Career.GetTeamValue();
             NpcProfile.Employment = EmploymentHistory.GetEmployment();
+            if (civilian && NpcProfile.Employment.EmploymentRecords.Count > 0)
+            {
+                // The first record is the current job: the one the scenario states.
+                var current = NpcProfile.Employment.EmploymentRecords[0];
+                if (!string.IsNullOrWhiteSpace(config.Employer))
+                {
+                    current.Company = config.Employer.Trim();
+                    current.Organization = current.Company;
+                }
+                if (!string.IsNullOrWhiteSpace(config.JobTitle))
+                    current.JobTitle = config.JobTitle.Trim();
+                current.Email = NpcProfile.Email;
+                current.EmailSuffix = NpcProfile.Workstation.Domain;
+            }
 
             NpcProfile.Family.Members = Family.GetMembers();
 
@@ -78,14 +117,15 @@ namespace Ghosts.Animator
 
             NpcProfile.MentalHealth = MentalHealth.GetMentalHealth();
             NpcProfile.Accounts = Internet.GetAccounts(NpcProfile.Name.ToString());
-            NpcProfile.Education = Education.GetMilEducationProfile(NpcProfile.Rank);
+            NpcProfile.Education = civilian ? Education.GetEducationProfile() : Education.GetMilEducationProfile(NpcProfile.Rank);
 
             NpcProfile.InsiderThreat = InsiderThreat.GetInsiderThreatProfile();
 
             NpcProfile.PhotoLink = PhysicalCharacteristics.GetPhotoUrl(NpcProfile.BiologicalSex);
 
             //10 digit DoD id number, as printed on a common access card
-            NpcProfile.CAC = $"{AnimatorRandom.Rand.Next(100000, 999999)}{AnimatorRandom.Rand.Next(1000, 9999)}";
+            if (!civilian)
+                NpcProfile.CAC = $"{AnimatorRandom.Rand.Next(100000, 999999)}{AnimatorRandom.Rand.Next(1000, 9999)}";
 
             NpcProfile.Attributes = AttributesService.GetAttributes();
 

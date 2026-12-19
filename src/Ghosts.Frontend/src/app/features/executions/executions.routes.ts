@@ -9,11 +9,10 @@ export const EXECUTIONS_ROUTES: Routes = [
       ),
   },
   {
+    // An execution is made in Mission Control; GHOSTS no longer makes one.
     path: 'new',
-    loadComponent: () =>
-      import('./execution-config.component').then(
-        (m) => m.ExecutionConfigComponent
-      ),
+    redirectTo: '',
+    pathMatch: 'full',
   },
   {
     path: ':id/map',

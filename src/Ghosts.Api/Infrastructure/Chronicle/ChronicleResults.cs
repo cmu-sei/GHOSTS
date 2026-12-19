@@ -29,7 +29,56 @@ public class ChronicleResults(DbContext context, ChronicleClient chronicle)
     /// <summary>Publishes everything not published yet. Returns how many entries were sent.</summary>
     public async Task<int> PublishAsync(CancellationToken ct)
     {
-        return await PublishResultsAsync(ct) + await PublishActivityAsync(ct);
+        return await PublishPersonasAsync(ct) + await PublishResultsAsync(ct) + await PublishActivityAsync(ct);
+    }
+
+    /// <summary>
+    /// The people GHOSTS made up for a pool, as generated personas in the execution's As Built: each names its pool,
+    /// and is who the NPC is (name, job, employer, mail account). A named person's persona is the scenario's own and
+    /// is not published again.
+    /// </summary>
+    private async Task<int> PublishPersonasAsync(CancellationToken ct)
+    {
+        var npcs = await (
+                from n in context.Set<NpcRecord>()
+                join e in context.Set<Execution>() on n.ExecutionId equals e.Id
+                where n.ChroniclePersonaId != null && n.ChroniclePersonaPublishedAt == null && e.ChronicleId != null
+                select new { Npc = n, e.ChronicleId })
+            .ToListAsync(ct);
+
+        var sent = 0;
+        foreach (var group in npcs.GroupBy(n => n.ChronicleId))
+        {
+            try
+            {
+                var view = await chronicle.GetRecordAsync(group.Key, ct);
+                var pools = view.PersonaPools.Where(p => p.Id != null).GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
+                var mail = view.Services.FirstOrDefault(v => string.Equals(v.ServiceType, "Email", StringComparison.OrdinalIgnoreCase))?.Id;
+                foreach (var npc in group.Select(row => row.Npc))
+                {
+                    var pool = npc.ChroniclePoolId != null ? pools.GetValueOrDefault(npc.ChroniclePoolId) : null;
+                    var id = npc.ChroniclePersonaId;
+                    var job = npc.NpcProfile?.Employment?.EmploymentRecords?.FirstOrDefault()?.JobTitle;
+                    if (await PublishOrGiveUpAsync(group.Key, Entry(group.Key, new Item("persona", id, new
+                        {
+                            kind = "persona", id, name = npc.NpcProfile?.Name?.ToString() ?? id, origin = "generated",
+                            poolId = pool?.Id, role = pool?.Role ?? job, organizationId = pool?.OrganizationId,
+                            accounts = mail != null && !string.IsNullOrEmpty(npc.NpcProfile?.Email)
+                                ? new[] { new { serviceId = mail, username = npc.NpcProfile.Email } } : null
+                        }), $"GHOSTS made this person up for the pool '{pool?.Name ?? npc.ChroniclePoolId}'.", "asBuilt"), ct))
+                        sent++;
+                    npc.ChroniclePersonaPublishedAt = DateTime.UtcNow;
+                    await context.SaveChangesAsync(ct);
+                }
+            }
+            // Whatever stops one record's personas must not hold up the others', or the results and activity after them.
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _log.Warn($"Publishing generated personas to Chronicle record '{group.Key}': {ex.Message}; trying again later");
+            }
+        }
+        if (sent > 0) _log.Info($"Published {sent} generated persona(s) to Chronicle");
+        return sent;
     }
 
     private async Task<int> PublishResultsAsync(CancellationToken ct)
@@ -161,7 +210,7 @@ public class ChronicleResults(DbContext context, ChronicleClient chronicle)
 
     private record Item(string Kind, string Id, object Body);
 
-    private static object Entry(string chronicleId, Item item, string reason)
+    private static object Entry(string chronicleId, Item item, string reason, string part = "asRun")
     {
         var now = DateTimeOffset.UtcNow;
         return new
@@ -169,7 +218,7 @@ public class ChronicleResults(DbContext context, ChronicleClient chronicle)
             id = Guid.CreateVersion7(now),
             chronicleId,
             recordedAt = now,
-            part = "asRun",
+            part,
             kind = item.Kind,
             op = "add",
             itemId = item.Id,
