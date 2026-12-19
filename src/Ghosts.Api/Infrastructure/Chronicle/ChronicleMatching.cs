@@ -218,24 +218,25 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
     /// does not later publish its own proposal over it. Another execution's record that is gone, refuses the entry or
     /// cannot be read is passed over and logged: it must not hold up this record's entries.
     /// </summary>
-    public async Task SpreadConfirmationAsync(ChronicleSummary record, ChronicleEntry entry, CancellationToken ct)
+    public async Task<List<string>> SpreadConfirmationAsync(ChronicleSummary record, ChronicleEntry entry, CancellationToken ct)
     {
-        if (!record.IsExecution || record.ScenarioId == null) return;
-        if (entry.Kind != "assignment" || entry.Op is not ("add" or "revise") || entry.Item is not { } json) return;
-        if (entry.Author is null or { App: ChronicleWire.App, Via: not "person" }) return;
+        var unpublished = new List<string>();
+        if (!record.IsExecution || record.ScenarioId == null) return unpublished;
+        if (entry.Kind != "assignment" || entry.Op is not ("add" or "revise") || entry.Item is not { } json) return unpublished;
+        if (entry.Author is null or { App: ChronicleWire.App, Via: not "person" }) return unpublished;
         var confirmed = json.Deserialize<AssignmentItem>(ChronicleWire.Options);
-        if (confirmed is not { By: ChronicleWire.App, State: Confirmed, Of: not null }) return;
+        if (confirmed is not { By: ChronicleWire.App, State: Confirmed, Of: not null }) return unpublished;
 
         var over = new[] { ExecutionStatus.Completed, ExecutionStatus.Failed, ExecutionStatus.Cancelled };
         var others = await context.Set<Execution>()
             .Where(x => x.ChronicleId != null && x.ChronicleId != record.Id && x.Scenario.ChronicleId == record.ScenarioId && !over.Contains(x.Status))
             .Select(x => x.ChronicleId).ToListAsync(ct);
-        if (others.Count == 0) return;
+        if (others.Count == 0) return unpublished;
 
         var view = await chronicle.GetRecordAsync(record.Id, ct);
-        if (view.PlannedEvents.FirstOrDefault(p => p.Id == confirmed.Of) is not { } e) return;
+        if (view.PlannedEvents.FirstOrDefault(p => p.Id == confirmed.Of) is not { } e) return unpublished;
         var now = view.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == confirmed.Of);
-        if (now is not { State: Confirmed } || now.How != confirmed.How || now.Reference != confirmed.Reference || ByGhosts(view, now.Id)) return;
+        if (now is not { State: Confirmed } || now.How != confirmed.How || now.Reference != confirmed.Reference || ByGhosts(view, now.Id)) return unpublished;
         var fingerprint = Fingerprint(view, e);
         var decision = new Decision(Confirmed, confirmed.How, confirmed.Reference);
         foreach (var id in others)
@@ -246,21 +247,32 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                 if (other.PlannedEvents.FirstOrDefault(p => p.Id == confirmed.Of) is not { } same || Fingerprint(other, same) != fingerprint) continue;
                 var copy = other.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == confirmed.Of);
                 if (copy is not { State: Proposed }) continue;
-                // Kept before it is published, as any decision is: a later match publishes this, not the proposal it replaced.
-                if (await context.Set<ChronicleMatch>().FindAsync([id, confirmed.Of], ct) is { } match)
+                // Kept before it is published, as any decision is: a later match publishes this, not the proposal it
+                // replaced. And the event is not matched until Chronicle has it, so a publish that fails is made again
+                // when the record is next matched.
+                var match = await context.Set<ChronicleMatch>().FindAsync([id, confirmed.Of], ct);
+                if (match != null)
                 {
+                    match.Fingerprint = null;
                     match.DecidedFingerprint = fingerprint;
                     match.Decision = JsonSerializer.Serialize(decision);
                     await context.SaveChangesAsync(ct);
                 }
                 await PublishAsync(chronicle, other, confirmed.Of, copy, decision, ct);
+                if (match != null)
+                {
+                    match.Fingerprint = fingerprint;
+                    await context.SaveChangesAsync(ct);
+                }
                 _log.Info($"'{confirmed.Of}' was confirmed by a person in '{record.Id}'; GHOSTS confirms it in '{id}' too");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _log.Warn($"The confirmation of '{confirmed.Of}' in '{record.Id}' was not carried to '{id}': {ex.Message}");
+                _log.Warn($"The confirmation of '{confirmed.Of}' in '{record.Id}' was not carried to '{id}': {ex.Message}; trying again when '{id}' is next matched");
+                unpublished.Add(id);
             }
         }
+        return unpublished;
     }
 
     /// <summary>
@@ -445,7 +457,7 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
     private static bool IsNpc(ChronicleRecordView view, string actor)
     {
         bool Same(string a) => a != null && string.Equals(a.Trim(), actor.Trim(), StringComparison.OrdinalIgnoreCase);
-        return view.Personas.Any(p => Same(p.Id) || Same(p.Name)) || view.PersonaPools.Any(p => Same(p.Id) || Same(p.Name));
+        return view.Cast.Any(p => Same(p.Id) || Same(p.Name)) || view.PersonaPools.Any(p => Same(p.Id) || Same(p.Name));
     }
 
     private static string Channel(string channel)

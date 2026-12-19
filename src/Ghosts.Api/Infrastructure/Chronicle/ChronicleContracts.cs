@@ -95,8 +95,14 @@ public record ChronicleRecordView(
 
     public List<PlannedEventItem> PlannedEvents => Of<PlannedEventItem>(Intent, "plannedEvent");
     public List<AssignmentItem> Assignments => Of<AssignmentItem>(AsBuilt, "assignment");
-    /// <summary>The scenario's people, then the ones GHOSTS made up for a pool, which it published into the As Built.</summary>
-    public List<PersonaItem> Personas => Of<PersonaItem>(World, "persona").Concat(Of<PersonaItem>(AsBuilt, "persona")).ToList();
+    /// <summary>The scenario's people, the same in every execution of it.</summary>
+    public List<PersonaItem> Personas => Of<PersonaItem>(World, "persona");
+
+    /// <summary>
+    /// The scenario's personas and the members GHOSTS made up for this execution's pools (As Built): everyone an event
+    /// of this record can be from or to. The model is told of <see cref="Personas"/> only, which every execution has.
+    /// </summary>
+    public List<PersonaItem> Cast => Personas.Concat(Of<PersonaItem>(AsBuilt, "persona")).ToList();
     public List<PersonaPoolItem> PersonaPools => Of<PersonaPoolItem>(World, "personaPool");
     public List<OrganizationItem> Organizations => Readable<OrganizationItem>(World, "organization");
     public List<ServiceItem> Services => Readable<ServiceItem>(World, "service");

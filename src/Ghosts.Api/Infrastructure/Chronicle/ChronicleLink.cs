@@ -180,7 +180,10 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
                     var handler = scope.ServiceProvider.GetRequiredService<ChronicleExecutions>();
                     var more = await handler.HandleAsync(record, entry, ScenarioName(record), ct);
                     if (more && entry.Kind == "assignment")
-                        await scope.ServiceProvider.GetRequiredService<ChronicleMatching>().SpreadConfirmationAsync(record, entry, ct);
+                        // An execution the confirmation did not reach is matched again, which publishes it.
+                        foreach (var other in await scope.ServiceProvider.GetRequiredService<ChronicleMatching>().SpreadConfirmationAsync(record, entry, ct))
+                            if (_records.TryGetValue(other, out var unreached))
+                                _unsettled.TryAdd(other, (unreached, null, DateTime.UtcNow));
                     if (more && ChronicleMatching.Concerns(entry))
                         _unsettled.AddOrUpdate(record.Id, (record, entry, DateTime.UtcNow), (_, was) => (record, was.Entry == null ? null : entry, DateTime.UtcNow));
                     await handler.AdvanceAsync(record.Id, sequence, ct);

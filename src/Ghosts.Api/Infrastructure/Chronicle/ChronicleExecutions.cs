@@ -230,7 +230,7 @@ public class ChronicleExecutions(DbContext context, IExecutionService executions
         var ours = view.OursToCarryOut.Where(a => a.Value.Reference == null || !unapproved.Contains(a.Value.Reference))
             .Where(a => a.Value.How is not (ChronicleMatching.NoTime or ChronicleMatching.BadTime))
             .ToDictionary(a => a.Key, a => a.Value);
-        var cast = new Cast(view.World ?? [], view.Personas, view.PersonaPools);
+        var cast = new Cast(view.World ?? [], view.Cast, view.PersonaPools);
         var assigned = view.PlannedEvents.Where(e => e.Id != null && ours.ContainsKey(e.Id)).ToList();
         foreach (var e in assigned.Where(e => e.Unscheduled != null))
             _log.Info($"'{e.Id}' in '{view.Id}' has no offset GHOSTS can schedule; GHOSTS leaves it unscheduled");

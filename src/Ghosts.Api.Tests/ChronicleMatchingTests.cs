@@ -668,9 +668,17 @@ public class ChronicleMatchingTests
         // They confirm it again. One other execution's record takes nothing just now: that stops neither this record nor the other.
         _chronicle.Revise(RecordId, "asBuilt", confirmed);
         _chronicle.TakesNoEntriesOf.Add(unwell.Id);
-        await Matching(context).SpreadConfirmationAsync(Record, Confirmation(RecordId, confirmed, "mission-control", "person"), default);
+        var unreached = await Matching(context).SpreadConfirmationAsync(Record, Confirmation(RecordId, confirmed, "mission-control", "person"), default);
         Assert.Equal("confirmed", (string)Of(same)["state"]!);
         Assert.Equal("proposed", (string)Of(unwell)["state"]!);
+
+        // The one it did not reach is named, to be matched again; taking entries again, that match confirms it there, with nobody asked.
+        Assert.Equal([unwell.Id], unreached);
+        _chronicle.TakesNoEntriesOf.Clear();
+        var before = _model.Requests.Count;
+        await Matching(context).MatchAsync(unwell, default);
+        Assert.Equal(("confirmed", "ghosts-chat-message"), ((string?)Of(unwell)["state"], (string?)Of(unwell)["reference"]));
+        Assert.Equal(before, _model.Requests.Count);
 
         // The confirmation is the other execution's decision now: when its event loses its time and has it back, it is confirmed as it was.
         var asked = _model.Requests.Count;
