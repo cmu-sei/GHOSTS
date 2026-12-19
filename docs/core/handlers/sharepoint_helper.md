@@ -1,118 +1,92 @@
 # Sharepoint Helper Configuration
 
+The `sharepoint` command makes a browser handler (`BrowserChrome`, `BrowserFirefox` or `BrowserEdge`) use the document library of an on-premises SharePoint 2013 or 2019 site: it signs in, then downloads, uploads and deletes documents. The site must accept the username and password in the URL (basic or NTLM authentication).
 
-The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Universal/Sample%20Timelines/BrowserChromeSharepoint.json>
+## Commands
 
-The 'sharepoint' command for a browser handler allows download/deletion/upload from a sharepoint site.  
+| Command | What it does |
+|---------|--------------|
+| `sharepoint` | The first `sharepoint` event signs in and opens the document library; it does nothing else. Each later `sharepoint` event does one action, chosen at random by the probabilities below. |
 
-The handlerArgs for the sharepoint command are:
-    
-- "sharepoint-credentials-file": `json credentials file path`,  required, credentials file, see SSh.json sample handler for format
-- "sharepoint-credentials": embedded credentials instead of an external file, see documentation below.
-- "sharepoint-deletion-probability": <0-100 integer>, default  0
-- "sharepoint-upload-probability": <0-100 integer>, default 0
-- "sharepoint-download-probability": <0-100 integer>, default 0, sum of download+deletion+upload <= 100, download directory is browser download directory
-- "sharepoint-version": "2013",  -- version, required, only 2013 is currrently supported
-- "sharepoint-upload-directory": `upload directory path`" -- files to be uploaded are read from this directory, default is browser download directory
+The `Command` value must match exactly (case-sensitive). Unknown commands are ignored.
 
-The CommandArgs are strings of the form "key:value", supported args are:
+The actions are:
 
-- site:`sharepoint site`   -- required
-- credentialKey:`credential key contained in the credential file`
+| Action | What it does |
+|--------|--------------|
+| download | Selects a random document and clicks Download. The file goes to the browser's download folder. |
+| upload | Uploads a random file from `sharepoint-upload-directory`. |
+| delete | Selects a random document and deletes it. |
 
-A handler can only browse a single share point site. The username, password specified by the credentialKey are used to login into the site assuming NTLM authentication (i.e,  username:password is passed in the URL header). The Documents site is assumed to be at `site`/Documents/Forms/Allitems.aspx
+## CommandArgs
+
+CommandArgs are `key:value` strings. They are read once, on the first `sharepoint` event.
+
+| CommandArg | Required | Meaning |
+|------------|----------|---------|
+| `site:<url>` | yes | The site's base URL, for example `site:http://portal.example.com`. It is lower-cased, and `http://` is added if no scheme is given. |
+| `credentialKey:<key>` | yes | The key of the credential to sign in with. |
+
+If either is missing, or the key is not in the credentials, the `sharepoint` command stops for as long as the handler runs, even across browser restarts.
+
+## HandlerArgs
+
+| Key | Type | Default | Effect |
+|-----|------|---------|--------|
+| `sharepoint-version` | string | required | `"2013"` uses `<site>/Documents/Forms/Allitems.aspx`. `"2019"` uses `<site>/Shared Documents/Forms/Allitems.aspx` and switches to the classic view. With any other value, or none, `sharepoint` does nothing. |
+| `sharepoint-download-probability` | 0-100 | off | Chance (%) of download. |
+| `sharepoint-upload-probability` | 0-100 | off | Chance (%) of upload. |
+| `sharepoint-deletion-probability` | 0-100 | off | Chance (%) of delete. |
+| `sharepoint-upload-directory` | string | `~/Downloads` | Folder that uploads are taken from. Environment variables are expanded. If the folder does not exist, `~/Downloads` is used. |
+| `sharepoint-credentials` | object | none | Inline credentials (see below). |
+| `sharepoint-credentials-file` | string | none | Path to a JSON file with the credentials. `sharepoint-credentials` wins if both are set, but the file is read first: if it cannot be read or parsed, `sharepoint` stops for as long as the handler runs, so leave this key out when using `sharepoint-credentials` alone. |
+| `delay-jitter` | 0-50 | 0 | Varies `DelayAfter` by up to ± this percent. Other values become 0. |
+
+Set all three probabilities. If they add up to more than 100, or to 0, `sharepoint` does nothing. If they add up to less than 100, the remaining chance is an event with no action. Values outside 0-100 become 0.
+
+Credentials format (the password is base64-encoded UTF-8):
+
+```json
+{"Version": "1", "Data": {"spuser": {"username": "jdoe", "password": "cGFzc3dvcmQ="}}}
+```
+
+`DelayBefore` and `DelayAfter` are in milliseconds. Each is a number or `{"random": true, "min": 1000, "max": 5000}`; a string becomes 0.
+
+## Example
 
 ```json
 {
-  "Status": "Run",
   "TimeLineHandlers": [
     {
       "HandlerType": "BrowserChrome",
-      "HandlerArgs": {
-        "isheadless": "false",
-        "blockimages": "true",
-        "blockstyles": "true",
-        "blockflash": "true",
-        "blockscripts": "true",
-        "stickiness": 75,
-        "stickiness-depth-min": 5,
-        "stickiness-depth-max": 10000,
-        "incognito": "true",
-        "sharepoint-credentials-file": "c:\\ghosts_data\\sharepoint_creds.json",
-        "sharepoint-deletion-probability": 15,
-        "sharepoint-upload-probability": 35,
-        "sharepoint-download-probability": 35,
-        "sharepoint-version": "2013",
-        "sharepoint-upload-directory": "C:\\ghosts_data\\uploads"
-
-      },
       "Initial": "about:blank",
       "UtcTimeOn": "00:00:00",
       "UtcTimeOff": "24:00:00",
-      "Loop": "True",
-      "TimeLineEvents": [
-        {
-          "Command": "sharepoint",
-          "CommandArgs": [
-            "site:http://portal.sitea.com",
-            "credentialKey:credkey1"
-          ],
-          "DelayAfter": 60000,
-          "DelayBefore": 0
-        }
-      ]
-    }
-  ]
-}
-```
-
-Instead of using an external credentials file specified by the `HandlerArgs[sharepoint-credentials-file]` key, the credentials can be placed directly in the timeline using the `HandlerArgs[sharepoint-credentials]` key as shown below:
-
-```json
-{
-  "Status": "Run",
-  "TimeLineHandlers": [
-    {
-      "HandlerType": "BrowserChrome",
+      "Loop": true,
       "HandlerArgs": {
-        "isheadless": "false",
-        "blockimages": "true",
-        "blockstyles": "true",
-        "blockflash": "true",
-        "blockscripts": "true",
-        "stickiness": 75,
-        "stickiness-depth-min": 5,
-        "stickiness-depth-max": 10000,
-        "incognito": "true",
+        "isheadless": "true",
+        "sharepoint-version": "2019",
+        "sharepoint-download-probability": 50,
+        "sharepoint-upload-probability": 35,
+        "sharepoint-deletion-probability": 15,
+        "sharepoint-upload-directory": "/home/user/uploads",
+        "delay-jitter": 20,
         "sharepoint-credentials": {
-          "Version": "1.0",
+          "Version": "1",
           "Data": {
-            "credkey1": {"username":"user1","password":"pw1base64"},
-            "credkey2": {"username":"user2","password":"pw2base64"},
-              ....
-             "credkeyN": {"username":"userN","password":"pwNbase64"},
+            "spuser": {"username": "jdoe", "password": "cGFzc3dvcmQ="}
           }
-        },
-        "sharepoint-deletion-probability": 15,
-        "sharepoint-upload-probability": 35,
-        "sharepoint-download-probability": 35,
-        "sharepoint-version": "2013",
-        "sharepoint-upload-directory": "C:\\ghosts_data\\uploads"
-
+        }
       },
-      "Initial": "about:blank",
-      "UtcTimeOn": "00:00:00",
-      "UtcTimeOff": "24:00:00",
-      "Loop": "True",
       "TimeLineEvents": [
         {
           "Command": "sharepoint",
           "CommandArgs": [
-            "site:http://portal.sitea.com",
-            "credentialKey:credkey1"
+            "site:http://portal.example.com",
+            "credentialKey:spuser"
           ],
-          "DelayAfter": 60000,
-          "DelayBefore": 0
+          "DelayBefore": 0,
+          "DelayAfter": 60000
         }
       ]
     }
@@ -120,6 +94,8 @@ Instead of using an external credentials file specified by the `HandlerArgs[shar
 }
 ```
 
-Placing the credentials directly in the timeline is a better approach if the GhostsApi server is used to update the timeline as this makes the timeline self-contained.
+## Notes
 
-
+- One handler uses one SharePoint site. Use another handler for another site.
+- If sign-in fails, it is retried every 5 minutes, up to 10 times; then `sharepoint` stops for as long as the handler runs, even across browser restarts.
+- After more than 3 failed actions, or any unexpected error, the browser closes. With `"Loop": true` a new browser starts about 1 minute later (an unexpected error adds a 20-second pause first) and signs in again; with `"Loop": false` the handler stops.

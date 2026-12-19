@@ -97,27 +97,38 @@ nav:
       - Running a Single Handler: core/handle-cli.md
       - Client Handlers:
           - Basic Configuration: core/handlers.md
+          - Aws: core/handlers/aws.md
+          - Azure: core/handlers/azure.md
+          - Bash: core/handlers/bash.md
           - Clicks: core/handlers/clicks.md
           - Cmd: core/handlers/cmd.md
+          - Curl: core/handlers/curl.md
+          - Database: core/handlers/database.md
+          - ExecuteFile: core/handlers/execute_file.md
+          - Ftp: core/handlers/ftp.md
           - Notepad: core/handlers/notepad.md
           - NPCSystem: core/handlers/npc_system.md
           - Office:
               - Excel: core/handlers/excel.md
+              - Light Office (LightWord|LightExcel|LightPowerPoint): core/handlers/light_office.md
               - Outlook: core/handlers/outlook.md
+              - Outlookv2: core/handlers/outlookv2.md
               - PowerPoint: core/handlers/powerpoint.md
               - Word: core/handlers/word.md
-          - Pidgin: core/handlers/pidgin.md
+          - Pidgin (XMPP): core/handlers/pidgin.md
+          - PowerShell: core/handlers/powershell.md
           - Print: core/handlers/print.md
           - RDP: core/handlers/rdp.md
           - Reboot: core/handlers/reboot.md
           - Sftp: core/handlers/sftp.md
           - Ssh: core/handlers/ssh.md
           - Watcher: core/handlers/watcher.md
-          - Web Browsers (Firefox|Chrome): core/handlers/browser.md
+          - Web Browsers (Chrome|Edge|Firefox): core/handlers/browser.md
           - Web Browser Helper Functions:
               - Blogs/Drupal: core/handlers/blog_helper.md
               - Guacamole: core/handlers/guacamole_helper.md
               - Sharepoint: core/handlers/sharepoint_helper.md
+              - Social: core/handlers/social_helper.md
           - Wmi: core/handlers/wmi.md
   - API:
       - core/api.md

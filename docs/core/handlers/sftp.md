@@ -1,53 +1,108 @@
-# Secure File Transfer Protocol (sFTP) Configuration
+# SFTP Configuration
 
-The sample configuration below is also available in the [GHOSTS GitHub repository](<https://github.com/cmu-sei/GHOSTS/blob/master/src/Ghosts.Client.Universal/Sample%20Timelines/Sftp.json>
+The SFTP handler logs in to remote hosts over SFTP and uploads, downloads, lists, creates and deletes files, as a user moving files to and from a server would. Use `"HandlerType": "Sftp"`. It runs on Windows, Linux and macOS clients and needs a target that accepts SFTP password login on port 22.
 
-Each CommandArg is of the formation shown below, if multiple CommandArgs are present a random one is chosen for execution on each cycle.
+## Commands
 
-- Credential handling is done in the same manner as the SSH handler, see that sample timeline for documentation
-- After the `cred_key` is a ';' delimited list of SFTP commands that are executed in sequence during a cycle.
-- Downloaded files are placed in the user's default downloads directory
+| Command | What it does |
+|---|---|
+| `random` | Picks one CommandArg at random, connects, runs its SFTP commands, disconnects. |
+| anything else | Runs nothing; the event only waits `DelayBefore` and `DelayAfter`. |
 
-Supported commands:
+`random` is matched exactly and is case-sensitive. With `"Loop": true` the event repeats, so each cycle picks a new CommandArg.
 
-- get [remotefile] - downloads random remote file from remote host. Can specify absolute/relative path instead of [remotefile]
-- put [localfile] - uploads random remote file from local upload directory to remote host. Can specify absolute/relative path instead of [localfile]
-- cd [remotedir] - change to random directory in current directory on remote host. Can specify absolute/relative path instead of [remotedir]
-- rm [remotefile] - deletes random remote file from remote host. Can specify absolute/relative path instead of [remotefile]
-- ls [remotedir] - list remote contents of current directory, if no directory specified use current directory. Can specify absolute/relative path instead of [remotedir]
-- mkdir [randomname] - make a random directory in cwd on remote host. Can specify absolute/relative path instead of [randomname]
+## CommandArgs
+
+Each CommandArg has the form `host|credKey|command1;command2;...`:
+
+- `host`: host name or IP address. The port is always 22.
+- `credKey`: a key in the credentials (see HandlerArgs). If the key is unknown or lacks a username or password, the CommandArg is skipped without an error.
+- The command list: SFTP commands separated by `;`, run in order in one session, so `cd` carries over.
+
+A CommandArg without all three parts ends the cycle at once, without its delays.
+
+SFTP commands (lowercase; a command is recognised by how the text starts, and anything else is skipped):
+
+| Command | What it does | Reserved word |
+|---|---|---|
+| `put <file>` | Uploads a local file to the current remote directory, overwriting a file with the same name. | `[localfile]`: a random file from `UploadDirectory`. |
+| `get <file>` | Downloads a remote file to `<home>/Downloads`, replacing a local file with the same name. | `[remotefile]`: a random file in the current remote directory. |
+| `cd <dir>` | Changes the remote directory. | `[remotedir]`: a random subdirectory of the current remote directory; `.` and `..` count as subdirectories. |
+| `ls [dir]` | Lists a remote directory; without an argument, the current one. | `[remotedir]`, as for `cd`. |
+| `rm <file>` | Deletes a remote file. | `[remotefile]`, as for `get`. |
+| `mkdir <dir>` | Creates a remote directory unless it already exists. | `[randomname]`: a random lowercase name of 7-9 letters and digits. |
+
+Instead of the reserved word you can give a path. If a reserved word finds nothing (for example an empty remote directory), that command is skipped. A command missing its argument (except `ls`) is skipped.
+
+## HandlerArgs
+
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `CredentialsFile` | string (path) | none | JSON file with the credentials. |
+| `Credentials` | object | none | The same credentials inline. Wins over `CredentialsFile` when both are set. One of the two is required; without them an error is reported and nothing runs (with `Loop` true the handler checks again every second). |
+| `UploadDirectory` | string (path) | `<home>/Downloads` | Folder that `[localfile]` picks from (top level only). Environment variables such as `%USERPROFILE%` are expanded. If the folder does not exist, the default is used. |
+| `TimeBetweenCommandsMin` | integer (ms) | 0 | Lower bound of the random pause after each SFTP command. |
+| `TimeBetweenCommandsMax` | integer (ms) | 0 | Upper bound of that pause. The pause only happens when both are above 0 and Min is less than Max. |
+| `delay-jitter` | integer 0-50 | 0 | Varies `DelayAfter` randomly by up to ± this percentage. Other values become 0. |
+
+Credentials format:
 
 ```json
 {
-  "Status": "Run",
+  "Version": "1",
+  "Data": {
+    "<credKey>": {"username": "<user>", "password": "<base64 of the password>"}
+  }
+}
+```
+
+The password must be Base64-encoded UTF-8 text (`cGFzc3dvcmQ=` is `password`). This is encoding, not encryption.
+
+## Example
+
+```json
+{
   "TimeLineHandlers": [
     {
       "HandlerType": "Sftp",
       "HandlerArgs": {
-        "TimeBetweenCommandsMax": 5000, //max,min between individual SFTP commands
+        "Credentials": {
+          "Version": "1",
+          "Data": {
+            "files1": {"username": "exampleuser", "password": "cGFzc3dvcmQ="}
+          }
+        },
+        "UploadDirectory": "/home/ghosts/uploads",
         "TimeBetweenCommandsMin": 1000,
-        "CredentialsFile": "<path to credentials>", //required, file path to a JSON file containing the SSH credentials
-        "UploadDirectory": "<path to uploads directory>", //optional, directory that contains files for upload, it not specified user Downloads directory is used
-        "delay-jitter": 0 //optional, default =0, range 0 to 50, if specified, DelayAfter varied by delay-%jitter*delay to delay+%jitter*delay
+        "TimeBetweenCommandsMax": 5000,
+        "delay-jitter": 20
       },
       "Initial": "",
       "UtcTimeOn": "00:00:00",
       "UtcTimeOff": "24:00:00",
-      "Loop": "True",
+      "Loop": true,
       "TimeLineEvents": [
         {
           "Command": "random",
           "CommandArgs": [
-            "<someIp>|<credKey>|<a_cmd>;<a_cmd>;<a_cmd>....;<a_cmd>"
+            "192.0.2.10|files1|ls;put [localfile];get [remotefile];mkdir [randomname]",
+            "192.0.2.10|files1|cd [remotedir];ls;rm [remotefile];cd ..",
+            "192.0.2.11|files1|cd /srv/share;get report.txt"
           ],
-          "DelayAfter": 20000,
-          "DelayBefore": 0
+          "DelayBefore": 0,
+          "DelayAfter": 20000
         }
       ]
-    } 
-
+    }
   ]
 }
 ```
 
-Note that the credentials can also be embedded directly in the timeline using `HandlerArgs[Credentials]` instead of using an external file, see the SSH documentation for more details.
+## Notes
+
+- `DelayBefore` and `DelayAfter` are milliseconds: a number, or `{"random": true, "min": ..., "max": ...}`. A string such as `"5000"` counts as 0.
+- In `random` mode `DelayAfter` is applied twice per event (each time with jitter), so the real pause is about double.
+- `<home>` is the home folder of the user the client runs as (for example `C:\Users\<user>` on Windows, `/home/<user>` on Linux).
+- `[remotedir]` sometimes finds nothing even when subdirectories exist, if the directory also holds files; that `cd` or `ls` is then skipped.
+- Command results are not reported; the report holds the host and the command list. A failed connection is reported as an error.
+- Prefer `Credentials` when the timeline is managed from the server, so the timeline is self-contained.

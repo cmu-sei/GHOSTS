@@ -77,7 +77,7 @@ dotnet ghosts.client.universal.dll --handle bash --command "echo hello" --json 2
 
 The `Word`, `Excel`, and `PowerPoint` handlers rely on Office COM automation and only run on Windows. On non-Windows platforms, `--handle word|excel|powerpoint` transparently runs the cross-platform `LightWord`/`LightExcel`/`LightPowerPoint` variants instead, which write the corresponding document file without a live Office application. The `handler` field in the JSON output reflects the handler that actually ran.
 
-`Outlook` and `Outlookv2` are already cross-platform (MailKit-based) and run as-is.
+`Outlook` is cross-platform (it talks SMTP/IMAP through MailKit) and runs as-is. `Outlookv2` drives the Outlook desktop application through COM and Redemption, so it runs only on Windows; elsewhere it logs "not supported" and does nothing. There is no substitute for it.
 
 ### Browsers
 

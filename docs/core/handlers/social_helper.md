@@ -1,224 +1,103 @@
 # Social Helper Configuration
 
-The `social` command for a browser handler allows interaction with Pandora V9 social web sites.
+The `social` command makes a browser handler (`BrowserChrome`, `BrowserFirefox` or `BrowserEdge`) use Pandora social-media sites: it posts, likes and browses. Each site runs one Pandora theme: `default` (the older Socializer look), `discord`, `facebook`, `instagram`, `linkedin`, `reddit` or `x`. It needs a folder of post content on the client.
 
-The supported themes by this helper are `default`, `facebook`, `linkedin`, `discord`, `instagram`,  `reddit` and `x`.  The `default` theme is the old Socializer theme. Text posts are supported for all themes, and image posting is supported for the `default` theme. The `youtube` theme is not supported yet.
+## Commands
 
-The handlerArgs for the `social` command are:
+| Command | What it does |
+|---------|--------------|
+| `social` | Each event opens one of the sites at random and does one action: post, like or browse. The first event only opens a site and detects its theme. |
 
-- "social-version" - required, hardcode as "v1.0".
-- "social-username" - optional, the Pandora user that the browser acts as. Before each action the helper logs in on the site's `/login` page, keeping the theme of the site, unless the browser is this user already. Posts and likes are then made by this user on every theme. If not set, or if the login page of an older Pandora does not offer the theme of the site, they are made by the random user that Pandora assigns to the browser.
-- "social-use-unique-user" - optional, boolean, if "true", then grab the username from the site.
-- "social-post-probability": optional, <0-100 integer>, default  0.
-- "social-like-probability": optional, <0-100 integer>, default 0.
-- "social-browse-probability": optional, <0-100 integer>, default 0, sum of post+like+browse <= 100.
-- "social-addimage-probability" : optional, <0-100 integer>, default 0, only used when a post is done on a theme that supports image posting (the `default` theme).
-- "social-content-directory" : required - contains the absolute directory path to the social content used for posting. See the section below on the required format.
-- "social-topiclist" - optional, a string used to prune topic directories found a social content theme directory. If this is string it not null, then a content topic directory must contain this string in order for it be used as a topic source.
+The `Command` value must match exactly (case-sensitive). Unknown commands are ignored.
 
-The "CommandArgs" should be a list of URLs mapped to Pandora v9 Themes (each URLs will point to a Pandora V9 docker container that is configured for that theme).  The helper randomly selects a site, and then selects a browse/post/like option based on the probabilities. The first action on a theme is always a post.  The entries in the "CommandArgs" is formatted as `site:<URL>`, the keyword `site:` is required.
+The actions are:
 
-A sample timeline is shown below.
+| Action | What it does |
+|--------|--------------|
+| post | Posts the `post.txt` of a random post folder for the site's theme. On the `default` theme, an image from the same folder may be added. |
+| like | Likes the first post in the feed. |
+| browse | Opens the author of the first post in the feed. It does something only on the `default` and `facebook` themes. |
+
+The first action on each theme is always a post.
+
+## CommandArgs
+
+One or more `site:<url>` entries, one per Pandora site, for example `site:http://social.example.com`. URLs are lower-cased, and `http://` is added if no scheme is given. They are read once, on the first `social` event. Without any `site:` entry, `social` stops for as long as the handler runs, even across browser restarts.
+
+## HandlerArgs
+
+| Key | Type | Default | Effect |
+|-----|------|---------|--------|
+| `social-version` | string | required | Any value, for example `"1.0"`. It is only shown in reports. Without it, every `social` event fails and restarts the browser. |
+| `social-content-directory` | string | required | Folder with the post content (see below). Environment variables are expanded. If it does not exist or has no subfolders, `social` stops for as long as the handler runs. |
+| `social-topiclist` | string | all topics | Text naming the topics to use, for example `"sports,travel"`. A topic folder is used if its name appears in this text (case-insensitive). If no folder matches, all are used. |
+| `social-post-probability` | 0-100 | 0 | Chance (%) of a post. |
+| `social-like-probability` | 0-100 | 0 | Chance (%) of a like. |
+| `social-browse-probability` | 0-100 | 0 | Chance (%) of a browse. |
+| `social-addimage-probability` | 0-100 | 0 | Chance (%) that a post includes an image (`default` theme only). |
+| `social-username` | string | none | The Pandora user to act as. Before each action the helper logs in as this user on the site's `/login` page, if it is not that user already. Posts use this name as the author. |
+| `social-use-unique-user` | `"true"` or `"false"` | `"true"` | Only used without `social-username`. `"true"` reads the author name from the page before every post; any other value reads it once and reuses it. |
+| `delay-jitter` | 0-50 | 0 | Varies `DelayAfter` by up to ± this percent. Other values become 0. |
+
+Like, browse and post are checked in that order. Their sum is not checked: keep it at 100 or less. If it is less than 100, the remaining chance is an event with no action. Values outside 0-100 become 0.
+
+`DelayBefore` and `DelayAfter` are in milliseconds. Each is a number or `{"random": true, "min": 1000, "max": 5000}`; a string becomes 0.
+
+## Content folder
+
+```text
+<social-content-directory>/
+  <theme>/            one folder per theme name, for example default, facebook, x
+    <topic>/          any name
+      <post>/         any name
+        post.txt      the post text; with several lines, the first is also the title where the theme has one
+        image1.png    optional, image*.png or image*.jpg (default theme only)
+```
+
+There must be a folder for every theme that the sites use. If a post finds no content for the theme, `social` stops for as long as the handler runs, even across browser restarts.
+
+## Example
 
 ```json
 {
-  "Status": "Run",
   "TimeLineHandlers": [
     {
       "HandlerType": "BrowserFirefox",
-      "HandlerArgs": {
-        "isheadless": "false",
-        "browser-id": "ghosts-client-social",
-        "delay-jitter": 50,
-        "social-post-probability": 40,
-        "social-like-probability": 20,
-        "social-browse-probability": 40,
-        "social-addimage-probability": 100,
-        "social-content-directory": "/opt/ghosts_data/social_content_v9",
-        "social-use-unique-user": "True",
-        "social-version": "v1.0"
-      },
       "Initial": "about:blank",
       "UtcTimeOn": "00:00:00",
       "UtcTimeOff": "24:00:00",
       "Loop": true,
+      "HandlerArgs": {
+        "isheadless": "true",
+        "social-version": "1.0",
+        "social-content-directory": "/opt/ghosts/social",
+        "social-post-probability": 40,
+        "social-like-probability": 30,
+        "social-browse-probability": 30,
+        "social-addimage-probability": 50,
+        "social-username": "jdoe",
+        "delay-jitter": 25
+      },
       "TimeLineEvents": [
         {
           "Command": "social",
           "CommandArgs": [
-              "site:http://www.tweeter.com",
-              "site:http://www.facebonk.com",
-              "site:http://www.lunkedin.com",
-              "site:http://www.discard.com",
-              "site:http://www.instaham.com",
-              "site:http://www.reddwut.com",
-              "site:http://www.xcess.com",
+            "site:http://social.example.com",
+            "site:http://facebook.example.com",
+            "site:http://x.example.com"
           ],
-          "DelayAfter": 60000,
-          "DelayBefore": 0
+          "DelayBefore": 0,
+          "DelayAfter": 60000
         }
       ]
     }
   ]
 }
 ```
-A docker compose file that creates containers the supported themes is shown below:
 
-```
-services:
+## Notes
 
-  ghosts-db:
-    image: postgres:latest
-    container_name: ghosts-db
-    environment:
-      POSTGRES_USER: ghosts
-      POSTGRES_PASSWORD: 'Scotty@@1!'
-      POSTGRES_DB: pandora
-      PGDATA: /var/lib/postgresql/data
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    restart: always
-
-  pandora-default:
-    image: ghosts-pandora-v9:latest
-    container_name: pandora-default
-    ports:
-      - "5000:5000"
-    environment:
-      - MODE_TYPE=social
-      - DEFAULT_THEME=default
-      - DATABASE_PROVIDER=PostgreSQL
-      - CONNECTION_STRING=Host=ghosts-db;Port=5432;Database=pandora;Username=ghosts;Password=Scotty@@1!
-    restart: always
-
-  pandora-facebook:
-    image: ghosts-pandora-v9:latest
-    container_name: pandora-facebook
-    ports:
-      - "5001:5000"
-    environment:
-      - MODE_TYPE=social
-      - DEFAULT_THEME=facebook
-      - DATABASE_PROVIDER=PostgreSQL
-      - CONNECTION_STRING=Host=ghosts-db;Port=5432;Database=pandora;Username=ghosts;Password=Scotty@@1!
-    restart: always
-
-  pandora-linkedin:
-    image: ghosts-pandora-v9:latest
-    container_name: pandora-linkedin
-    ports:
-      - "5002:5000"
-    environment:
-      - MODE_TYPE=social
-      - DEFAULT_THEME=linkedin
-      - DATABASE_PROVIDER=PostgreSQL
-      - CONNECTION_STRING=Host=ghosts-db;Port=5432;Database=pandora;Username=ghosts;Password=Scotty@@1!
-    restart: always
-
-  pandora-discord:
-    image: ghosts-pandora-v9:latest
-    container_name: pandora-discord
-    ports:
-      - "5003:5000"
-    environment:
-      - MODE_TYPE=social
-      - DEFAULT_THEME=discord
-      - DATABASE_PROVIDER=PostgreSQL
-      - CONNECTION_STRING=Host=ghosts-db;Port=5432;Database=pandora;Username=ghosts;Password=Scotty@@1!
-    restart: always
-
-  pandora-instagram:
-    image: ghosts-pandora-v9:latest
-    container_name: pandora-instagram
-    ports:
-      - "5004:5000"
-    environment:
-      - MODE_TYPE=social
-      - DEFAULT_THEME=instagram
-      - DATABASE_PROVIDER=PostgreSQL
-      - CONNECTION_STRING=Host=ghosts-db;Port=5432;Database=pandora;Username=ghosts;Password=Scotty@@1!
-    restart: always
-
-  pandora-reddit:
-    image: ghosts-pandora-v9:latest
-    container_name: pandora-reddit
-    ports:
-      - "5005:5000"
-    environment:
-      - MODE_TYPE=social
-      - DEFAULT_THEME=reddit
-      - DATABASE_PROVIDER=PostgreSQL
-      - CONNECTION_STRING=Host=ghosts-db;Port=5432;Database=pandora;Username=ghosts;Password=Scotty@@1!
-    restart: always
-
-  pandora-x:
-    image: ghosts-pandora-v9:latest
-    container_name: pandora-x
-    ports:
-      - "5006:5000"
-    environment:
-      - MODE_TYPE=social
-      - DEFAULT_THEME=x
-      - DATABASE_PROVIDER=PostgreSQL
-      - CONNECTION_STRING=Host=ghosts-db;Port=5432;Database=pandora;Username=ghosts;Password=Scotty@@1!
-    restart: always
-
-
-  pandora-web:
-    image: ghosts-pandora-v9:latest
-    container_name: pandora-web
-    ports:
-      - "8888:5000"
-      - "8081:5000"
-      - "1935:5000"
-      - "8443:5000"
-    environment:
-      - MODE_TYPE=website
-      - DATABASE_PROVIDER=PostgreSQL
-      - CONNECTION_STRING=Host=ghosts-db;Port=5432;Database=pandora;Username=ghosts;Password=Scotty@@1!
-    restart: always
-
-
-volumes:
-  postgres_data:
-
-```
-
-If you were using the above docker compose and wanted to test with a browser on the local host, the URLs in the sample timeline would be replaced by `site:http://localhost:5000`,  `site:http://localhost:5001`, etc. 
-
-
-## Social Content Directory Structure
-
-The helper expects a social content directory structure as shown below. The sub directory names under the top directory must match the supported theme names as above. Each theme will have one or more topic sub directories (name unimportant) and each topic directory will have one or more post directories (name unimportant). A post directory must have a `post.txt` file that will be used for text posting. If the theme supports image posting, and if the post directory has any image files named `image*.png` or `image*.jpg` (e.g. `image1.jpg`), then a random one of these is chosen to post with the `post.txt` file. Image files with other names are ignored.
-
-When the social helper browses to a social theme web site, it infers the theme name from the page content, and then uses this theme name to choose a random topic directory, and then select a random post from that topic directory. 
-
-The social helper will work with the Socializer container that was released prior to the combined Socializer/Pandora V9. However, the previous social helper code expected the topic directories to be directly under the top directory, so any content for the previous Socializer/helper combo would have to moved to a `<topdir>/default` subdirectory to work with the new social helper.
-
-```
-  <topdir>/
-            <themename1>/
-                          <topic1>/
-                                    <dirname1>/
-                                               post.txt
-                                               image<N>.jpg
-                                    <dirname2>/
-                                               post.txt
-                                              image<N>.jpg
-                                    .......
-                          <topic2>/
-                                   ....
-                          ........
-                          <topicN>
-           <themename2>/
-                        <topic1>/
-                                 ....
-                        ......
-                        <toipicN>
-          .............
-          <themenameN>/
-                      ...
-
-```
+- If a site cannot be reached, the event does nothing and the site is tried again on a later event.
+- If an older Pandora login page does not offer the site's theme, the helper keeps the random user that Pandora assigned instead of `social-username`.
+- Any unexpected error closes the browser after a 20-second pause. With `"Loop": true` a new browser starts about 1 minute later; with `"Loop": false` the handler stops.
+- Do not set `blockscripts`: the helper needs JavaScript.
