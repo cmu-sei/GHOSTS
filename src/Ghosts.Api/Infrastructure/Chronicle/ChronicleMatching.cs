@@ -246,8 +246,10 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                 var other = await chronicle.GetRecordAsync(id, ct);
                 if (other.PlannedEvents.FirstOrDefault(p => p.Id == confirmed.Of) is not { } same || Fingerprint(other, same) != fingerprint) continue;
                 var copy = other.Assignments.FirstOrDefault(a => a.By == ChronicleWire.App && a.Of == confirmed.Of);
-                if (copy is not { State: Proposed }) continue;
-                await PublishAsync(chronicle, other, confirmed.Of, copy, decision, ct);
+                // Already confirmed so by GHOSTS: Chronicle took it before and the answer was lost, or what follows failed.
+                var taken = copy is { State: Confirmed } && copy.How == decision.How && copy.Reference == decision.Reference && ByGhosts(other, copy.Id);
+                if (copy is not { State: Proposed } && !taken) continue;
+                if (!taken) await PublishAsync(chronicle, other, confirmed.Of, copy, decision, ct);
                 // Kept once Chronicle has it: when the event loses its time and has it back, a later match publishes
                 // this, not the proposal it replaced. Not before, so that a confirmation Chronicle did not take is
                 // never published by a match after a person there has decided otherwise: the spread itself is made
@@ -258,7 +260,12 @@ public class ChronicleMatching(DbContext context, ChronicleClient chronicle, Wor
                     match.Decision = JsonSerializer.Serialize(decision);
                     await context.SaveChangesAsync(ct);
                 }
-                _log.Info($"'{confirmed.Of}' was confirmed by a person in '{record.Id}'; GHOSTS confirms it in '{id}' too");
+                if (!taken) _log.Info($"'{confirmed.Of}' was confirmed by a person in '{record.Id}'; GHOSTS confirms it in '{id}' too");
+            }
+            catch (ChronicleException ex) when (ex.Status is >= 400 and < 500 and not (408 or 409 or 429))
+            {
+                // Gone, or an entry Chronicle will not take however often it is sent: passed over, not tried again.
+                _log.Warn($"The confirmation of '{confirmed.Of}' in '{record.Id}' is not carried to '{id}': {ex.Message}");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

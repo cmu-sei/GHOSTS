@@ -688,6 +688,14 @@ public class ChronicleMatchingTests
         Assert.DoesNotContain(_chronicle.Part(declined.Id, "asBuilt"), a => (string?)a!["of"] == "pe-rumour");
         Assert.Equal(before, _model.Requests.Count);
 
+        // Chronicle had taken a confirmation and the answer was lost, so GHOSTS still keeps the proposal as its decision
+        // there: carrying it again finds it confirmed, and keeps that.
+        var lost = await context.ChronicleMatches.SingleAsync(m => m.ChronicleId == same.Id && m.PlannedEventId == "pe-rumour");
+        lost.Decision = """{"State":"proposed","How":"Post it","Reference":"ghosts-social-post"}""";
+        await context.SaveChangesAsync();
+        Assert.Empty(await Matching(context).SpreadConfirmationAsync(Record, Confirmation(RecordId, confirmed, "mission-control", "person"), default));
+        Assert.Contains("confirmed", (await context.ChronicleMatches.AsNoTracking().SingleAsync(m => m.ChronicleId == same.Id && m.PlannedEventId == "pe-rumour")).Decision);
+
         // The confirmation is the other execution's decision now: when its event loses its time and has it back, it is confirmed as it was.
         var asked = _model.Requests.Count;
         _chronicle.Revise(same.Id, "intent", """{"kind":"plannedEvent","id":"pe-rumour","title":"Office staff spread a rumour online"}""");

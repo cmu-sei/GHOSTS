@@ -266,6 +266,10 @@ public class ChronicleLink(IOptions<ChronicleOptions> options, IServiceScopeFact
             using var scope = scopes.CreateScope();
             again = (await scope.ServiceProvider.GetRequiredService<ChronicleMatching>().SpreadConfirmationAsync(record, entry, ct)).Count > 0;
         }
+        catch (ChronicleException ex) when (ex.Status == 404)
+        {
+            again = false;   // the record the confirmation is in is gone
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _log.Warn($"Carrying a confirmation in '{record.Id}' to the scenario's other executions: {ex.Message}");
