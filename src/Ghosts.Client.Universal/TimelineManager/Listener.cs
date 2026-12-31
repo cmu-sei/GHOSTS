@@ -71,17 +71,18 @@ namespace Ghosts.Client.Universal.timelineManager
         private static readonly string _in = ListenerManager._in;
         private static readonly string _out = ListenerManager._out;
         private static string _currentlyProcessing = string.Empty;
+        private static FileSystemWatcher _watcher; // a watcher nothing refers to is garbage collected
 
         public DirectoryListener()
         {
-            var watcher = new FileSystemWatcher
+            _watcher = new FileSystemWatcher
             {
                 Path = _in,
                 NotifyFilter = NotifyFilters.LastWrite,
                 Filter = "*.*"
             };
-            watcher.Changed += OnChanged;
-            watcher.EnableRaisingEvents = true;
+            _watcher.Changed += OnChanged;
+            _watcher.EnableRaisingEvents = true;
         }
 
         private void OnChanged(object source, FileSystemEventArgs e)
